@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import cast
 
 from click.testing import CliRunner
 from PIL import Image
 
 from penpath import Drawing, EvaluationResult, convert, evaluate
 from penpath.cli.main import main
+from penpath.core.simulation import LayerMetrics
 
 CIRCLE = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "reference" / "circle.png"
 
@@ -55,6 +57,7 @@ def test_api_evaluates_a_drawing_from_convert(tmp_path: Path) -> None:
     assert 0.0 <= result.likeness <= 1.0
     assert 0.0 <= result.masked_likeness <= 1.0
     assert 0.0 <= result.edge_likeness <= 1.0
-    assert result.machine_cost["total"]["num_strokes"] > 0
-    assert result.machine_cost["total"]["ink_coverage_pct"] > 0.0
+    total = cast(LayerMetrics, result.machine_cost["total"])
+    assert total["num_strokes"] > 0
+    assert total["ink_coverage_pct"] > 0.0
     assert json.loads(result.to_json())["machine_cost"] == result.machine_cost

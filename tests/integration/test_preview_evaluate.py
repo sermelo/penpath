@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import importlib
 import json
+from importlib import import_module
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -11,7 +11,6 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image, ImageDraw
 
-from penpath.cli.commands import preview as preview_module
 from penpath.cli.main import main
 from penpath.core import (
     CoverageResult,
@@ -20,9 +19,11 @@ from penpath.core import (
     parse_svg_strokes,
     simulate_plot,
 )
-from penpath.core.evaluate import simulate_plot as core_simulate_plot
+from penpath.core.simulation import simulate_plot as core_simulate_plot
 
-evaluate_core = importlib.import_module("penpath.core.evaluate")
+evaluate_core = import_module("penpath.core.evaluate")
+
+preview_core = import_module("penpath.core.preview")
 
 
 def _svg(with_metadata: bool = True) -> str:
@@ -371,7 +372,7 @@ class TestPreview:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         simulate = Mock(side_effect=AssertionError("simulate_plot must not be called"))
-        monkeypatch.setattr(preview_module, "simulate_plot", simulate)
+        monkeypatch.setattr(preview_core, "simulate_plot", simulate)
         output = tmp_path / "huge.png"
         result = runner.invoke(
             main, ["preview", str(a5_drawing), "-o", str(output), "--px-per-mm", "1000"]
@@ -392,7 +393,7 @@ class TestPreview:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         simulate = Mock(return_value=Image.new("RGB", (8, 8), "white"))
-        monkeypatch.setattr(preview_module, "simulate_plot", simulate)
+        monkeypatch.setattr(preview_core, "simulate_plot", simulate)
         output = tmp_path / "forced.png"
         result = runner.invoke(
             main,
@@ -958,7 +959,7 @@ class TestEvaluateMaskedLikeness:
         assert "SSIM (whole page)" in result.output
         assert "SSIM (ink only)" in result.output
         assert "Edge SSIM" in result.output
-        assert "Coverage" in result.output
+        assert "Ink %" in result.output
 
     def test_near_blank_plot_looks_good_only_on_the_whole_page(
         self, runner: CliRunner, mostly_white_source: Path, near_blank_plot: Path
@@ -1065,7 +1066,7 @@ class TestEvaluatePenNames:
         assert "TOTAL" in human.output
 
     def test_long_pen_names_are_readable_at_narrow_width(self, runner: CliRunner) -> None:
-        """Underscore pen names fold at 80 columns instead of truncating (LUC-134 QA)."""
+        """Long pen names fit one line each at 80 columns, with no ellipsis (LUC-221)."""
         fixtures = Path(__file__).resolve().parents[1] / "fixtures"
         image = fixtures / "images/background/pencil_on_pale_grey.png"
         svg = fixtures / "golden/svg/pencil_palette_before_background.svg"
@@ -1076,14 +1077,32 @@ class TestEvaluatePenNames:
 
         assert result.exit_code == 0, result.output
         machine_cost = result.output.split("Machine Cost", 1)[1]
-        pen_column = "".join(
-            line.split("│")[2].replace(" ", "")
-            for line in machine_cost.splitlines()
-            if line.startswith("│")
-        )
-        assert "stabilo_88_light_blue" in pen_column
-        assert "stabilo_88_black" in pen_column
-        assert "…" not in pen_column
+        for header in (
+            "Layer",
+            "Pen",
+            "Draw mm",
+            "Travel mm",
+            "Lifts",
+            "Short",
+            "Strokes",
+            "Ink %",
+        ):
+            assert header in machine_cost
+        assert "…" not in result.output
+        assert max(len(line) for line in result.output.splitlines()) <= 80
+        for name in ("stabilo_88_light_blue", "stabilo_88_black"):
+            assert sum(name in line for line in machine_cost.splitlines()) == 1
+
+    def test_machine_cost_table_uses_short_headers(
+        self, runner: CliRunner, drawing: Path, reference: Path
+    ) -> None:
+        result = runner.invoke(main, ["evaluate", str(reference), str(drawing)])
+
+        assert result.exit_code == 0, result.output
+        for header in ("Draw mm", "Travel mm", "Lifts", "Short", "Strokes", "Ink %"):
+            assert header in result.output
+        for old_header in ("Drawing (mm)", "Pen-up (mm)", "Short segments", "Coverage (%)"):
+            assert old_header not in result.output
 
     def test_svg_without_layers_falls_back_to_hex(
         self, runner: CliRunner, hand_drawing: Path, reference: Path
@@ -1207,7 +1226,7 @@ class TestEvaluateCoverage:
         result = runner.invoke(main, ["evaluate", str(reference), str(drawing)])
 
         assert result.exit_code == 0, result.output
-        assert "Coverage" in result.output
+        assert "Ink %" in result.output
         assert "Machine Cost" in result.output
 
     def test_luc_91_repro_light_blue_layer_reports_coverage(self, runner: CliRunner) -> None:
