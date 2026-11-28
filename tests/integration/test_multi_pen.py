@@ -73,9 +73,8 @@ def _layers(svg_path: Path) -> list[Layer]:
     layers: list[Layer] = []
     for group in groups:
         points: list[tuple[float, float]] = []
-        strokes: set[str] = set()
+        strokes: set[str] = {str(group.get("stroke"))}
         for path in group.findall(SVG_NS + "path"):
-            strokes.add(str(path.get("stroke")))
             tokens = path.get("d", "").replace("M", " ").replace("L", " ").split()
             points.extend(
                 (float(tokens[i]), float(tokens[i + 1])) for i in range(0, len(tokens) - 1, 2)

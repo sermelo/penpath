@@ -43,13 +43,7 @@ def _layer_attrs(svg_path: Path, label: str) -> dict[str, str]:
         if group.get(INKSCAPE_NS + "groupmode") != "layer":
             continue
         if group.get(INKSCAPE_NS + "label") == label:
-            attrs = dict(group.attrib)
-            path = group.find(SVG_NS + "path")
-            if path is not None:
-                attrs.update(
-                    {key: value for key, value in path.attrib.items() if key in ("stroke", "fill")}
-                )
-            return attrs
+            return dict(group.attrib)
     raise AssertionError(f"No SVG layer labelled {label!r}")
 
 
@@ -76,13 +70,13 @@ def _assert_penpath_layout(svg_path: Path, pen_name: str, colour: str, width: st
     assert group.get(INKSCAPE_NS + "groupmode") == "layer"
     assert group.get(INKSCAPE_NS + "label") == pen_name
     assert group.get("id") == "layer1"
+    assert group.get("fill") == "none"
+    assert group.get("stroke") == colour
+    assert group.get("stroke-width") == width
 
-    paths = list(group.findall(SVG_NS + "path"))
-    assert paths
-    for path in paths:
-        assert path.get("fill") == "none"
-        assert path.get("stroke") == colour
-        assert path.get("stroke-width") == width
+    paths = group.findall(SVG_NS + "path")
+    assert len(paths) == 1
+    assert paths[0].get("d")
 
 
 def _require_vpype() -> None:

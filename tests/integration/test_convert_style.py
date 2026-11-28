@@ -79,8 +79,8 @@ def _capture_settings(
 
 
 def _paths(path: Path) -> int:
-    """Count drawn paths in an SVG."""
-    return path.read_text(encoding="utf-8").count("<path")
+    """Count drawn subpaths in an SVG."""
+    return path.read_text(encoding="utf-8").count("M ")
 
 
 class TestStyleCli:

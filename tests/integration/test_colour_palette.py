@@ -151,7 +151,7 @@ def _layer_darkness(svg_path: Path) -> list[tuple[str, float]]:
         if not any(path.get("d") for path in paths):
             continue
         label = str(group.get(INKSCAPE_NS + "label"))
-        layers.append((label, 1.0 - _relative_luminance(str(paths[0].get("stroke")))))
+        layers.append((label, 1.0 - _relative_luminance(str(group.get("stroke")))))
     return layers
 
 
