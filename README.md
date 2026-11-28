@@ -1078,7 +1078,18 @@ Output SVG (mm, one layer per used pen, written by penpath)
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+penpath is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+penpath is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+penpath. If not, see <https://www.gnu.org/licenses/>. The full text is in
+[LICENSE](LICENSE).
 
 ---
 
@@ -1089,4 +1100,4 @@ MIT — see [LICENSE](LICENSE).
 - **Conventions**: [docs/CONVENTIONS.md](docs/CONVENTIONS.md)
 - **Testing**: [docs/TESTING.md](docs/TESTING.md)
 - **Issues**: [GitHub Issues](https://github.com/sermelo/penpath/issues)
-- **Changelog**: [CHANGELOG.md](CHANGELOG.md) (if exists)
+- **Changelog**: [CHANGELOG.md](CHANGELOG.md)
