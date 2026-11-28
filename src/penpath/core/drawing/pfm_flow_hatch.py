@@ -97,6 +97,13 @@ class FlowHatchSettings(BaseModel):
         Shortest line kept, in millimetres (>= 0). Default 1.5.
     max_length : float
         Longest line in millimetres; 0 means no limit (>= 0). Default 0.
+    link_ends : bool
+        Chain the lines of a family into longer strokes where the pen-up
+        move between two line ends is short (``link_distance``) and lies
+        entirely where a later, darker family will hatch over it, so the
+        connector is hidden. Fewer pen lifts. Default True.
+    link_distance : float
+        Longest connector in millimetres for ``link_ends`` (>= 0). Default 2.0.
     seed : int | None
         Seed for the order in which fallback seeds are tried. Equal seeds give
         equal strokes; ``None`` is 0.
@@ -116,6 +123,8 @@ class FlowHatchSettings(BaseModel):
     max_turn: float = Field(default=60.0, ge=1.0, le=180.0)
     min_length: float = Field(default=1.5, ge=0.0)
     max_length: float = Field(default=0.0, ge=0.0)
+    link_ends: bool = True
+    link_distance: float = Field(default=2.0, ge=0.0)
     seed: int | None = None
 
     @field_validator("family_angles")
@@ -203,6 +212,88 @@ def family_spacing(
     spacing = np.clip(pen_width_mm / np.maximum(per_family, 1e-9), dense, widest)
     spacing = np.where(count > 0, spacing, 0.0)
     return count, spacing
+
+
+def _hidden(
+    a: tuple[float, float], b: tuple[float, float], count: NDArray[np.int64], needed: int
+) -> bool:
+    """True when every point of segment ``a``-``b`` has at least ``needed`` families."""
+    height, width = count.shape
+    steps = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1])))
+    for k in range(steps + 1):
+        f = k / steps
+        col = min(width - 1, max(0, round(a[0] + f * (b[0] - a[0]))))
+        row = min(height - 1, max(0, round(a[1] + f * (b[1] - a[1]))))
+        if count[row, col] < needed:
+            return False
+    return True
+
+
+def link_lines(
+    lines: list[NDArray[np.float64]],
+    count: NDArray[np.int64],
+    needed: int,
+    max_gap_px: float,
+) -> list[NDArray[np.float64]]:
+    """Chain lines whose ends are close, through areas with enough families.
+
+    Greedy: from the current chain end, the nearest free line end (either
+    end, the line is reversed if needed) within ``max_gap_px`` is appended
+    when the straight connector stays where at least ``needed`` families
+    are drawn (so later families cover it).
+
+    Parameters
+    ----------
+    lines : list[numpy.ndarray]
+        ``(n, 2)`` point arrays, ``(x, y)`` pixel coordinates.
+    count : numpy.ndarray
+        Families drawn at each pixel.
+    needed : int
+        Families required under a connector.
+    max_gap_px : float
+        Longest connector in pixels.
+
+    Returns
+    -------
+    list[numpy.ndarray]
+        The chained lines (fewer or equal in number).
+    """
+    if len(lines) < 2 or max_gap_px <= 0.0:
+        return lines
+    from scipy.spatial import cKDTree  # type: ignore[import-untyped]
+
+    ends = np.array([[line[0], line[-1]] for line in lines]).reshape(-1, 2)
+    tree = cKDTree(ends)
+    used = np.zeros(len(lines), dtype=bool)
+    chains: list[NDArray[np.float64]] = []
+    for first in range(len(lines)):
+        if used[first]:
+            continue
+        used[first] = True
+        parts = [lines[first]]
+        tail = (float(lines[first][-1, 0]), float(lines[first][-1, 1]))
+        while True:
+            found = False
+            for gap, slot in zip(*tree.query(tail, k=min(8, len(ends))), strict=True):
+                if not math.isfinite(gap) or gap > max_gap_px:
+                    break
+                other = int(slot) // 2
+                if used[other]:
+                    continue
+                at_end = int(slot) % 2 == 1
+                head = (float(ends[slot, 0]), float(ends[slot, 1]))
+                if not _hidden(tail, head, count, needed):
+                    continue
+                piece = lines[other][::-1] if at_end else lines[other]
+                parts.append(piece)
+                used[other] = True
+                tail = (float(piece[-1, 0]), float(piece[-1, 1]))
+                found = True
+                break
+            if not found:
+                break
+        chains.append(np.vstack(parts))
+    return chains
 
 
 def with_angle_offset(settings: FlowHatchSettings, degrees: float) -> FlowHatchSettings:
@@ -314,6 +405,16 @@ def flow_hatch_strokes(
             ),
             seed_order=order,
         )
+        if settings.link_ends:
+            # Connectors must lie under a later family; the last family links
+            # only short gaps inside its own (darkest) area.
+            last = index + 1 >= families
+            lines = link_lines(
+                lines,
+                count,
+                families if last else index + 2,
+                settings.link_distance * pixels_per_mm * (0.5 if last else 1.0),
+            )
         for line in lines:
             stroke = cast(LineString, LineString(line).simplify(0.2))
             if stroke.length > 0.0:
@@ -326,5 +427,6 @@ __all__ = [
     "family_spacing",
     "family_thresholds",
     "flow_hatch_strokes",
+    "link_lines",
     "with_angle_offset",
 ]

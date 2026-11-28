@@ -672,8 +672,10 @@ Line direction comes from the image's structure tensor, so strokes ring the
 eyes and buttons on the [face test image](docs/images/flow-hatch/face_flow_hatch.png)
 and lie flat on the water of the [photo](docs/images/flow-hatch/photo_flow_hatch.png).
 Tone comes from line spacing and up to three crossing families, worked out
-from the pen width. Presets: `fine`, `bold`, `single` (one family), `light`
-(draws lighter tones too) and `dense` (four families).
+from the pen width. Line ends are chained where the pen-up move would be
+hidden under a darker family (`link_ends`, on by default: about a third fewer
+pen lifts). Presets: `fine`, `bold`, `single` (one family), `light` (draws
+lighter tones too) and `dense` (four families).
 
 ### Pen width and colour
 

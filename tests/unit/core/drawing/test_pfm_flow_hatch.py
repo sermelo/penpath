@@ -25,6 +25,7 @@ from penpath.core.drawing.pfm_flow_hatch import (
     family_spacing,
     family_thresholds,
     flow_hatch_strokes,
+    link_lines,
     with_angle_offset,
 )
 from penpath.core.drawing.registry import get_pfm, list_pfms
@@ -130,6 +131,39 @@ class TestToneModel:
     def test_too_light_for_max_spacing_stays_paper(self) -> None:
         count, _ = family_spacing(np.array([[0.2]]), 3, 0.8, 1.5, 0.4, 0.06)
         assert count[0, 0] == 0  # 0.4 / 1.5 = 0.27 is the lightest drawn tone
+
+
+class TestLinkLines:
+    @staticmethod
+    def _pair() -> list[np.ndarray]:
+        return [np.array([[0.0, 5.0], [10.0, 5.0]]), np.array([[13.0, 5.0], [25.0, 5.0]])]
+
+    def test_links_through_covered_area(self) -> None:
+        count = np.full((12, 30), 2, dtype=np.int64)
+        chained = link_lines(self._pair(), count, needed=2, max_gap_px=5.0)
+        assert len(chained) == 1
+        assert chained[0][0].tolist() == [0.0, 5.0] and chained[0][-1].tolist() == [25.0, 5.0]
+
+    def test_keeps_gap_where_connector_would_show(self) -> None:
+        count = np.full((12, 30), 2, dtype=np.int64)
+        count[:, 11:13] = 1  # the connector would cross an area with one family only
+        assert len(link_lines(self._pair(), count, needed=2, max_gap_px=5.0)) == 2
+
+    def test_keeps_gap_beyond_max_distance(self) -> None:
+        count = np.full((12, 30), 3, dtype=np.int64)
+        assert len(link_lines(self._pair(), count, needed=2, max_gap_px=2.0)) == 2
+
+    def test_reverses_a_line_to_link_its_far_end(self) -> None:
+        lines = [np.array([[0.0, 5.0], [10.0, 5.0]]), np.array([[25.0, 5.0], [12.0, 5.0]])]
+        count = np.full((12, 30), 2, dtype=np.int64)
+        chained = link_lines(lines, count, needed=2, max_gap_px=5.0)
+        assert len(chained) == 1 and chained[0][-1].tolist() == [25.0, 5.0]
+
+    def test_link_ends_cuts_strokes_in_dark_areas(self) -> None:
+        image = _grey(30, (100, 100))
+        linked = _draw(image)
+        apart = _draw(image, link_ends=False)
+        assert len(linked) < 0.8 * len(apart)
 
 
 class TestSettings:
