@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import math
-import xml.etree.ElementTree as ET
-from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
 
 import click
 from click.core import ParameterSource
@@ -14,29 +11,15 @@ from rich.console import Console
 
 from penpath.core import (
     DEFAULT_FRAME_MARGIN_MM,
-    FitResult,
-    FrameSpec,
     GcodeError,
-    GcodeLayer,
-    MachineProfile,
-    PlacementName,
-    PointOutsideBedError,
+    GcodeInputError,
+    GcodeOutputError,
+    GcodePlacementError,
     ProfileError,
     UnknownProfileError,
-    build_gcode,
-    compute_machine_cost,
-    drawing_bounds_pen,
-    fit_layers_to_drawable,
-    get_svg_paper_size,
+    gcode,
     list_profiles,
-    load_profile,
-    parse_svg_layers,
-    parse_svg_strokes,
-    place_page,
-    usable_area,
-    with_margin_mm,
 )
-from penpath.core.simulation import LayerMetrics, PenStroke, insert_pen_up_moves
 
 console = Console(stderr=True, soft_wrap=True)
 
@@ -49,8 +32,6 @@ PLACEMENT_CHOICES: tuple[str, ...] = (
     "origin",
 )
 _AT_FORMAT = "expected X,Y with two comma-separated numbers, e.g. 20,10"
-FRAME_SUMMARY_COLOR = "#000000"
-FRAME_SUMMARY_WIDTH_MM = 0.3
 FRAME_OPTIONS = (
     ("frame_margin_mm", "--frame-margin"),
     ("frame_pen_name", "--frame-pen"),
@@ -90,25 +71,6 @@ def _at_callback(
         raise click.BadParameter(str(exc), ctx=ctx, param=param) from exc
 
 
-def _summary_stroke(points: Sequence[tuple[float, float]]) -> PenStroke:
-    """Return emitted drawn points as one stroke for the summary's machine cost."""
-    return PenStroke(
-        [(point[0], point[1]) for point in points],
-        FRAME_SUMMARY_WIDTH_MM,
-        FRAME_SUMMARY_COLOR,
-    )
-
-
-def _summary_strokes(layers: Sequence[GcodeLayer]) -> list[PenStroke]:
-    """Return the emitted layers' drawn polylines as summary strokes."""
-    return [
-        _summary_stroke(polyline)
-        for layer in layers
-        for polyline in layer.polylines
-        if len(polyline) >= 2
-    ]
-
-
 def _available_hint(profiles_path: Path | None) -> str:
     """Return the profile names for an actionable usage error."""
     try:
@@ -116,21 +78,6 @@ def _available_hint(profiles_path: Path | None) -> str:
     except ProfileError:
         return "Run 'penpath info profiles' to list the available profiles."
     return f"Available profiles: {available}"
-
-
-def _estimate_plot_seconds(profile: MachineProfile, total: LayerMetrics) -> float:
-    """Estimate plot time from the profile's draw, travel and Z feeds.
-
-    Z travel is one down and one up per stroke plus a final lift, over the
-    distance between ``z_up`` and ``z_down``.
-    """
-    draw_seconds = float(total["drawing_length_mm"]) / profile.feed.draw_mm_s
-    travel_seconds = float(total["pen_up_travel_mm"]) / profile.feed.travel_mm_s
-    stroke_count = int(total["num_strokes"])
-    z_moves = 2 * stroke_count + 1 if stroke_count else 0
-    z_distance = z_moves * abs(profile.pen.z_up - profile.pen.z_down)
-    z_seconds = z_distance / profile.feed.effective_z_mm_s
-    return draw_seconds + travel_seconds + z_seconds
 
 
 @click.command(name="gcode")
@@ -290,127 +237,81 @@ def gcode_cmd(
     if profile_name is None:
         raise click.UsageError(f"Missing option '--profile'. {_available_hint(profiles_path)}")
 
-    if profiles_path is not None and not profiles_path.is_file():
-        raise ProfileValidationError(
-            f"Cannot read profile file {profiles_path}: no such file. "
-            "Pass an existing YAML file to --profiles, or omit it to use the default."
-        )
-
+    destination = (
+        None
+        if dry_run
+        else (output_path if output_path is not None else drawing_svg.with_suffix(".gcode"))
+    )
     try:
-        profile = load_profile(profile_name, profiles_path)
+        result = gcode(
+            drawing_svg,
+            profile=profile_name,
+            output=destination,
+            margin_mm=margin_mm,
+            profiles_path=profiles_path,
+            place=place_name,
+            at=at,
+            fit=fit,
+            frame=frame,
+            frame_margin_mm=frame_margin_mm,
+            frame_pen=frame_pen_name,
+            frame_pause=frame_pause,
+        )
     except UnknownProfileError as exc:
         raise click.UsageError(str(exc)) from exc
     except ProfileError as exc:
         raise ProfileValidationError(str(exc)) from exc
-
-    if margin_mm is not None:
-        profile = with_margin_mm(profile, margin_mm)
-
-    try:
-        strokes = parse_svg_strokes(drawing_svg)
-    except (ET.ParseError, OSError, ValueError) as exc:
-        raise click.ClickException(f"Could not parse SVG: {exc}") from exc
-    if not strokes:
-        raise click.ClickException(f"No pen strokes found in {drawing_svg}")
-
-    page_size = get_svg_paper_size(drawing_svg)
-    if page_size is None:
-        raise click.ClickException(
-            f"Could not read the page size from {drawing_svg}; set width and height in mm"
-        )
-
-    frame_spec = (
-        FrameSpec(margin_mm=frame_margin_mm, pen=frame_pen_name, pause=frame_pause)
-        if frame
-        else None
-    )
-
-    try:
-        placement = place_page(
-            profile,
-            page_size,
-            place=cast(PlacementName, place_name) if place_name is not None else None,
-            at=at,
-            fit=fit,
-        )
-    except PointOutsideBedError as exc:
-        raise ProfileValidationError(str(exc)) from exc
-    except GcodeError as exc:
+    except GcodeInputError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except GcodePlacementError as exc:
         raise click.UsageError(str(exc)) from exc
-
-    if placement.shifted:
-        requested_x, requested_y = placement.requested_origin_mm
-        final_x, final_y = placement.origin_mm
-        (x_min, y_min), (x_max, y_max) = usable_area(profile)
-        console.print(
-            f"Warning: page at {requested_x:.3f}, {requested_y:.3f} is outside the "
-            f"{profile.name} drawable area X {x_min:.3f}..{x_max:.3f}, "
-            f"Y {y_min:.3f}..{y_max:.3f}; placed at {final_x:.3f}, {final_y:.3f} mm"
-        )
-
-    layers = parse_svg_layers(drawing_svg)
-    layer_count = sum(1 for layer in layers if any(len(line) >= 2 for line in layer.polylines))
-    fit_result: FitResult | None = None
-    if fit:
-        try:
-            fit_result = fit_layers_to_drawable(
-                layers, profile, page_size, placement=placement, frame=frame_spec
-            )
-        except GcodeError as exc:
-            raise ProfileValidationError(str(exc)) from exc
-        emit_layers = fit_result.layers
-        emit_frame = fit_result.frame
-    else:
-        emit_layers = layers
-        emit_frame = frame_spec
-    try:
-        text = build_gcode(emit_layers, profile, page_size, placement, frame=emit_frame)
+    except GcodeOutputError as exc:
+        raise click.ClickException(str(exc)) from exc
     except GcodeError as exc:
         message = str(exc)
         if not fit:
             message += " Pass --fit (the default) or use a smaller --paper."
         raise ProfileValidationError(message) from exc
 
+    if result.shifted:
+        requested_x, requested_y = result.requested_origin_mm
+        final_x, final_y = result.placement.origin_mm
+        (x_min, y_min), (x_max, y_max) = result.usable_area
+        console.print(
+            f"Warning: page at {requested_x:.3f}, {requested_y:.3f} is outside the "
+            f"{result.profile_name} drawable area X {x_min:.3f}..{x_max:.3f}, "
+            f"Y {y_min:.3f}..{y_max:.3f}; placed at {final_x:.3f}, {final_y:.3f} mm"
+        )
+
+    fit_result = result.fit_result
     if fit_result is not None and fit_result.changed:
         overshoot_x, overshoot_y = fit_result.overshoot_mm
         shift_x, shift_y = fit_result.offset_mm
-        subject = "drawing and frame are" if frame_spec is not None else "drawing is"
+        subject = "drawing and frame are" if result.frame_requested else "drawing is"
         console.print(
             f"Warning: {subject} {max(overshoot_x, overshoot_y):.3f} mm past the "
-            f"{profile.name} usable area; fitted with scale {fit_result.scale:.3f} "
+            f"{result.profile_name} usable area; fitted with scale {fit_result.scale:.3f} "
             f"and shift ({shift_x:.3f}, {shift_y:.3f}) mm"
         )
 
-    plot_strokes = [
-        *([_summary_stroke(emit_frame.points(page_size))] if emit_frame is not None else []),
-        *_summary_strokes(emit_layers),
-    ]
-    strokes_with_travel = insert_pen_up_moves(plot_strokes)
-    total = cast(LayerMetrics, compute_machine_cost(strokes_with_travel)["total"])
-
     if dry_run:
-        click.echo(text, nl=False)
+        click.echo(result.text, nl=False)
     else:
-        destination = output_path if output_path is not None else drawing_svg.with_suffix(".gcode")
-        try:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_text(text, encoding="utf-8", newline="\n")
-        except OSError as exc:
-            raise click.ClickException(f"Could not write G-code to {destination}: {exc}") from exc
-        console.print(f"G-code saved to: {destination}")
+        console.print(f"G-code saved to: {result.output_path}")
 
-    bed_width, bed_height = profile.bed.size_mm
-    final_x, final_y = placement.origin_mm
+    bed_width, bed_height = result.bed_size_mm
+    final_x, final_y = result.placement.origin_mm
     console.print(f"Page placed at {final_x:.3f}, {final_y:.3f} (bed {bed_width:g}x{bed_height:g})")
-    (x_min, y_min), (x_max, y_max) = drawing_bounds_pen(emit_layers, profile, page_size, placement)
+    (x_min, y_min), (x_max, y_max) = result.page_bounds_pen
     console.print(f"Drawing placed at X {x_min:.3f}..{x_max:.3f}, Y {y_min:.3f}..{y_max:.3f} mm")
     console.print("G-code summary")
-    console.print(f"  Profile: {profile.name}")
-    console.print(f"  Layers: {layer_count}")
+    console.print(f"  Profile: {result.profile_name}")
+    console.print(f"  Layers: {result.layers}")
+    total = result.machine_cost
     console.print(f"  Drawing length: {float(total['drawing_length_mm']):.2f} mm")
     console.print(f"  Pen-up travel: {float(total['pen_up_travel_mm']):.2f} mm")
     console.print(f"  Pen lifts: {int(total['num_lifts'])}")
-    console.print(f"  Estimated plot time: {_estimate_plot_seconds(profile, total):.1f} s")
+    console.print(f"  Estimated plot time: {result.estimated_seconds:.1f} s")
 
 
 __all__ = ["gcode_cmd"]

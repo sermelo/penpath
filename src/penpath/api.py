@@ -1,9 +1,11 @@
 """Public Python API for penpath.
 
-``convert`` is the one entry point from an image and a few simple names or
-objects to an in-memory :class:`~penpath.core.convert.Drawing`. It resolves the
-same project a ``penpath convert`` run uses, runs the core pipeline and writes
-the SVG only when ``output`` is given. ``penpath`` re-exports it with
+``convert`` is the entry point from an image and a few simple names or objects
+to an in-memory :class:`~penpath.core.convert.Drawing`. It resolves the same
+project a ``penpath convert`` run uses, runs the core pipeline and writes the
+SVG only when ``output`` is given. ``gcode`` takes that drawing or a reviewed
+SVG plus a machine profile and returns the G-code text and its plot summary,
+writing a file only when ``output`` is given. ``penpath`` re-exports both with
 ``Drawing`` so library callers need no CLI import.
 """
 
@@ -17,6 +19,7 @@ from pydantic import BaseModel
 from penpath.core import (
     Drawing,
     FilterPipeline,
+    GcodeResult,
     ImageRef,
     Palette,
     Paper,
@@ -28,6 +31,7 @@ from penpath.core import (
     build_filter_pipeline,
     build_project,
     draw_project,
+    gcode,
     resolve_output_path,
     resolve_palette,
     resolve_paper,
@@ -292,4 +296,4 @@ def convert(
     return drawing
 
 
-__all__ = ["convert"]
+__all__ = ["GcodeResult", "convert", "gcode"]
