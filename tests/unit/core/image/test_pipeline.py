@@ -27,6 +27,7 @@ class TestFilterRegistry:
             "gamma",
             "gaussian_blur",
             "grayscale",
+            "indication",
             "invert",
             "posterize",
             "threshold",
