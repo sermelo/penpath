@@ -631,6 +631,66 @@ def tone_range(image: Image.Image, white_cut: float = 0.0, black_lift: float = 0
     return _on_luminance(image, transform)
 
 
+def indication(
+    image: Image.Image, strength: float = 0.7, reach: float = 25.0, light: float = 0.5
+) -> Image.Image:
+    """Fade light tones away from edges, as pen-and-ink illustrators do.
+
+    "Indication" (Winkenbach and Salesin): an illustrator hatches near
+    contours, shadows and focal edges, and lets strokes fade out across lit
+    surfaces, so empty paper reads as light. Darkness ``d`` below ``light``
+    is reduced the farther the pixel is from an edge (Canny on the
+    luminance): ``d * (1 - strength * far * lightness)``, where ``far`` grows
+    from 0 at an edge to 1 at ``reach`` pixels and ``lightness`` is 1 for
+    white and 0 at ``light``. Dark tones are never touched.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    strength : float
+        How much light tones fade far from edges, 0 - 1 (default 0.7).
+    reach : float
+        Distance in working-image pixels over which the fade builds up,
+        in (0, 500] (default 25).
+    light : float
+        Darkness (0 - 1) below which tones may fade (default 0.5).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The faded image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 0.0 <= strength <= 1.0:
+        raise ValueError(f"strength must be in [0, 1], got {strength}")
+    if not 0.0 < reach <= 500.0:
+        raise ValueError(f"reach must be in (0, 500], got {reach}")
+    if not 0.0 < light <= 1.0:
+        raise ValueError(f"light must be in (0, 1], got {light}")
+    from scipy import ndimage  # type: ignore[import-untyped]
+    from skimage.feature import canny
+
+    def transform(gray: Image.Image) -> Image.Image:
+        values = np.asarray(gray, dtype=np.float64) / 255.0
+        edges = canny(values, sigma=2.0)  # type: ignore[no-untyped-call]
+        if edges.any():
+            distance = ndimage.distance_transform_edt(~edges)
+        else:
+            distance = np.full(values.shape, reach)
+        far = np.clip(np.asarray(distance, dtype=np.float64) / reach, 0.0, 1.0)
+        darkness = 1.0 - values
+        lightness = np.clip((light - darkness) / light, 0.0, 1.0)
+        faded = darkness * (1.0 - strength * far * lightness)
+        return Image.fromarray(np.clip(np.rint((1.0 - faded) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
 def invert(image: Image.Image) -> Image.Image:
     """Invert an image (negative).
 

@@ -18,6 +18,7 @@ from penpath.core.image.filters import (
     gamma,
     gaussian_blur,
     grayscale,
+    indication,
     invert,
     posterize,
     threshold,
@@ -50,6 +51,7 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "clahe": clahe,
     "bilateral": bilateral,
     "tone_range": tone_range,
+    "indication": indication,
 }
 
 
