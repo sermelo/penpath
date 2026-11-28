@@ -4,8 +4,11 @@
 objects to an in-memory :class:`~penpath.core.convert.Drawing`. It resolves the
 same project a ``penpath convert`` run uses, runs the core pipeline and writes
 the SVG only when ``output`` is given. ``preview`` renders an SVG, G-code file
-or ``Drawing`` with the same simulator as ``penpath preview``. ``penpath``
-re-exports both with ``Drawing`` so library callers need no CLI import.
+or ``Drawing`` with the same simulator as ``penpath preview``. ``evaluate``
+scores an image against an SVG or a ``Drawing`` and returns an
+``EvaluationResult`` whose serialisation is the CLI's ``--json`` payload.
+``penpath`` re-exports all three with ``Drawing`` so library callers need no
+CLI import.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from pydantic import BaseModel
 
 from penpath.core import (
     Drawing,
+    EvaluationResult,
     FilterPipeline,
     ImageRef,
     Palette,
@@ -29,6 +33,7 @@ from penpath.core import (
     build_filter_pipeline,
     build_project,
     draw_project,
+    evaluate,
     preview,
     resolve_output_path,
     resolve_palette,
@@ -294,4 +299,4 @@ def convert(
     return drawing
 
 
-__all__ = ["convert", "preview"]
+__all__ = ["EvaluationResult", "convert", "evaluate", "preview"]
