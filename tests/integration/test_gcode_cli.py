@@ -898,8 +898,32 @@ def test_gcode_no_fit_rejects_outside_page_with_fix(runner: CliRunner, tmp_path:
     assert result.stdout == ""
     assert "requested page origin (x=300.000, y=0.000)" in result.stderr
     assert "outside the usable area X 10.000..187.300, Y 10.000..181.400" in result.stderr
-    assert "use --fit (the default)" in result.stderr
+    assert "use --fit (the default) or choose a different placement" in result.stderr
+    assert "Pass --fit (the default)" not in result.stderr
+    assert "--paper" not in result.stderr
     assert not drawing.with_suffix(".gcode").exists()
+
+
+def test_gcode_shift_warning_precedes_a_failed_write(runner: CliRunner, tmp_path: Path) -> None:
+    """A shifted page is reported before an unwritable destination fails."""
+    drawing = _aquila_svg(tmp_path, 130.0, 73.0, "5,5 125,68")
+    blocker = tmp_path / "blocker"
+    blocker.write_text("occupied", encoding="utf-8")
+    output = blocker / "card.gcode"
+
+    result = runner.invoke(
+        main, ["gcode", str(drawing), "--profile", "aquila", "--at", "300,0", "-o", str(output)]
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    warning = (
+        "Warning: page at 300.000, 0.000 is outside the aquila drawable area "
+        "X 10.000..187.300, Y 10.000..181.400; placed at 57.300, 10.000 mm"
+    )
+    assert warning in result.stderr
+    assert "Could not write G-code to" in result.stderr
+    assert result.stderr.index(warning) < result.stderr.index("Could not write G-code to")
 
 
 def test_gcode_place_and_at_are_mutually_exclusive(runner: CliRunner, tmp_path: Path) -> None:

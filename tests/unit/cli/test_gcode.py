@@ -7,10 +7,9 @@ import pytest
 from penpath.cli.commands.gcode import (
     PLACEMENT_CHOICES,
     ProfileValidationError,
-    _estimate_plot_seconds,
     _parse_at,
 )
-from penpath.core import MachineProfile
+from penpath.core import MachineProfile, estimate_plot_seconds
 
 PROFILE = MachineProfile.model_validate(
     {
@@ -32,7 +31,7 @@ TOTAL = {
 
 def test_estimate_plot_seconds_uses_draw_travel_and_z_feeds() -> None:
     # 30/50 draw + 15/100 travel + 5 Z moves over 5 mm at 10 mm/s.
-    assert _estimate_plot_seconds(PROFILE, TOTAL) == 0.6 + 0.15 + 2.5
+    assert estimate_plot_seconds(PROFILE, TOTAL) == 0.6 + 0.15 + 2.5
 
 
 def test_estimate_plot_seconds_uses_travel_feed_and_no_z_moves_when_empty() -> None:
@@ -51,7 +50,7 @@ def test_estimate_plot_seconds_uses_travel_feed_and_no_z_moves_when_empty() -> N
         "num_short_segments": 0,
         "num_strokes": 0,
     }
-    assert _estimate_plot_seconds(profile, empty) == 0.0
+    assert estimate_plot_seconds(profile, empty) == 0.0
 
 
 def test_profile_validation_error_exits_3() -> None:
