@@ -256,9 +256,9 @@ to override that guard only (invalid values are still rejected). The flag on
 Large photos are downscaled before drawing, so they take tens of seconds rather
 than hours: a 12 MP photo on 190x190 mm paper with a 0.4 mm pen converted in
 11.49 s on our VPS, and the reference `photo.jpg` with the default A4/0.3 mm
-settings took 56 s. These are measured times; see `docs/TESTING.md` for the
-commands and machine. Penpath uses one pixel per pen width on the longest
-side of the paper (`paper_longest_side_mm / pen_width_mm`, clamped to
+settings took 56 s. The `docs/TESTING.md#nightly-workload` section times a
+reference `photo.jpg` convert. Penpath uses one pixel per pen width on the
+longest side of the paper (`paper_longest_side_mm / pen_width_mm`, clamped to
 256–1024 px) and never enlarges the source. Pixel-valued Sketch Lines settings
 (`min_length`, `max_length`, `sample_step`) are interpreted in working-image
 pixels and are
@@ -823,8 +823,9 @@ Simulated plot previews on the free Santa portrait:
 [squiggle on the face](docs/images/squiggle/face_squiggle.png) ·
 [squiggle on the photo](docs/images/squiggle/photo_squiggle.png).
 The [gate table](docs/TESTING.md#enforced-gates) records the readability and
-plot-cost floors for these PFMs; acceptance is by looking at the previews, not
-by SSIM alone.
+plot-cost floors for the PFMs it gates: sketch lines, sketch squares, contour,
+stipple, spiral sawtooth and hatch. Acceptance is by looking at the previews,
+not by SSIM alone. Patch hatch, TSP, squiggle and engraving are measured only.
 
 ```bash
 penpath convert photo.jpg --pfm sketch_lines:fine -o fine.svg
