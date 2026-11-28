@@ -207,14 +207,15 @@ version = "0.1.0"
 description = "Photo to plottable SVG CLI"
 readme = "README.md"
 requires-python = ">=3.14"
-license = {text = "MIT"}
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [
     {name = "Sergio Merino", email = "sergio.merino.a@gmail.com"}
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
