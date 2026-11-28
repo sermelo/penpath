@@ -5,8 +5,10 @@ to an in-memory :class:`~penpath.core.convert.Drawing`. It resolves the same
 project a ``penpath convert`` run uses, runs the core pipeline and writes the
 SVG only when ``output`` is given. ``gcode`` takes that drawing or a reviewed
 SVG plus a machine profile and returns the G-code text and its plot summary,
-writing a file only when ``output`` is given. ``penpath`` re-exports both with
-``Drawing`` so library callers need no CLI import.
+writing a file only when ``output`` is given. ``preview`` renders an SVG,
+G-code file or ``Drawing`` with the same simulator as ``penpath preview``.
+``penpath`` re-exports all three with ``Drawing`` so library callers need no
+CLI import.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from penpath.core import (
     build_project,
     draw_project,
     gcode,
+    preview,
     resolve_output_path,
     resolve_palette,
     resolve_paper,
@@ -296,4 +299,4 @@ def convert(
     return drawing
 
 
-__all__ = ["GcodeResult", "convert", "gcode"]
+__all__ = ["GcodeResult", "convert", "gcode", "preview"]
