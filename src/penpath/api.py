@@ -7,7 +7,10 @@ SVG only when ``output`` is given. ``gcode`` takes that drawing or a reviewed
 SVG plus a machine profile and returns the G-code text and its plot summary,
 writing a file only when ``output`` is given. ``preview`` renders an SVG,
 G-code file or ``Drawing`` with the same simulator as ``penpath preview``.
-``penpath`` re-exports all three with ``Drawing`` so library callers need no
+``evaluate`` scores an image against an SVG or a ``Drawing`` and returns an
+``EvaluationResult`` whose serialisation is the CLI's ``--json`` payload.
+
+``penpath`` re-exports all four with ``Drawing`` so library callers need no
 CLI import.
 """
 
@@ -20,6 +23,7 @@ from pydantic import BaseModel
 
 from penpath.core import (
     Drawing,
+    EvaluationResult,
     FilterPipeline,
     GcodeResult,
     ImageRef,
@@ -33,6 +37,7 @@ from penpath.core import (
     build_filter_pipeline,
     build_project,
     draw_project,
+    evaluate,
     gcode,
     preview,
     resolve_output_path,
@@ -299,4 +304,4 @@ def convert(
     return drawing
 
 
-__all__ = ["GcodeResult", "convert", "gcode", "preview"]
+__all__ = ["EvaluationResult", "GcodeResult", "convert", "evaluate", "gcode", "preview"]
