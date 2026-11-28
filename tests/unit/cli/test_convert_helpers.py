@@ -175,6 +175,7 @@ def test_load_project_with_overrides_applies_every_flag_group(tmp_path: Path) ->
         auto_equalize_flag=False,
         equalize_levels_flag=True,
         auto_levels_clip_opt=0.5,
+        tone_feedback_opt=1,
         max_coverage_opt=0.9,
         background_flag=True,
         key_layer_flag=False,
@@ -197,6 +198,7 @@ def test_load_project_with_overrides_applies_every_flag_group(tmp_path: Path) ->
     assert project.image.auto_equalize is False
     assert project.image.equalize_levels is True
     assert project.image.auto_levels_clip == 0.5
+    assert project.image.tone_feedback == 1
     assert project.image.max_coverage == 0.9
     assert project.image.background is True
     assert project.image.key_layer is False
@@ -230,6 +232,7 @@ def test_load_project_with_overrides_keeps_project_when_flags_are_unset(tmp_path
         auto_equalize_flag=None,
         equalize_levels_flag=None,
         auto_levels_clip_opt=None,
+        tone_feedback_opt=None,
         max_coverage_opt=None,
         background_flag=None,
         key_layer_flag=None,
@@ -270,6 +273,7 @@ def test_load_project_with_overrides_reports_a_broken_project(tmp_path: Path) ->
             auto_equalize_flag=None,
             equalize_levels_flag=None,
             auto_levels_clip_opt=None,
+            tone_feedback_opt=None,
             max_coverage_opt=None,
             background_flag=None,
             key_layer_flag=None,

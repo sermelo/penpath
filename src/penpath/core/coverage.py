@@ -37,6 +37,10 @@ CALIBRATION_PATCH_MM = 30.0
 _TOLERANCE = 0.02
 
 
+_FEEDBACK_EPS = 0.02
+"""Added to wanted and real ink before their ratio, so near-white areas stay stable."""
+
+
 def _raster_scale(pen_width_mm: float) -> float:
     """Raster pixels per millimetre so a pen width spans at least 4 pixels."""
     return max(8.0, 4.0 / pen_width_mm)
@@ -341,6 +345,69 @@ def _thin(
     return keep
 
 
+def tone_feedback(
+    image: Image.Image,
+    draw: Callable[[Image.Image], list[LineString]],
+    pixels_per_mm: float,
+    pen_width_mm: float,
+    passes: int = 1,
+    blur_mm: float = 1.5,
+) -> Image.Image:
+    """Correct ``image`` so the drawing's real ink follows its tone.
+
+    Drawing algorithms aim at a tone, but lines that converge, cross or stop
+    short make the real ink differ from it, by area and by tone band. Each
+    pass draws the image, rasterises the strokes with the pen width, blurs
+    both the ink and the wanted darkness by ``blur_mm`` (so line texture does
+    not count, only tone), and multiplies the darkness by ``wanted / real``
+    (limited to 0.5 - 2). Later passes are damped (the ratio's exponent is
+    ``1 / pass``) so the correction settles instead of overshooting. The
+    caller draws the returned image for the final result.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Image as the drawing algorithm would get it (any mode).
+    draw : Callable[[PIL.Image.Image], list[shapely.LineString]]
+        The drawing algorithm with all its settings bound.
+    pixels_per_mm : float
+        Working-image pixels per paper millimetre.
+    pen_width_mm : float
+        Pen tip width in millimetres.
+    passes : int
+        Number of correction passes (0 returns ``image`` unchanged).
+    blur_mm : float
+        Blur in millimetres used to compare tone, not texture.
+
+    Returns
+    -------
+    PIL.Image.Image
+        Greyscale image with corrected darkness.
+    """
+    gray = image.convert("L") if image.mode != "L" else image
+    if passes <= 0:
+        return gray
+    from skimage.filters import gaussian
+    from skimage.transform import resize
+
+    shape = (gray.height, gray.width)
+    sigma = max(0.5, blur_mm * pixels_per_mm)
+    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    wanted = np.asarray(gaussian(darkness, sigma=sigma), dtype=np.float64)  # type: ignore[no-untyped-call]
+    current = darkness
+    for index in range(passes):
+        lines = draw(
+            Image.fromarray(np.clip(np.rint((1.0 - current) * 255.0), 0, 255).astype(np.uint8))
+        )
+        ink, _ = coverage_map(lines, shape, pixels_per_mm, pen_width_mm)
+        small = resize(ink.astype(np.float64), shape, anti_aliasing=True)  # type: ignore[no-untyped-call]
+        real = np.asarray(small, dtype=np.float64)
+        real = np.asarray(gaussian(real, sigma=sigma), dtype=np.float64)  # type: ignore[no-untyped-call]
+        ratio = np.clip((wanted + _FEEDBACK_EPS) / (real + _FEEDBACK_EPS), 0.5, 2.0)
+        current = np.clip(current * ratio ** (1.0 / (index + 1)), 0.0, 1.0)
+    return Image.fromarray(np.clip(np.rint((1.0 - current) * 255.0), 0, 255).astype(np.uint8))
+
+
 __all__ = [
     "CALIBRATION_PATCH_MM",
     "calibrate_darkness_scale",
@@ -348,4 +415,5 @@ __all__ = [
     "coverage_map",
     "measure_coverage",
     "scale_darkness",
+    "tone_feedback",
 ]
