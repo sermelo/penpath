@@ -1,13 +1,16 @@
 """Public Python API for penpath.
 
-``convert`` is the one entry point from an image and a few simple names or
-objects to an in-memory :class:`~penpath.core.convert.Drawing`. It resolves the
-same project a ``penpath convert`` run uses, runs the core pipeline and writes
-the SVG only when ``output`` is given. ``preview`` renders an SVG, G-code file
-or ``Drawing`` with the same simulator as ``penpath preview``. ``evaluate``
-scores an image against an SVG or a ``Drawing`` and returns an
+``convert`` is the entry point from an image and a few simple names or objects
+to an in-memory :class:`~penpath.core.convert.Drawing`. It resolves the same
+project a ``penpath convert`` run uses, runs the core pipeline and writes the
+SVG only when ``output`` is given. ``gcode`` takes that drawing or a reviewed
+SVG plus a machine profile and returns the G-code text and its plot summary,
+writing a file only when ``output`` is given. ``preview`` renders an SVG,
+G-code file or ``Drawing`` with the same simulator as ``penpath preview``.
+``evaluate`` scores an image against an SVG or a ``Drawing`` and returns an
 ``EvaluationResult`` whose serialisation is the CLI's ``--json`` payload.
-``penpath`` re-exports all three with ``Drawing`` so library callers need no
+
+``penpath`` re-exports all four with ``Drawing`` so library callers need no
 CLI import.
 """
 
@@ -22,6 +25,7 @@ from penpath.core import (
     Drawing,
     EvaluationResult,
     FilterPipeline,
+    GcodeResult,
     ImageRef,
     Palette,
     Paper,
@@ -34,6 +38,7 @@ from penpath.core import (
     build_project,
     draw_project,
     evaluate,
+    gcode,
     preview,
     resolve_output_path,
     resolve_palette,
@@ -299,4 +304,4 @@ def convert(
     return drawing
 
 
-__all__ = ["EvaluationResult", "convert", "evaluate", "preview"]
+__all__ = ["EvaluationResult", "GcodeResult", "convert", "evaluate", "gcode", "preview"]
