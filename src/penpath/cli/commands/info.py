@@ -499,6 +499,20 @@ def info_filters(fmt: str) -> None:
                 "tiles": "int 2-64, regions across the longest side (default: 8)",
             },
         },
+        "bilateral": {
+            "description": "Edge-preserving smoothing of the luminance",
+            "params": {
+                "sigma_color": "float in (0, 1], grey difference still averaged (default: 0.08)",
+                "sigma_space": "float in (0, 20], neighbourhood in pixels (default: 2.0)",
+            },
+        },
+        "tone_range": {
+            "description": "Keep highlights as paper and lift the deepest shadows",
+            "params": {
+                "white_cut": "float 0-0.5, darkness that becomes paper (default: 0)",
+                "black_lift": "float 0-0.5, how much lighter black becomes (default: 0)",
+            },
+        },
     }
 
     filter_data = []

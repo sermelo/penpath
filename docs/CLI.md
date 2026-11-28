@@ -384,6 +384,8 @@ an invalid key or value exits 2 naming the setting.
 | `invert` | (none) | Invert colors (negative) |
 | `equalize` | (none) | Global histogram equalisation of the luminance (colour kept) |
 | `clahe` | `clip_limit=float (0,1]`, `tiles=int 2-64` | Local contrast equalisation (CLAHE): evens out contrast region by region; defaults 0.01 and 8 |
+| `bilateral` | `sigma_color=float (0,1]`, `sigma_space=float (0,20]` | Edge-preserving smoothing: calms skin, sky and water while edges stay sharp; defaults 0.08 and 2.0 px |
+| `tone_range` | `white_cut=float 0-0.5`, `black_lift=float 0-0.5` | Darkness up to `white_cut` becomes paper; black is lifted to `1 - black_lift` so shadows keep a paper gap; defaults 0 |
 
 **Example**: `-f grayscale -f "threshold:level=128,dither=floyd_steinberg" -f "gaussian_blur:radius=1.5"`
 
