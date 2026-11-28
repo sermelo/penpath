@@ -32,6 +32,15 @@ from penpath.core.drawing import (
     with_angle_offset,
     with_layer_angle_offset,
 )
+from penpath.core.evaluate import (
+    DEFAULT_DPI,
+    DEFAULT_PX_PER_MM,
+    EvaluationError,
+    EvaluationResult,
+    PaperColorError,
+    RenderBudgetError,
+    evaluate,
+)
 from penpath.core.gcode_preview import (
     GcodeHeader,
     GcodePreviewError,
@@ -202,8 +211,10 @@ Project.model_rebuild()
 
 __all__ = [
     "DEFAULT_BACKGROUND_THRESHOLD",
+    "DEFAULT_DPI",
     "DEFAULT_FRAME_MARGIN_MM",
     "DEFAULT_PAPER_DPI",
+    "DEFAULT_PX_PER_MM",
     "FIT_TOLERANCE_MM",
     "FRAME_OVERLAP_MM",
     "FRAME_PAUSE_MESSAGE",
@@ -225,6 +236,8 @@ __all__ = [
     "DitherMethod",
     "Drawing",
     "EngravingSettings",
+    "EvaluationError",
+    "EvaluationResult",
     "FeedProfile",
     "FilterPipeline",
     "FilterStep",
@@ -251,6 +264,7 @@ __all__ = [
     "PaletteMatch",
     "PalettePenShare",
     "Paper",
+    "PaperColorError",
     "PatchHatchSettings",
     "Pen",
     "PenChangeProfile",
@@ -266,6 +280,7 @@ __all__ = [
     "ProjectLoadError",
     "ProjectSaveError",
     "RegisteredPFM",
+    "RenderBudgetError",
     "Reporter",
     "ResolutionError",
     "SketchLinesPFM",
@@ -303,6 +318,7 @@ __all__ = [
     "draw_styled_lines",
     "drawing_bounds_pen",
     "engraving_strokes",
+    "evaluate",
     "fit_layers_to_drawable",
     "frame_polyline",
     "gamma",
