@@ -19,7 +19,12 @@ from PIL import Image
 from pydantic import BaseModel
 from shapely import LineString
 
-from penpath.core.coverage import calibrate_darkness_scale, cap_coverage, scale_darkness
+from penpath.core.coverage import (
+    calibrate_darkness_scale,
+    cap_coverage,
+    scale_darkness,
+    tone_feedback,
+)
 from penpath.core.drawing.key_layer import key_layer_strokes
 from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
@@ -265,8 +270,13 @@ def _draw_capped(
     pixels_per_mm: float,
     pen_width_mm: float,
     calibrate: bool,
+    feedback_passes: int = 0,
 ) -> list[LineString]:
     """Draw ``image`` so black covers at most ``max_coverage`` of the paper.
+
+    With ``feedback_passes`` the image is first corrected so the real ink
+    follows its tone (:func:`penpath.core.coverage.tone_feedback`), after the
+    calibration and before the final draw.
 
     With ``calibrate`` (algorithms with a regular line structure), a darkness
     scale is first found on a black test patch and the image is scaled by
@@ -276,11 +286,15 @@ def _draw_capped(
     break into dashes (see :mod:`penpath.core.coverage`).
     """
     if max_coverage >= 1.0:
+        if feedback_passes > 0:
+            image = tone_feedback(image, draw, pixels_per_mm, pen_width_mm, feedback_passes)
         return draw(image)
     if calibrate:
         scale = calibrate_darkness_scale(draw, max_coverage, pixels_per_mm, pen_width_mm)
         if scale < 1.0:
             image = scale_darkness(image, scale)
+    if feedback_passes > 0:
+        image = tone_feedback(image, draw, pixels_per_mm, pen_width_mm, feedback_passes)
     lines = draw(image)
     # Calibrated algorithms already thin their structure evenly; removing
     # pieces of their regular lines leaves visible dashes, so the safety pass
@@ -545,6 +559,7 @@ def _draw_pen(
         pixels_per_mm,
         pens[index].width_mm,
         isinstance(pen_settings, _CALIBRATED_SETTINGS),
+        project.image.tone_feedback,
     )
 
 

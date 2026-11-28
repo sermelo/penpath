@@ -218,6 +218,7 @@ def _override_project_processing(
     auto_equalize_flag: bool | None,
     equalize_levels_flag: bool | None,
     auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
     max_coverage_opt: float | None,
     key_layer_flag: bool | None,
 ) -> None:
@@ -232,6 +233,8 @@ def _override_project_processing(
         project.image.equalize_levels = equalize_levels_flag
     if auto_levels_clip_opt is not None:
         project.image.auto_levels_clip = auto_levels_clip_opt
+    if tone_feedback_opt is not None:
+        project.image.tone_feedback = tone_feedback_opt
     if max_coverage_opt is not None:
         project.image.max_coverage = max_coverage_opt
     if key_layer_flag is not None:
@@ -286,6 +289,7 @@ def _load_project_with_overrides(
     auto_equalize_flag: bool | None,
     equalize_levels_flag: bool | None,
     auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
     max_coverage_opt: float | None,
     background_flag: bool | None,
     key_layer_flag: bool | None,
@@ -321,6 +325,7 @@ def _load_project_with_overrides(
         auto_equalize_flag=auto_equalize_flag,
         equalize_levels_flag=equalize_levels_flag,
         auto_levels_clip_opt=auto_levels_clip_opt,
+        tone_feedback_opt=tone_feedback_opt,
         max_coverage_opt=max_coverage_opt,
         key_layer_flag=key_layer_flag,
     )
@@ -363,6 +368,7 @@ def _build_project_from_args(
     auto_equalize_flag: bool | None,
     equalize_levels_flag: bool | None,
     auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
     max_coverage_opt: float | None,
 ) -> Project:
     """Build a project from CLI flags when no project file is given."""
@@ -388,6 +394,7 @@ def _build_project_from_args(
             auto_equalize=True if auto_equalize_flag is None else auto_equalize_flag,
             equalize_levels=bool(equalize_levels_flag),
             auto_levels_clip=auto_levels_clip_opt or 0.0,
+            tone_feedback=tone_feedback_opt or 0,
             max_coverage=0.8 if max_coverage_opt is None else max_coverage_opt,
             default_pen=config.default_pen,
             default_paper=config.default_paper,
@@ -484,6 +491,16 @@ def _run_conversion(
     help=(
         "Largest share of the paper ink may cover where the image is black, measured "
         "with the pen width (default: 0.8; 1 turns the cap off)"
+    ),
+)
+@click.option(
+    "--tone-feedback",
+    "tone_feedback_opt",
+    type=click.IntRange(0, 3),
+    default=None,
+    help=(
+        "Correction passes that compare the plotted ink with the image's tone and "
+        "redraw with the difference fixed (default: 0 = off; 1 is usually enough)"
     ),
 )
 @click.option(
@@ -656,6 +673,7 @@ def convert_cmd(
     auto_equalize_flag: bool | None,
     equalize_levels_flag: bool | None,
     auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
     max_coverage_opt: float | None,
     background_flag: bool | None,
     background_threshold: float | None,
@@ -723,6 +741,7 @@ def convert_cmd(
             auto_equalize_flag=auto_equalize_flag,
             equalize_levels_flag=equalize_levels_flag,
             auto_levels_clip_opt=auto_levels_clip_opt,
+            tone_feedback_opt=tone_feedback_opt,
             max_coverage_opt=max_coverage_opt,
             background_flag=background_flag,
             key_layer_flag=key_layer_flag,
@@ -758,6 +777,7 @@ def convert_cmd(
             auto_equalize_flag=auto_equalize_flag,
             equalize_levels_flag=equalize_levels_flag,
             auto_levels_clip_opt=auto_levels_clip_opt,
+            tone_feedback_opt=tone_feedback_opt,
             max_coverage_opt=max_coverage_opt,
         )
 
