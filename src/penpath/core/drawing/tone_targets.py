@@ -10,8 +10,8 @@ Algorithms with discrete steps report them: Hatch its band thresholds, Patch
 Hatch its layer thresholds (from pen width and spacing), Engraving the
 darkness at which each extra stroke joins a line, Contour its trace levels.
 Continuous algorithms (Sketch Lines, Sketch Squares, Stipple, Spiral, TSP,
-Squiggle) get ``CONTINUOUS_LEVELS`` even steps, i.e. plain histogram
-equalisation.
+Squiggle, and Flow Hatch, whose spacing follows tone smoothly) get
+``CONTINUOUS_LEVELS`` even steps, i.e. plain histogram equalisation.
 """
 
 from __future__ import annotations

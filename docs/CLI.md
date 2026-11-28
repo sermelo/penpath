@@ -403,6 +403,7 @@ penpath convert photo.jpg -o grid.svg --pfm sketch_squares:crosshatch-grid -s se
 penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth -s seed=42
 penpath convert photo.jpg -o crosshatch.svg --pfm hatch:crosshatch -s seed=42
 penpath convert photo.jpg -o patches.svg --pfm patch_hatch -s seed=42
+penpath convert photo.jpg -o flow.svg --pfm flow_hatch -s seed=42
 
 # Saved looks: sketch (the default), hatch, outline
 penpath convert photo.jpg --style outline -o outline.svg

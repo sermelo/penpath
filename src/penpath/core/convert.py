@@ -22,6 +22,8 @@ from shapely import LineString
 from penpath.core.coverage import calibrate_darkness_scale, cap_coverage, scale_darkness
 from penpath.core.drawing.key_layer import key_layer_strokes
 from penpath.core.drawing.pfm_engraving import EngravingSettings
+from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
+from penpath.core.drawing.pfm_flow_hatch import with_angle_offset as flow_with_angle_offset
 from penpath.core.drawing.pfm_hatch import (
     PALETTE_ANGLE_STEP_DEG,
     HatchSettings,
@@ -237,6 +239,7 @@ _CALIBRATED_SETTINGS = (
     HatchSettings,
     PatchHatchSettings,
     EngravingSettings,
+    FlowHatchSettings,
     SquiggleSettings,
     SpiralSettings,
 )
@@ -505,18 +508,27 @@ def _draw_pen(
     """Draw one pen's filtered image with its own settings and coverage cap."""
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
-    # Hatch, Patch Hatch, TSP, Squiggle and Engraving need the physical scale,
+    # Hatch, Patch Hatch, TSP, Squiggle, Engraving and Flow Hatch need the physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
     # single pen keeps the original angles.
     if isinstance(
         pen_settings,
-        (HatchSettings, PatchHatchSettings, TSPSettings, SquiggleSettings, EngravingSettings),
+        (
+            HatchSettings,
+            PatchHatchSettings,
+            TSPSettings,
+            SquiggleSettings,
+            EngravingSettings,
+            FlowHatchSettings,
+        ),
     ):
         if use_palette and isinstance(pen_settings, HatchSettings):
             pen_settings = with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
         elif use_palette and isinstance(pen_settings, PatchHatchSettings):
             pen_settings = with_layer_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
+        elif use_palette and isinstance(pen_settings, FlowHatchSettings):
+            pen_settings = flow_with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
         pfm_kwargs = {
             "pixels_per_mm": pixels_per_mm,
             "pen_width_mm": pens[index].width_mm,

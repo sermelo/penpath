@@ -4,6 +4,7 @@ from penpath.core.drawing.key_layer import key_layer_strokes
 from penpath.core.drawing.outline import OutlineSettings, outline_strokes
 from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
 from penpath.core.drawing.pfm_engraving import EngravingSettings, engraving_strokes
+from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import (
     PALETTE_ANGLE_STEP_DEG,
     HatchSettings,
@@ -36,6 +37,7 @@ __all__ = [
     "PIXEL_SETTING_FIELDS",
     "ContourSettings",
     "EngravingSettings",
+    "FlowHatchSettings",
     "HatchSettings",
     "OutlineSettings",
     "PFMRegistry",
@@ -48,6 +50,7 @@ __all__ = [
     "contour_strokes",
     "engraving_strokes",
     "field_help",
+    "flow_hatch_strokes",
     "get_pfm",
     "get_pfm_description",
     "get_registry",

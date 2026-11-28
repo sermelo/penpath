@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
 from penpath.core.drawing.pfm_engraving import EngravingSettings, engraving_strokes
+from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, patch_hatch_strokes
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings, sketch_lines
@@ -228,6 +229,12 @@ register_pfm(
     engraving_strokes,
     EngravingSettings,
     "Copper-plate line-width shading in straight, swirl or contour layouts",
+)
+register_pfm(
+    "flow_hatch",
+    flow_hatch_strokes,
+    FlowHatchSettings,
+    "Curved cross-hatching whose lines follow the edges and shading of the image",
 )
 
 __all__ = [
