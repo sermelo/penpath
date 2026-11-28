@@ -988,6 +988,14 @@ penpath config [SUBCOMMAND] [OPTIONS]
 | `show` | Print current config (merged with defaults) |
 | `edit` | Open config in `$EDITOR` (creates if missing) |
 | `init` | Create default config file |
+| `path` | Print the path to the user config file |
+
+#### Options
+
+| Option | Commands | Description |
+|--------|----------|-------------|
+| `--path PATH` | `show`, `edit`, `init` | Path to config file (default: the path printed by `penpath config path`) |
+| `-f`, `--force` | `init` | Overwrite an existing config file without the confirmation prompt |
 
 #### Config Keys
 
@@ -1003,6 +1011,7 @@ penpath config [SUBCOMMAND] [OPTIONS]
 penpath config show
 penpath config init
 penpath config edit
+penpath config path
 ```
 
 ---
