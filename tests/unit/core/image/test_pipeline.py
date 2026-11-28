@@ -18,6 +18,7 @@ class TestFilterRegistry:
         """Test list_filters returns all registered filter names."""
         filters = list_filters()
         expected = [
+            "bilateral",
             "box_blur",
             "brightness",
             "clahe",
@@ -29,6 +30,7 @@ class TestFilterRegistry:
             "invert",
             "posterize",
             "threshold",
+            "tone_range",
         ]
         assert filters == expected
 

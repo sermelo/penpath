@@ -546,6 +546,91 @@ def clahe(image: Image.Image, clip_limit: float = 0.01, tiles: int = 8) -> Image
     return _on_luminance(image, transform)
 
 
+def bilateral(
+    image: Image.Image, sigma_color: float = 0.08, sigma_space: float = 2.0
+) -> Image.Image:
+    """Edge-preserving smoothing of the luminance (bilateral filter).
+
+    Averages each pixel with neighbours of similar grey only, so flat areas
+    (skin, sky, water) lose their noise and texture while edges stay sharp.
+    Hatching then draws calm tone in flat areas instead of scattered marks.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    sigma_color : float
+        Grey difference (0 - 1 of the full range) still averaged together,
+        in (0, 1] (default 0.08). Larger values smooth across weaker edges.
+    sigma_space : float
+        Neighbourhood size in working-image pixels, in (0, 20] (default 2.0).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The smoothed image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 0.0 < sigma_color <= 1.0:
+        raise ValueError(f"sigma_color must be in (0, 1], got {sigma_color}")
+    if not 0.0 < sigma_space <= 20.0:
+        raise ValueError(f"sigma_space must be in (0, 20], got {sigma_space}")
+    from skimage.restoration import denoise_bilateral
+
+    def transform(gray: Image.Image) -> Image.Image:
+        values = np.asarray(gray, dtype=np.float64) / 255.0
+        out = denoise_bilateral(values, sigma_color=sigma_color, sigma_spatial=sigma_space)
+        return Image.fromarray(np.clip(np.rint(np.asarray(out) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def tone_range(image: Image.Image, white_cut: float = 0.0, black_lift: float = 0.0) -> Image.Image:
+    """Keep highlights as paper and lift the deepest shadows.
+
+    Works on darkness ``d = 1 - L/255``: darkness below ``white_cut`` becomes
+    paper, and the rest is stretched linearly so black ends at
+    ``1 - black_lift``. Keeping a little paper in the shadows stops dense
+    hatching from merging into a flat black patch that hides edges, and
+    cutting near-whites leaves glare and lit surfaces open.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    white_cut : float
+        Darkness (0 - 0.5) at or below which the result is paper (default 0).
+    black_lift : float
+        How much lighter black becomes, 0 - 0.5 (default 0).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The remapped image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 0.0 <= white_cut <= 0.5:
+        raise ValueError(f"white_cut must be in [0, 0.5], got {white_cut}")
+    if not 0.0 <= black_lift <= 0.5:
+        raise ValueError(f"black_lift must be in [0, 0.5], got {black_lift}")
+
+    def transform(gray: Image.Image) -> Image.Image:
+        darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+        stretched = np.clip((darkness - white_cut) / (1.0 - white_cut), 0.0, 1.0)
+        mapped = stretched * (1.0 - black_lift)
+        return Image.fromarray(np.clip(np.rint((1.0 - mapped) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
 def invert(image: Image.Image) -> Image.Image:
     """Invert an image (negative).
 

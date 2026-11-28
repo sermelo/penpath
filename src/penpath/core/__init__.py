@@ -83,6 +83,7 @@ from penpath.core.image import (
     apply_working_resolution,
     auto_equalize,
     background_mask,
+    bilateral,
     boost_saturation,
     box_blur,
     brightness,
@@ -106,6 +107,7 @@ from penpath.core.image import (
     remove_background,
     separate_palette,
     threshold,
+    tone_range,
 )
 from penpath.core.likeness import (
     compute_edge_likeness,
@@ -326,6 +328,7 @@ __all__ = [
     "apply_working_resolution",
     "auto_equalize",
     "background_mask",
+    "bilateral",
     "boost_saturation",
     "box_blur",
     "brightness",
@@ -418,6 +421,7 @@ __all__ = [
     "squiggle_strokes",
     "stipple",
     "threshold",
+    "tone_range",
     "tsp_strokes",
     "usable_area",
     "with_angle_offset",

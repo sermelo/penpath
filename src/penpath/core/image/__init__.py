@@ -12,6 +12,7 @@ from penpath.core.image.filters import (
     DitherMethod,
     GrayscaleMethod,
     auto_equalize,
+    bilateral,
     box_blur,
     brightness,
     clahe,
@@ -23,6 +24,7 @@ from penpath.core.image.filters import (
     invert,
     posterize,
     threshold,
+    tone_range,
 )
 from penpath.core.image.load import ImageLoadError, UnsupportedFormatError, load_image
 from penpath.core.image.palette_order import is_near_black_pen, order_pens_for_drawing
@@ -65,6 +67,7 @@ __all__ = [
     "apply_working_resolution",
     "auto_equalize",
     "background_mask",
+    "bilateral",
     "boost_saturation",
     "box_blur",
     "brightness",
@@ -88,4 +91,5 @@ __all__ = [
     "remove_background",
     "separate_palette",
     "threshold",
+    "tone_range",
 ]
