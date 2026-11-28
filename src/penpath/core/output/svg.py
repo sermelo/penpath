@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import html
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-import svgwrite  # type: ignore[import-untyped]
 from PIL import ImageColor
 from shapely import GeometryCollection, LineString, MultiLineString, clip_by_rect
 
@@ -254,17 +254,21 @@ def _placement_attributes(
     return attributes
 
 
-def _placement_metadata_element(
+def _placement_metadata_xml(
     placement: ImagePlacement,
     resolution: WorkingResolution | None = None,
     mode: FitMode | None = None,
     clip_rect: ImagePlacement | None = None,
-) -> ET.Element:
-    """Build the <penpath:image-placement> element for an SVG metadata block."""
-    return ET.Element(
-        f"{{{PENPATH_NAMESPACE}}}image-placement",
-        _placement_attributes(placement, resolution, mode, clip_rect),
-    )
+) -> str:
+    """Build the <metadata> block holding an image-placement element."""
+    attributes = _placement_attributes(placement, resolution, mode, clip_rect)
+    inner = " ".join(f'{key}="{value}"' for key, value in attributes.items())
+    return f"<metadata><penpath:image-placement {inner} /></metadata>"
+
+
+def _escape_attribute(value: str) -> str:
+    """Escape a string for use as a double-quoted XML attribute value."""
+    return html.escape(value, quote=True)
 
 
 def add_placement_metadata(
@@ -406,8 +410,10 @@ def write_penpath_svg(
     first, and the vpype path reads the optimised geometry back in millimetres.
     The page uses millimetres throughout; every used pen gets one Inkscape
     layer named ``layerN`` and labelled with the pen name, in drawing order.
-    No background shape is written: paper colour belongs to preview and
-    evaluate, and vpype reads only the pen's strokes as paths.
+    Each layer carries the pen's stroke style once and holds a single path with
+    one ``M ... L ...`` subpath per line, in drawing order. No background shape
+    is written: paper colour belongs to preview and evaluate, and vpype reads
+    only the pen's strokes as paths.
 
     Parameters
     ----------
@@ -447,19 +453,21 @@ def write_penpath_svg(
 
     width = _format_mm(paper.width_mm)
     height = _format_mm(paper.height_mm)
-    dwg = svgwrite.Drawing(
-        str(path),
-        size=(f"{width}mm", f"{height}mm"),
-        viewBox=f"0 0 {width} {height}",
-        profile="full",
-        debug=False,
-    )
-    dwg.attribs["xmlns:inkscape"] = "http://www.inkscape.org/namespaces/inkscape"
-
+    penpath_ns = f' xmlns:penpath="{PENPATH_NAMESPACE}"' if image_placement is not None else ""
+    parts = [
+        '<?xml version="1.0" encoding="utf-8" ?>\n',
+        f'<svg{penpath_ns} baseProfile="full" height="{height}mm" version="1.1" '
+        f'viewBox="0 0 {width} {height}" width="{width}mm" '
+        'xmlns="http://www.w3.org/2000/svg" '
+        'xmlns:ev="http://www.w3.org/2001/xml-events" '
+        'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
+        'xmlns:xlink="http://www.w3.org/1999/xlink">',
+    ]
     if image_placement is not None:
-        dwg.set_metadata(
-            _placement_metadata_element(_as_placement(image_placement), resolution, mode, clip)
+        parts.append(
+            _placement_metadata_xml(_as_placement(image_placement), resolution, mode, clip)
         )
+    parts.append("<defs />")
 
     layer_number = 0
     for pen, lines in zip(pens, strokes_to_write, strict=True):
@@ -468,31 +476,26 @@ def write_penpath_svg(
             continue
 
         layer_number += 1
-        layer = dwg.g(
-            id=f"layer{layer_number}",
-            **{"inkscape:groupmode": "layer", "inkscape:label": pen.name},
-        )
-        stroke_color = _stroke_hex(pen)
-        stroke_width = _format_mm(pen.width_mm)
-
+        subpaths: list[str] = []
         for line in valid_lines:
             coords = list(line.coords)
-            path_element = dwg.path(
-                fill="none",
-                stroke=stroke_color,
-                stroke_width=stroke_width,
-                stroke_opacity=pen.opacity,
-                stroke_linecap="round",
-                stroke_linejoin="round",
-            )
-            path_element.push(f"M {coords[0][0]:.3f} {coords[0][1]:.3f}")
-            for x, y in coords[1:]:
-                path_element.push(f"L {x:.3f} {y:.3f}")
-            layer.add(path_element)
+            segments = [f"M {coords[0][0]:.3f} {coords[0][1]:.3f}"]
+            segments.extend(f"L {x:.3f} {y:.3f}" for x, y in coords[1:])
+            subpaths.append(" ".join(segments))
 
-        dwg.add(layer)
+        parts.append(
+            f'<g id="layer{layer_number}" inkscape:groupmode="layer" '
+            f'inkscape:label="{_escape_attribute(pen.name)}" '
+            'fill="none" '
+            f'stroke="{_stroke_hex(pen)}" '
+            'stroke-linecap="round" stroke-linejoin="round" '
+            f'stroke-opacity="{pen.opacity}" stroke-width="{_format_mm(pen.width_mm)}">'
+            f'<path d="{" ".join(subpaths)}" />'
+            "</g>"
+        )
 
-    dwg.save()
+    parts.append("</svg>")
+    path.write_text("".join(parts), encoding="utf-8")
 
 
 def export_pen_layers(

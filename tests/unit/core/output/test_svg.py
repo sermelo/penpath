@@ -104,7 +104,7 @@ class TestExportSvg:
         assert layers[0].get(INKSCAPE_NS + "label") == "fine"
 
     def test_export_svg_stroke_properties(self, tmp_path: Path):
-        """Paths use a hex stroke, no fill and a millimetre stroke width."""
+        """The layer carries a hex stroke, no fill and a millimetre stroke width."""
         paper = Paper(name="A4", width_mm=210, height_mm=297, dpi=300)
         pen = Pen(name="bold", width_mm=0.5, color="#FF0000", opacity=0.8)
         lines = [LineString([(100, 100), (200, 200)])]
@@ -113,14 +113,16 @@ class TestExportSvg:
         export_svg(lines, paper, [pen], output_path)
 
         root = ET.parse(output_path).getroot()
-        path = root.find(".//" + SVG_NS + "path")
+        layer = _layer_groups(root)[0]
+        assert layer.get("fill") == "none"
+        assert layer.get("stroke") == "#FF0000"
+        assert layer.get("stroke-width") == "0.5"
+        assert layer.get("stroke-opacity") == "0.8"
+        assert layer.get("stroke-linecap") == "round"
+        assert layer.get("stroke-linejoin") == "round"
+        path = layer.find(SVG_NS + "path")
         assert path is not None
-        assert path.get("fill") == "none"
-        assert path.get("stroke") == "#FF0000"
-        assert path.get("stroke-width") == "0.5"
-        assert path.get("stroke-opacity") == "0.8"
-        assert path.get("stroke-linecap") == "round"
-        assert path.get("stroke-linejoin") == "round"
+        assert path.attrib == {"d": path.get("d")}
 
     def test_export_svg_multiple_pens_only_used_pens_get_layers(self, tmp_path: Path):
         """Only pens with geometry get a layer, numbered in drawing order."""
@@ -238,9 +240,8 @@ class TestExportSvg:
         output_path = tmp_path / "output.svg"
         export_svg(lines, paper, [pen], output_path)
 
-        path = ET.parse(output_path).getroot().find(".//" + SVG_NS + "path")
-        assert path is not None
-        assert path.get("stroke-opacity") == "0.5"
+        layer = _layer_groups(ET.parse(output_path).getroot())[0]
+        assert layer.get("stroke-opacity") == "0.5"
 
     def test_export_svg_named_color_becomes_hex(self, tmp_path: Path):
         """Penpath writes the pen colour as hex even when given a CSS name."""
@@ -251,9 +252,8 @@ class TestExportSvg:
         output_path = tmp_path / "output.svg"
         export_svg(lines, paper, [pen], output_path)
 
-        path = ET.parse(output_path).getroot().find(".//" + SVG_NS + "path")
-        assert path is not None
-        assert path.get("stroke") == "#FF0000"
+        layer = _layer_groups(ET.parse(output_path).getroot())[0]
+        assert layer.get("stroke") == "#FF0000"
 
     def test_export_svg_inkscape_namespace(self, tmp_path: Path):
         """SVG should have Inkscape namespace for layer support."""
@@ -319,10 +319,26 @@ class TestWritePenpathSvg:
         layers = _layer_groups(root)
         assert [layer.get("id") for layer in layers] == ["layer1", "layer2"]
         assert [layer.get(INKSCAPE_NS + "label") for layer in layers] == ["red", "blue"]
-        strokes = [layer.find(SVG_NS + "path").get("stroke") for layer in layers]
-        assert strokes == ["#FF0000", "#0000FF"]
-        widths = [layer.find(SVG_NS + "path").get("stroke-width") for layer in layers]
-        assert widths == ["0.3", "0.4"]
+        assert [layer.get("stroke") for layer in layers] == ["#FF0000", "#0000FF"]
+        assert [layer.get("stroke-width") for layer in layers] == ["0.3", "0.4"]
+
+    def test_write_penpath_svg_writes_one_path_per_layer_with_subpaths(
+        self, tmp_path: Path
+    ) -> None:
+        """Each layer holds one path with one M subpath per line, in order."""
+        paper = Paper(name="A4", width_mm=210, height_mm=297)
+        pen = Pen(name="fine", width_mm=0.3)
+        lines = [
+            [LineString([(1, 2), (3, 4)]), LineString([(5, 6), (7, 8)])],
+        ]
+        output_path = tmp_path / "subpaths.svg"
+
+        write_penpath_svg(lines, paper, [pen], output_path)
+
+        layer = _layer_groups(ET.parse(output_path).getroot())[0]
+        paths = layer.findall(SVG_NS + "path")
+        assert len(paths) == 1
+        assert paths[0].get("d") == "M 1.000 2.000 L 3.000 4.000 M 5.000 6.000 L 7.000 8.000"
 
     def test_write_penpath_svg_rejects_mismatched_pen_counts(self, tmp_path: Path) -> None:
         """One geometry entry per pen is required."""
@@ -363,10 +379,7 @@ class TestExportPenLayers:
         layers = _layer_groups(root)
         assert [layer.get("id") for layer in layers] == ["layer1", "layer2"]
         assert [layer.get(INKSCAPE_NS + "label") for layer in layers] == ["red", "blue"]
-        assert [
-            layer.find(SVG_NS + "path").get("stroke")  # type: ignore[union-attr]
-            for layer in layers
-        ] == ["#FF0000", "#0000FF"]
+        assert [layer.get("stroke") for layer in layers] == ["#FF0000", "#0000FF"]
 
     def test_export_pen_layers_rejects_mismatched_pen_counts(self, tmp_path: Path) -> None:
         paper = Paper(name="A4", width_mm=210, height_mm=297)

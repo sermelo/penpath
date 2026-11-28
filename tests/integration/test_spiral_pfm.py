@@ -28,12 +28,13 @@ def runner() -> CliRunner:
 
 
 def _layers(svg_path: Path) -> list[tuple[str, int]]:
-    """Return each Inkscape layer's id and number of drawn paths."""
+    """Return each Inkscape layer's id and number of drawn subpaths."""
     root = ET.parse(svg_path).getroot()
     result: list[tuple[str, int]] = []
     for group in root.iter(SVG_NS + "g"):
         if group.get(INKSCAPE_NS + "groupmode") == "layer":
-            result.append((str(group.get("id")), len(group.findall(SVG_NS + "path"))))
+            count = sum(path.get("d", "").count("M ") for path in group.findall(SVG_NS + "path"))
+            result.append((str(group.get("id")), count))
     return result
 
 

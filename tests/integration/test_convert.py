@@ -431,10 +431,11 @@ class TestConvertPenForms:
         result = _convert_with_flags(runner, reference_image, output, "--pen", spec)
         assert result.exit_code == 0, result.output
 
-        paths = list(ET.parse(output).getroot().iter(SVG_NS + "path"))
-        assert paths
-        assert {path.get("stroke") for path in paths} == {expected_color}
-        assert {path.get("stroke-width") for path in paths} == {expected_width}
+        root = ET.parse(output).getroot()
+        layers = [g for g in root.iter(SVG_NS + "g") if g.get(INKSCAPE_NS + "groupmode") == "layer"]
+        assert layers
+        assert {layer.get("stroke") for layer in layers} == {expected_color}
+        assert {layer.get("stroke-width") for layer in layers} == {expected_width}
 
     def test_unknown_type_names_the_field_and_accepted_values(
         self, runner: CliRunner, reference_image: Path, tmp_path: Path

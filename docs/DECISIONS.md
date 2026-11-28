@@ -196,3 +196,5 @@
 - 2026-11-28 — LUC-223 docs: `docs/CLI.md` points readers at `penpath info` for per-PFM settings instead of duplicating every key; `penpath info pfms` and `penpath info pfm NAME` are the source of truth.
 - 2026-11-28 — LUC-224 evidence layout: plot evidence lives in `docs/images/<feature>/`, one directory per feature, and only images linked from the docs are committed. Unreferenced task-id directories and the root previews tree were removed; the deleted pixels remain in the task threads and git history and are not re-rendered.
 
+- 2026-11-28 — LUC-174 SVG export: `write_penpath_svg` writes the document with a plain string builder instead of svgwrite, puts `fill=none`, stroke, stroke-width, stroke-opacity, `stroke-linecap=round` and `stroke-linejoin=round` once on each Inkscape layer group, and writes one `<path>` per used layer holding one `M ... L ...` subpath per line in drawing order. The millimetre page, metadata, layer ids/labels, three-decimal coordinates and `_format_mm` style values stay the same, so rendering and `parse_svg_strokes` round-trips are unchanged; golden SVG bytes are re-pinned.
+
