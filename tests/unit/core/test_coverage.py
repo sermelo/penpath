@@ -16,6 +16,7 @@ from penpath.core.coverage import (
     cap_coverage,
     measure_coverage,
     scale_darkness,
+    tone_feedback,
 )
 
 PPM = 4.0
@@ -110,3 +111,60 @@ def test_convert_caps_black(tmp_path: Path) -> None:
         assert result.exit_code == 0, result.output
         outputs[cap] = output.read_text()
     assert len(outputs["0.6"]) < len(outputs["1.0"])
+
+
+def _tone_drawer(ink_factor: float):  # type: ignore[no-untyped-def]
+    """A drawing algorithm whose lines give ``ink_factor`` times the wanted ink."""
+
+    def draw(image: Image.Image) -> list[LineString]:
+        darkness = 1.0 - float(np.asarray(image.convert("L"), dtype=np.float64).mean()) / 255.0
+        coverage = min(0.95, ink_factor * darkness)
+        if coverage <= 0.0:
+            return []
+        return _parallel(PEN * PPM / coverage, size=image.width)
+
+    return draw
+
+
+def _ink(lines: list[LineString]) -> float:
+    return measure_coverage(lines, (160, 160), PPM, PEN, margin_mm=5.0)
+
+
+def test_tone_feedback_zero_passes_changes_nothing() -> None:
+    grey = Image.new("L", (160, 160), 140)
+    assert np.array_equal(
+        np.asarray(tone_feedback(grey, _tone_drawer(2.0), PPM, PEN, passes=0)), np.asarray(grey)
+    )
+
+
+@pytest.mark.parametrize("ink_factor", [1.6, 0.6])
+def test_tone_feedback_brings_ink_to_the_wanted_tone(ink_factor: float) -> None:
+    grey = Image.new("L", (160, 160), 150)  # darkness 0.41
+    wanted = 1.0 - 150 / 255
+    draw = _tone_drawer(ink_factor)
+    before = _ink(draw(grey))
+    corrected = tone_feedback(grey, draw, PPM, PEN, passes=1)
+    after = _ink(draw(corrected))
+    assert abs(after - wanted) < 0.5 * abs(before - wanted)
+    lighter = ink_factor > 1.0
+    corrected_darkness = 1.0 - float(np.asarray(corrected, dtype=np.float64).mean()) / 255.0
+    assert (corrected_darkness < wanted) == lighter
+
+
+def test_tone_feedback_limits_the_correction() -> None:
+    grey = Image.new("L", (160, 160), 200)
+    corrected = tone_feedback(grey, lambda image: [], PPM, PEN, passes=1)  # draws nothing
+    darkness = 1.0 - np.asarray(corrected, dtype=np.float64) / 255.0
+    assert darkness.max() <= 2.0 * (1.0 - 200 / 255) + 0.01  # at most doubled
+
+
+def test_convert_tone_feedback_flag(tmp_path: Path) -> None:
+    source = tmp_path / "grey.png"
+    Image.new("L", (80, 60), 120).save(source)
+    output = tmp_path / "out.svg"
+    base = ["convert", str(source), "-o", str(output), "--no-vpype", "--pfm", "hatch"]
+    result = CliRunner().invoke(main, [*base, "--tone-feedback", "1"])
+    assert result.exit_code == 0, result.output
+    assert output.exists()
+    bad = CliRunner().invoke(main, [*base, "--tone-feedback", "4"])
+    assert bad.exit_code == 2

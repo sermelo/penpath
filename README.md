@@ -127,6 +127,9 @@ penpath convert photo.jpg -f clahe:clip_limit=0.02
 # Black never becomes solid ink: cap real coverage (default 80%, 1 turns it off)
 penpath convert photo.jpg --max-coverage 0.7
 
+# Measure the drawn ink against the image's tone and redraw with the difference fixed
+penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
+
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
 penpath convert photo.jpg --pfm hatch:crosshatch --equalize-levels
 
