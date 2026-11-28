@@ -292,7 +292,7 @@ def test_pen_width_previews_are_distinct() -> None:
     so fine and medium look identical even though the SVGs differ. The gallery
     renders these three at 3.2 px/mm to keep the widths visible.
     """
-    gallery = _README.parent / "docs" / "images" / "luc-88"
+    gallery = _README.parent / "docs" / "images" / "pens"
     digests = {
         hashlib.sha256((gallery / f"pen_{width}_plot.png").read_bytes()).digest()
         for width in ("fine", "medium", "bold")

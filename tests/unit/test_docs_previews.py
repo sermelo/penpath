@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_PREVIEW_DIR = _REPO_ROOT / "docs" / "images" / "luc-176"
+_PREVIEW_DIR = _REPO_ROOT / "docs" / "images" / "spiral-sawtooth"
 _PREVIEWS = ("photo_circle", "santa_circle", "photo_cover", "photo_ellipse")
 
 
@@ -27,7 +27,7 @@ def test_committed_preview_is_a_rendered_570_px_png(name: str) -> None:
 @pytest.mark.parametrize("name", _PREVIEWS)
 def test_committed_preview_is_linked_from_user_docs(name: str) -> None:
     """A reader can reach each preview from the README or the testing guide."""
-    target = f"docs/images/luc-176/{name}.png"
+    target = f"docs/images/spiral-sawtooth/{name}.png"
     readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
     testing = (_REPO_ROOT / "docs" / "TESTING.md").read_text(encoding="utf-8")
     assert target in readme or target in testing, f"{target} is not linked from the docs"
