@@ -62,8 +62,19 @@ class GcodePlacementError(GcodeError):
     """Raised when an explicit page placement or origin cannot be used."""
 
 
+class GcodeOriginOutsideError(PointOutsideBedError):
+    """A no-fit page origin already outside the usable area.
+
+    Its message carries a fix hint, so the CLI must not append another one.
+    """
+
+
 class GcodeOutputError(GcodeError):
     """Raised when the generated G-code cannot be written to ``output``."""
+
+    def __init__(self, message: str, result: GcodeResult | None = None) -> None:
+        super().__init__(message)
+        self.result = result
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,8 +324,8 @@ def gcode(
             at=at,
             fit=fit,
         )
-    except PointOutsideBedError:
-        raise
+    except PointOutsideBedError as exc:
+        raise GcodeOriginOutsideError(str(exc)) from exc
     except GcodeError as exc:
         raise GcodePlacementError(str(exc)) from exc
 
@@ -339,14 +350,7 @@ def gcode(
     total = cast(LayerMetrics, compute_machine_cost(strokes_with_travel)["total"])
 
     destination = Path(output) if output is not None else None
-    if destination is not None:
-        try:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_text(text, encoding="utf-8", newline="\n")
-        except OSError as exc:
-            raise GcodeOutputError(f"Could not write G-code to {destination}: {exc}") from exc
-
-    return GcodeResult(
+    result = GcodeResult(
         text=text,
         profile_name=machine.name,
         bed_size_mm=machine.bed.size_mm,
@@ -362,12 +366,23 @@ def gcode(
         frame_requested=frame,
         output_path=destination,
     )
+    if destination is not None:
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(text, encoding="utf-8", newline="\n")
+        except OSError as exc:
+            raise GcodeOutputError(
+                f"Could not write G-code to {destination}: {exc}", result=result
+            ) from exc
+
+    return result
 
 
 __all__ = [
     "FRAME_SUMMARY_COLOR",
     "FRAME_SUMMARY_WIDTH_MM",
     "GcodeInputError",
+    "GcodeOriginOutsideError",
     "GcodeOutputError",
     "GcodePlacementError",
     "GcodeResult",

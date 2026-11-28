@@ -13,8 +13,10 @@ from penpath.core import (
     DEFAULT_FRAME_MARGIN_MM,
     GcodeError,
     GcodeInputError,
+    GcodeOriginOutsideError,
     GcodeOutputError,
     GcodePlacementError,
+    GcodeResult,
     ProfileError,
     UnknownProfileError,
     gcode,
@@ -78,6 +80,30 @@ def _available_hint(profiles_path: Path | None) -> str:
     except ProfileError:
         return "Run 'penpath info profiles' to list the available profiles."
     return f"Available profiles: {available}"
+
+
+def _print_warnings(result: GcodeResult) -> None:
+    """Report a shifted page and a fitted drawing on stderr."""
+    if result.shifted:
+        requested_x, requested_y = result.requested_origin_mm
+        final_x, final_y = result.placement.origin_mm
+        (x_min, y_min), (x_max, y_max) = result.usable_area
+        console.print(
+            f"Warning: page at {requested_x:.3f}, {requested_y:.3f} is outside the "
+            f"{result.profile_name} drawable area X {x_min:.3f}..{x_max:.3f}, "
+            f"Y {y_min:.3f}..{y_max:.3f}; placed at {final_x:.3f}, {final_y:.3f} mm"
+        )
+
+    fit_result = result.fit_result
+    if fit_result is not None and fit_result.changed:
+        overshoot_x, overshoot_y = fit_result.overshoot_mm
+        shift_x, shift_y = fit_result.offset_mm
+        subject = "drawing and frame are" if result.frame_requested else "drawing is"
+        console.print(
+            f"Warning: {subject} {max(overshoot_x, overshoot_y):.3f} mm past the "
+            f"{result.profile_name} usable area; fitted with scale {fit_result.scale:.3f} "
+            f"and shift ({shift_x:.3f}, {shift_y:.3f}) mm"
+        )
 
 
 @click.command(name="gcode")
@@ -265,7 +291,11 @@ def gcode_cmd(
         raise click.ClickException(str(exc)) from exc
     except GcodePlacementError as exc:
         raise click.UsageError(str(exc)) from exc
+    except GcodeOriginOutsideError as exc:
+        raise ProfileValidationError(str(exc)) from exc
     except GcodeOutputError as exc:
+        if exc.result is not None:
+            _print_warnings(exc.result)
         raise click.ClickException(str(exc)) from exc
     except GcodeError as exc:
         message = str(exc)
@@ -273,26 +303,7 @@ def gcode_cmd(
             message += " Pass --fit (the default) or use a smaller --paper."
         raise ProfileValidationError(message) from exc
 
-    if result.shifted:
-        requested_x, requested_y = result.requested_origin_mm
-        final_x, final_y = result.placement.origin_mm
-        (x_min, y_min), (x_max, y_max) = result.usable_area
-        console.print(
-            f"Warning: page at {requested_x:.3f}, {requested_y:.3f} is outside the "
-            f"{result.profile_name} drawable area X {x_min:.3f}..{x_max:.3f}, "
-            f"Y {y_min:.3f}..{y_max:.3f}; placed at {final_x:.3f}, {final_y:.3f} mm"
-        )
-
-    fit_result = result.fit_result
-    if fit_result is not None and fit_result.changed:
-        overshoot_x, overshoot_y = fit_result.overshoot_mm
-        shift_x, shift_y = fit_result.offset_mm
-        subject = "drawing and frame are" if result.frame_requested else "drawing is"
-        console.print(
-            f"Warning: {subject} {max(overshoot_x, overshoot_y):.3f} mm past the "
-            f"{result.profile_name} usable area; fitted with scale {fit_result.scale:.3f} "
-            f"and shift ({shift_x:.3f}, {shift_y:.3f}) mm"
-        )
+    _print_warnings(result)
 
     if dry_run:
         click.echo(result.text, nl=False)

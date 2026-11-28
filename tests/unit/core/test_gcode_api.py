@@ -11,6 +11,7 @@ from penpath.api import gcode as api_gcode
 from penpath.core import (
     GcodeError,
     GcodeInputError,
+    GcodeOriginOutsideError,
     GcodeOutputError,
     GcodePlacementError,
     GcodeResult,
@@ -76,8 +77,12 @@ def test_gcode_summary_describes_the_emitted_geometry() -> None:
 
 
 def test_gcode_no_fit_outside_the_bed_raises_point_outside_bed() -> None:
-    with pytest.raises(PointOutsideBedError, match="usable area"):
+    with pytest.raises(PointOutsideBedError, match="usable area") as exc_info:
         gcode(AQUILA_SVG, profile="aquila", at=(300.0, 0.0), fit=False)
+
+    assert isinstance(exc_info.value, GcodeOriginOutsideError)
+    assert "choose a different placement" in str(exc_info.value)
+    assert "Pass --fit" not in str(exc_info.value)
 
 
 def test_gcode_unknown_profile_raises_with_available_names() -> None:
@@ -118,3 +123,15 @@ def test_gcode_unwritable_output_raises_output_error(tmp_path: Path) -> None:
 
     with pytest.raises(GcodeOutputError, match="Could not write G-code"):
         gcode(SIMPLE_SVG, profile="generic", output=blocker / "card.gcode")
+
+
+def test_gcode_unwritable_output_carries_the_result_for_warnings(tmp_path: Path) -> None:
+    blocker = tmp_path / "not-a-directory"
+    blocker.write_text("occupied", encoding="utf-8")
+
+    with pytest.raises(GcodeOutputError) as exc_info:
+        gcode(AQUILA_SVG, profile="aquila", at=(300.0, 0.0), output=blocker / "card.gcode")
+
+    assert exc_info.value.result is not None
+    assert exc_info.value.result.shifted
+    assert exc_info.value.result.requested_origin_mm == (300.0, 0.0)

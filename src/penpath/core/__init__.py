@@ -42,6 +42,7 @@ from penpath.core.evaluate import (
 )
 from penpath.core.gcode_api import (
     GcodeInputError,
+    GcodeOriginOutsideError,
     GcodeOutputError,
     GcodePlacementError,
     GcodeResult,
@@ -264,6 +265,7 @@ __all__ = [
     "GcodeHeader",
     "GcodeInputError",
     "GcodeLayer",
+    "GcodeOriginOutsideError",
     "GcodeOutputError",
     "GcodePlacementError",
     "GcodePreviewError",
