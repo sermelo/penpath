@@ -231,9 +231,281 @@ def orientation_field(
     return OrientationField(angle=final, coherence=coherence, confidence=confidence)
 
 
+class _Occupancy:
+    """Raster of places closer than a given distance to lines already drawn.
+
+    Each accepted line is stamped with discs whose radius is the local
+    distance limit, so a query is a single array lookup. The raster is finer
+    than the working image (``scale`` cells per pixel) so the limit stays
+    accurate for pen-width spacings.
+    """
+
+    def __init__(self, shape: tuple[int, int], scale: float) -> None:
+        self.scale = scale
+        self.grid = np.zeros(
+            (math.ceil(shape[0] * scale) + 1, math.ceil(shape[1] * scale) + 1), dtype=bool
+        )
+        self._discs: dict[int, NDArray[np.bool_]] = {}
+
+    def _disc(self, radius: int) -> NDArray[np.bool_]:
+        disc = self._discs.get(radius)
+        if disc is None:
+            yy, xx = np.mgrid[-radius : radius + 1, -radius : radius + 1]
+            disc = (xx * xx + yy * yy) <= radius * radius
+            self._discs[radius] = disc
+        return disc
+
+    def taken(self, x: float, y: float) -> bool:
+        row = int(y * self.scale + 0.5)
+        col = int(x * self.scale + 0.5)
+        rows, cols = self.grid.shape
+        if row < 0 or col < 0 or row >= rows or col >= cols:
+            return True
+        return bool(self.grid[row, col])
+
+    def stamp(self, x: float, y: float, radius_px: float) -> None:
+        radius = max(0, int(radius_px * self.scale))
+        disc = self._disc(radius)
+        row = int(y * self.scale + 0.5)
+        col = int(x * self.scale + 0.5)
+        rows, cols = self.grid.shape
+        r0, r1 = row - radius, row + radius + 1
+        c0, c1 = col - radius, col + radius + 1
+        cr0, cc0 = max(0, r0), max(0, c0)
+        cr1, cc1 = min(rows, r1), min(cols, c1)
+        if cr0 >= cr1 or cc0 >= cc1:
+            return
+        self.grid[cr0:cr1, cc0:cc1] |= disc[cr0 - r0 : cr1 - r0, cc0 - c0 : cc1 - c0]
+
+
+@dataclass(frozen=True)
+class StreamlineSettings:
+    """Tracing parameters for :func:`trace_streamlines`, in working pixels.
+
+    Attributes
+    ----------
+    step_px : float
+        Integration step length.
+    test_ratio : float
+        A line stops when it comes closer than ``test_ratio * spacing`` to
+        another line (0 - 1; Jobard and Lefer's ``d_test / d_sep``).
+    max_turn : float
+        Largest direction change per step, in radians; sharper turns end the
+        line (stops lines wiggling through noisy areas).
+    min_length_px : float
+        Lines shorter than this are dropped.
+    max_length_px : float
+        Longest line; 0 means no limit.
+    angle_offset : float
+        Radians added to the field direction (a crossing family).
+    occupancy_scale : float
+        Occupancy raster cells per working pixel.
+    """
+
+    step_px: float
+    test_ratio: float = 0.6
+    max_turn: float = math.radians(20.0)
+    min_length_px: float = 4.0
+    max_length_px: float = 0.0
+    angle_offset: float = 0.0
+    occupancy_scale: float = 2.0
+
+
+def trace_streamlines(
+    field: OrientationField,
+    spacing_px: NDArray[np.float64],
+    settings: StreamlineSettings,
+    seed_order: NDArray[np.int64] | None = None,
+) -> list[NDArray[np.float64]]:
+    """Evenly spaced streamlines along an orientation field.
+
+    Implements Jobard and Lefer's evenly spaced streamlines with a spacing
+    that may change across the image: a line is integrated (second-order
+    Runge-Kutta) both ways from its seed until it leaves the image, enters an
+    area where ``spacing_px`` is 0 (inactive), turns too sharply, gets
+    closer than ``test_ratio * spacing`` to an earlier line, or reaches its
+    maximum length. New seeds are placed one spacing to either side of every
+    accepted line; when they run out, the next free pixel in ``seed_order``
+    starts a new line.
+
+    Parameters
+    ----------
+    field : OrientationField
+        Directions to follow.
+    spacing_px : numpy.ndarray
+        Wanted distance between neighbouring lines at each pixel, in pixels;
+        0 (or less) where no line may run. Same shape as the field.
+    settings : StreamlineSettings
+        Tracing parameters.
+    seed_order : numpy.ndarray | None
+        Flat pixel indices to try as fallback seeds, in order. Default: all
+        active pixels, darkest spacing (smallest) first.
+
+    Returns
+    -------
+    list[numpy.ndarray]
+        One ``(n, 2)`` array of ``(x, y)`` pixel coordinates per line.
+    """
+    height, width = spacing_px.shape
+    if height < 2 or width < 2:
+        return []
+    active = spacing_px > 0.0
+    if not active.any():
+        return []
+    step = max(0.05, settings.step_px)
+    offset = settings.angle_offset
+    cos_off, sin_off = math.cos(offset), math.sin(offset)
+    doubled_c = np.cos(2.0 * field.angle)
+    doubled_s = np.sin(2.0 * field.angle)
+    sep = np.where(active, spacing_px, 0.0)
+    test_grid = _Occupancy((height, width), settings.occupancy_scale)
+    seed_grid = _Occupancy((height, width), settings.occupancy_scale)
+    max_x, max_y = float(width - 1), float(height - 1)
+    max_steps = (
+        int(settings.max_length_px / step) if settings.max_length_px > 0.0 else 4 * (height + width)
+    )
+    cos_turn = math.cos(settings.max_turn)
+
+    def spacing_at(x: float, y: float) -> float:
+        return float(sep[int(y + 0.5), int(x + 0.5)])
+
+    def direction(x: float, y: float, ref_x: float, ref_y: float) -> tuple[float, float]:
+        x0, y0 = int(x), int(y)
+        x1, y1 = min(x0 + 1, width - 1), min(y0 + 1, height - 1)
+        fx, fy = x - x0, y - y0
+        w00, w10 = (1.0 - fx) * (1.0 - fy), fx * (1.0 - fy)
+        w01, w11 = (1.0 - fx) * fy, fx * fy
+        c = (
+            w00 * doubled_c[y0, x0]
+            + w10 * doubled_c[y0, x1]
+            + w01 * doubled_c[y1, x0]
+            + w11 * doubled_c[y1, x1]
+        )
+        s = (
+            w00 * doubled_s[y0, x0]
+            + w10 * doubled_s[y0, x1]
+            + w01 * doubled_s[y1, x0]
+            + w11 * doubled_s[y1, x1]
+        )
+        theta = 0.5 * math.atan2(s, c)
+        dx, dy = math.cos(theta), math.sin(theta)
+        dx, dy = dx * cos_off - dy * sin_off, dx * sin_off + dy * cos_off
+        if dx * ref_x + dy * ref_y < 0.0:
+            return -dx, -dy
+        return dx, dy
+
+    def inside(x: float, y: float) -> bool:
+        return 0.0 <= x <= max_x and 0.0 <= y <= max_y
+
+    def walk(x: float, y: float, ref_x: float, ref_y: float) -> list[tuple[float, float]]:
+        points: list[tuple[float, float]] = []
+        own: dict[tuple[int, int], list[int]] = {}
+        prev_x, prev_y = ref_x, ref_y
+        for _ in range(max_steps):
+            d1x, d1y = direction(x, y, prev_x, prev_y)
+            if d1x * prev_x + d1y * prev_y < cos_turn:
+                break
+            mx, my = x + 0.5 * step * d1x, y + 0.5 * step * d1y
+            if not inside(mx, my):
+                break
+            d2x, d2y = direction(mx, my, d1x, d1y)
+            nx, ny = x + step * d2x, y + step * d2y
+            if not inside(nx, ny):
+                break
+            local = spacing_at(nx, ny)
+            if local <= 0.0 or test_grid.taken(nx, ny):
+                break
+            # The line must not run back into itself (loops around a vortex).
+            limit = settings.test_ratio * local
+            cell = (int(nx // max(limit, 1.0)), int(ny // max(limit, 1.0)))
+            lag = len(points) - int(2.0 * limit / step) - 2
+            hit = False
+            for cx in (cell[0] - 1, cell[0], cell[0] + 1):
+                for cy in (cell[1] - 1, cell[1], cell[1] + 1):
+                    for index in own.get((cx, cy), ()):
+                        if index < lag:
+                            px, py = points[index]
+                            if (px - nx) ** 2 + (py - ny) ** 2 < limit * limit:
+                                hit = True
+                                break
+                    if hit:
+                        break
+                if hit:
+                    break
+            if hit:
+                break
+            own.setdefault(cell, []).append(len(points))
+            points.append((nx, ny))
+            prev_x, prev_y = d2x, d2y
+            x, y = nx, ny
+        return points
+
+    def trace(sx: float, sy: float) -> NDArray[np.float64] | None:
+        local = spacing_at(sx, sy)
+        if local <= 0.0 or seed_grid.taken(sx, sy) or test_grid.taken(sx, sy):
+            return None
+        dx, dy = direction(sx, sy, 1.0, 0.0)
+        forward = walk(sx, sy, dx, dy)
+        backward = walk(sx, sy, -dx, -dy)
+        points = [*reversed(backward), (sx, sy), *forward]
+        if len(points) < 2:
+            return None
+        line = np.asarray(points, dtype=np.float64)
+        length = float(np.hypot(*np.diff(line, axis=0).T).sum())
+        if length < settings.min_length_px:
+            return None
+        return line
+
+    def accept(line: NDArray[np.float64]) -> None:
+        for x, y in line:
+            local = spacing_at(float(x), float(y))
+            test_grid.stamp(float(x), float(y), settings.test_ratio * local)
+            seed_grid.stamp(float(x), float(y), 0.98 * local)
+
+    if seed_order is None:
+        flat = np.flatnonzero(active.ravel())
+        seed_order = flat[np.argsort(sep.ravel()[flat], kind="stable")]
+
+    lines: list[NDArray[np.float64]] = []
+    queue: list[tuple[float, float]] = []
+    fallback = iter(seed_order.tolist())
+    while True:
+        line = None
+        while queue and line is None:
+            sx, sy = queue.pop()
+            line = trace(sx, sy)
+        if line is None:
+            for flat_index in fallback:
+                sy, sx = divmod(int(flat_index), width)
+                line = trace(float(sx), float(sy))
+                if line is not None:
+                    break
+        if line is None:
+            break
+        accept(line)
+        lines.append(line)
+        # Seeds one spacing to each side, at a few points along the line.
+        stride = max(1, len(line) // max(1, int(len(line) * step / 4.0)))
+        for index in range(len(line) - 1, -1, -stride):
+            x, y = float(line[index, 0]), float(line[index, 1])
+            local = spacing_at(x, y)
+            nxt = line[min(index + 1, len(line) - 1)] - line[max(index - 1, 0)]
+            norm = math.hypot(float(nxt[0]), float(nxt[1]))
+            if norm <= 0.0:
+                continue
+            px, py = -float(nxt[1]) / norm, float(nxt[0]) / norm
+            for side in (1.0, -1.0):
+                qx, qy = x + side * local * px, y + side * local * py
+                if inside(qx, qy):
+                    queue.append((qx, qy))
+    return lines
+
+
 __all__ = [
     "OrientationField",
+    "StreamlineSettings",
     "orientation_field",
     "structure_tensor",
     "tensor_orientation",
+    "trace_streamlines",
 ]

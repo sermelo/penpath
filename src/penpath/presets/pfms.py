@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from penpath.core.contact_sheet import ContactSheetEntry
 from penpath.core.drawing.pfm_contour import ContourSettings
 from penpath.core.drawing.pfm_engraving import EngravingSettings
+from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
@@ -203,6 +204,15 @@ ENGRAVING_PRESETS: dict[str, EngravingSettings] = {
     "contour": EngravingSettings(layout="contour"),
 }
 
+FLOW_HATCH_PRESETS: dict[str, FlowHatchSettings] = {
+    "default": FlowHatchSettings(),
+    "fine": FlowHatchSettings(spacing=0.6, max_spacing=1.2, direction_blur=1.0),
+    "bold": FlowHatchSettings(spacing=1.2, max_spacing=2.5, direction_blur=2.5),
+    "single": FlowHatchSettings(family_angles=(0.0,), spacing=0.5),
+    "light": FlowHatchSettings(max_spacing=3.0),
+    "dense": FlowHatchSettings(family_angles=(0.0, 90.0, 45.0, 135.0)),
+}
+
 DEFAULT_PFM = "default"
 
 PFM_PRESET_OWNERS: dict[str, str] = dict.fromkeys(PFM_PRESETS, "sketch_lines")
@@ -282,6 +292,8 @@ for _squiggle_name, _squiggle_settings in SQUIGGLE_PRESETS.items():
 
 for _engraving_name, _engraving_settings in ENGRAVING_PRESETS.items():
     register_pfm_preset(f"engraving:{_engraving_name}", "engraving", _engraving_settings)
+for _flow_name, _flow_settings in FLOW_HATCH_PRESETS.items():
+    register_pfm_preset(f"flow_hatch:{_flow_name}", "flow_hatch", _flow_settings)
 
 for _tsp_name, _tsp_settings in TSP_PRESETS.items():
     register_pfm_preset(f"tsp:{_tsp_name}", "tsp", _tsp_settings)
@@ -466,6 +478,7 @@ def get_pfm_preset_by_id(preset_id: str) -> tuple[str, BaseModel]:
 __all__ = [
     "DEFAULT_PFM",
     "ENGRAVING_PRESETS",
+    "FLOW_HATCH_PRESETS",
     "HATCH_PRESETS",
     "PATCH_HATCH_PRESETS",
     "PFM_PRESETS",

@@ -78,7 +78,7 @@ writes the final SVG: vpype contributes geometry only.
 
 | Concept | Description |
 |---------|-------------|
-| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line) `squiggle` (rows of waves that grow with darkness) and `engraving` (lines that swell where the image is darker). Run `penpath info pfms` for the full list. |
+| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line) `squiggle` (rows of waves that grow with darkness), `engraving` (lines that swell where the image is darker) and `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading). Run `penpath info pfms` for the full list. |
 | **Palette** | An ordered set of pens. Each pixel is drawn by its nearest palette colour; each used pen becomes one SVG layer. |
 | **Filters** | Image preprocessing: grayscale, threshold, blur, contrast, etc. Applied in order before PFM. |
 | **Geometry optimization** | Simplify (RDP), merge (collinear join), sort (greedy NN + 2-opt) — runs automatically. |
@@ -653,6 +653,27 @@ the centre, and [`engraving:contour`](docs/images/engraving/santa_contour.png)
 runs them parallel to the image's main edges. The
 [face test image](docs/images/engraving/face_layouts.png) shows all three side
 by side (straight, swirl, contour).
+
+#### `flow_hatch`
+
+| Original | Simulated SVG plot | Simulated G-code |
+|:--------:|:------------------:|:----------------:|
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![flow_hatch SVG plot](docs/images/flow-hatch/flow_hatch_plot.png) | ![flow_hatch G-code preview](docs/images/flow-hatch/flow_hatch_gcode.png) |
+| Santa's red hat, white beard and glasses on a dark background. | Curved, evenly spaced lines that run along the beard, the hat brim and the glasses; crossing families build the dark background. | The same lines on the A4 page. |
+
+```bash
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/flow_hatch.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm flow_hatch
+penpath preview build/gallery/flow_hatch.svg -o docs/images/flow-hatch/flow_hatch_plot.png --px-per-mm 2.86
+penpath gcode build/gallery/flow_hatch.svg --profile generic -o build/gallery/flow_hatch.gcode
+penpath preview build/gallery/flow_hatch.gcode -o docs/images/flow-hatch/flow_hatch_gcode.png --px-per-mm 2.86
+```
+
+Line direction comes from the image's structure tensor, so strokes ring the
+eyes and buttons on the [face test image](docs/images/flow-hatch/face_flow_hatch.png)
+and lie flat on the water of the [photo](docs/images/flow-hatch/photo_flow_hatch.png).
+Tone comes from line spacing and up to three crossing families, worked out
+from the pen width. Presets: `fine`, `bold`, `single` (one family), `light`
+(draws lighter tones too) and `dense` (four families).
 
 ### Pen width and colour
 
