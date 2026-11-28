@@ -480,13 +480,13 @@ penpath evaluate tests/fixtures/images/reference/photo.jpg photo_plot.svg
 ```
 
 This is what the simulated plot looks like; the 600 px greyscale preview is
-committed at [docs/images/luc-47/photo_after.png](docs/images/luc-47/photo_after.png):
+committed at [docs/images/sketch-lines/photo_after.png](docs/images/sketch-lines/photo_after.png):
 
-![Simulated plot of the reference photo](docs/images/luc-47/photo_after.png)
+![Simulated plot of the reference photo](docs/images/sketch-lines/photo_after.png)
 
 Before the LUC-53 algorithm fix the same photo produced a much smaller, sparser
 plot (SSIM 0.4917, only 41% of the placement width covered). Compare the
-[before preview](docs/images/luc-47/photo_before.png) and the enforced floors in
+[before preview](docs/images/sketch-lines/photo_before.png) and the enforced floors in
 the [gate table](docs/TESTING.md#enforced-gates).
 
 ### One example per algorithm
@@ -503,82 +503,82 @@ default (`shape=circle`); `shape=cover` fills a landscape photo's corners and
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![sketch_lines SVG plot](docs/images/luc-88/sketch_lines_plot.png) | ![sketch_lines G-code preview](docs/images/luc-88/sketch_lines_gcode.png) |
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![sketch_lines SVG plot](docs/images/sketch-lines/sketch_lines_plot.png) | ![sketch_lines G-code preview](docs/images/sketch-lines/sketch_lines_gcode.png) |
 | Santa's red hat, white beard and glasses on a dark background. | Dense free-angle hatching: hat and coat read dark, beard stays mostly paper. | The same strokes inside the A4 page outline from the generic profile. |
 
 ```bash
 penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_lines.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_lines
-penpath preview build/gallery/sketch_lines.svg -o docs/images/luc-88/sketch_lines_plot.png --px-per-mm 2.86
+penpath preview build/gallery/sketch_lines.svg -o docs/images/sketch-lines/sketch_lines_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/sketch_lines.svg --profile generic -o build/gallery/sketch_lines.gcode
-penpath preview build/gallery/sketch_lines.gcode -o docs/images/luc-88/sketch_lines_gcode.png --px-per-mm 2.86
+penpath preview build/gallery/sketch_lines.gcode -o docs/images/sketch-lines/sketch_lines_gcode.png --px-per-mm 2.86
 ```
 
 #### `sketch_squares:fine`
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![sketch_squares SVG plot](docs/images/luc-88/sketch_squares_plot.png) | ![sketch_squares G-code preview](docs/images/luc-88/sketch_squares_gcode.png) |
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![sketch_squares SVG plot](docs/images/sketch-squares/sketch_squares_plot.png) | ![sketch_squares G-code preview](docs/images/sketch-squares/sketch_squares_gcode.png) |
 | Santa's red hat, white beard and glasses on a dark background. | Short grid-aligned strokes bend around the face; dark hat and coat, open beard. | The grid strokes placed on the A4 page, with travel hidden. |
 
 ```bash
 penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_squares.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:fine
-penpath preview build/gallery/sketch_squares.svg -o docs/images/luc-88/sketch_squares_plot.png --px-per-mm 2.86
+penpath preview build/gallery/sketch_squares.svg -o docs/images/sketch-squares/sketch_squares_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/sketch_squares.svg --profile generic -o build/gallery/sketch_squares.gcode
-penpath preview build/gallery/sketch_squares.gcode -o docs/images/luc-88/sketch_squares_gcode.png --px-per-mm 2.86
+penpath preview build/gallery/sketch_squares.gcode -o docs/images/sketch-squares/sketch_squares_gcode.png --px-per-mm 2.86
 ```
 
 #### `contour_portrait`
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![contour SVG plot](docs/images/luc-88/contour_plot.png) | ![contour G-code preview](docs/images/luc-88/contour_gcode.png) |
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![contour SVG plot](docs/images/contour/contour_plot.png) | ![contour G-code preview](docs/images/contour/contour_gcode.png) |
 | Santa's red hat, white beard and glasses on a dark background. | Clean four-level outlines: hat brim, glasses, nose and coat edges on open paper. | The outlines inside the page outline, drawn with pen-up travel hidden. |
 
 ```bash
 penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/contour.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm contour_portrait
-penpath preview build/gallery/contour.svg -o docs/images/luc-88/contour_plot.png --px-per-mm 2.86
+penpath preview build/gallery/contour.svg -o docs/images/contour/contour_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/contour.svg --profile generic -o build/gallery/contour.gcode
-penpath preview build/gallery/contour.gcode -o docs/images/luc-88/contour_gcode.png --px-per-mm 2.86
+penpath preview build/gallery/contour.gcode -o docs/images/contour/contour_gcode.png --px-per-mm 2.86
 ```
 
 #### `stipple_default`
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![stipple SVG plot](docs/images/luc-88/stipple_plot.png) | ![stipple G-code preview](docs/images/luc-88/stipple_gcode.png) |
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![stipple SVG plot](docs/images/stipple/stipple_plot.png) | ![stipple G-code preview](docs/images/stipple/stipple_gcode.png) |
 | Santa's red hat, white beard and glasses on a dark background. | Short dashes cluster in hat, background and coat; the beard stays clear paper. | The same stipple marks placed on the page, with pen-up travel hidden. |
 
 ```bash
 penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/stipple.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm stipple_default
-penpath preview build/gallery/stipple.svg -o docs/images/luc-88/stipple_plot.png --px-per-mm 2.86
+penpath preview build/gallery/stipple.svg -o docs/images/stipple/stipple_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/stipple.svg --profile generic -o build/gallery/stipple.gcode
-penpath preview build/gallery/stipple.gcode -o docs/images/luc-88/stipple_gcode.png --px-per-mm 2.86
+penpath preview build/gallery/stipple.gcode -o docs/images/stipple/stipple_gcode.png --px-per-mm 2.86
 ```
 
 #### `spiral_sawtooth:fine`
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![spiral_sawtooth SVG plot](docs/images/luc-88/spiral_sawtooth_plot.png) | ![spiral_sawtooth G-code preview](docs/images/luc-88/spiral_sawtooth_gcode.png) |
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![spiral_sawtooth SVG plot](docs/images/spiral-sawtooth/spiral_sawtooth_plot.png) | ![spiral_sawtooth G-code preview](docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png) |
 | Santa's red hat, white beard and glasses on a dark background. | One continuous sawtooth spiral: tight teeth in dark areas, open rings over the light beard. | The same spiral on the bed, with the plotted page outlined. |
 
 `shape` selects the ring geometry: `circle` (the default) draws true round rings
 and can leave a landscape photo's corners empty, `-s shape=cover` grows them
 into all four corners, and `-s shape=ellipse` keeps the pre-LUC-203 stretched
 look. The gallery image above is the older elliptical render; compare the new
-[default circle on the photo](docs/images/luc-176/photo_circle.png),
-[`cover` filling its corners](docs/images/luc-176/photo_cover.png),
-[`ellipse` old look](docs/images/luc-176/photo_ellipse.png) and
-[default circle on Santa](docs/images/luc-176/santa_circle.png). The enforced
+[default circle on the photo](docs/images/spiral-sawtooth/photo_circle.png),
+[`cover` filling its corners](docs/images/spiral-sawtooth/photo_cover.png),
+[`ellipse` old look](docs/images/spiral-sawtooth/photo_ellipse.png) and
+[default circle on Santa](docs/images/spiral-sawtooth/santa_circle.png). The enforced
 floors for this PFM are in the [gate table](docs/TESTING.md#enforced-gates).
 
 ```bash
 penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_sawtooth.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm spiral_sawtooth:fine
-penpath preview build/gallery/spiral_sawtooth.svg -o docs/images/luc-88/spiral_sawtooth_plot.png --px-per-mm 2.86
+penpath preview build/gallery/spiral_sawtooth.svg -o docs/images/spiral-sawtooth/spiral_sawtooth_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/spiral_sawtooth.svg --profile generic -o build/gallery/spiral_sawtooth.gcode
-penpath preview build/gallery/spiral_sawtooth.gcode -o docs/images/luc-88/spiral_sawtooth_gcode.png --px-per-mm 2.86
+penpath preview build/gallery/spiral_sawtooth.gcode -o docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png --px-per-mm 2.86
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_cover.svg -s seed=42 -s shape=cover --pfm spiral_sawtooth -q
-penpath preview build/gallery/spiral_cover.svg -o docs/images/luc-176/photo_cover.png --px-per-mm 3
+penpath preview build/gallery/spiral_cover.svg -o docs/images/spiral-sawtooth/photo_cover.png --px-per-mm 3
 ```
 
 #### `patch_hatch`
@@ -664,25 +664,25 @@ previews use `--px-per-mm 3.2` (672×950 px) so the different stroke widths stay
 
 | `fine` (0.3 mm) | `medium` (0.5 mm) | `bold` (0.8 mm) |
 |:---------------:|:-----------------:|:---------------:|
-| ![0.3 mm pen plot](docs/images/luc-88/pen_fine_plot.png) | ![0.5 mm pen plot](docs/images/luc-88/pen_medium_plot.png) | ![0.8 mm pen plot](docs/images/luc-88/pen_bold_plot.png) |
+| ![0.3 mm pen plot](docs/images/pens/pen_fine_plot.png) | ![0.5 mm pen plot](docs/images/pens/pen_medium_plot.png) | ![0.8 mm pen plot](docs/images/pens/pen_bold_plot.png) |
 | Thin hatching keeps the shoreline and mountain texture separate. | The same strokes overlap more; the dark hillside begins to fill in. | Broad marks merge into solid black over the hill and water. |
 
 The bold plot also goes through the generic profile; its G-code preview shows
 the page and the same solid areas the pen will lay down:
 
-![Simulated G-code of the 0.8 mm pen plot](docs/images/luc-88/pen_bold_gcode.png)
+![Simulated G-code of the 0.8 mm pen plot](docs/images/pens/pen_bold_gcode.png)
 
 *The 0.8 mm plot inside the A4 page outline, with a single pen and no pen lift drawn.*
 
 ```bash
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_fine.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen fine
-penpath preview build/gallery/pen_fine.svg -o docs/images/luc-88/pen_fine_plot.png --px-per-mm 3.2
+penpath preview build/gallery/pen_fine.svg -o docs/images/pens/pen_fine_plot.png --px-per-mm 3.2
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_medium.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen medium
-penpath preview build/gallery/pen_medium.svg -o docs/images/luc-88/pen_medium_plot.png --px-per-mm 3.2
+penpath preview build/gallery/pen_medium.svg -o docs/images/pens/pen_medium_plot.png --px-per-mm 3.2
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_bold.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen bold
-penpath preview build/gallery/pen_bold.svg -o docs/images/luc-88/pen_bold_plot.png --px-per-mm 3.2
+penpath preview build/gallery/pen_bold.svg -o docs/images/pens/pen_bold_plot.png --px-per-mm 3.2
 penpath gcode build/gallery/pen_bold.svg --profile generic -o build/gallery/pen_bold.gcode
-penpath preview build/gallery/pen_bold.gcode -o docs/images/luc-88/pen_bold_gcode.png --px-per-mm 3.2
+penpath preview build/gallery/pen_bold.gcode -o docs/images/pens/pen_bold_gcode.png --px-per-mm 3.2
 ```
 
 A pen can also carry its own colour inline. Here the geometry is unchanged and
@@ -690,12 +690,12 @@ only the stroke colour becomes red:
 
 | Original | Single-colour plot |
 |:--------:|:------------------:|
-| ![Free lake photo](tests/fixtures/images/reference/photo.jpg) | ![red pen plot](docs/images/luc-88/pen_colour_plot.png) |
+| ![Free lake photo](tests/fixtures/images/reference/photo.jpg) | ![red pen plot](docs/images/pens/pen_colour_plot.png) |
 | Blue lake, mountains and a bright strip of sky. | The same hatching drawn in `#E4002B`; light sky stays paper. |
 
 ```bash
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_colour.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen "0.4,#E4002B"
-penpath preview build/gallery/pen_colour.svg -o docs/images/luc-88/pen_colour_plot.png --px-per-mm 2.86
+penpath preview build/gallery/pen_colour.svg -o docs/images/pens/pen_colour_plot.png --px-per-mm 2.86
 ```
 
 ### Multi-pen palette
@@ -707,14 +707,14 @@ the colours so you can check which pen goes where before plotting.
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
-| ![Christmas tree photo](tests/fixtures/images/colour/christmas_tree.jpg) | ![multi-pen SVG plot](docs/images/luc-88/palette_plot.png) | ![multi-pen G-code preview](docs/images/luc-88/palette_gcode.png) |
+| ![Christmas tree photo](tests/fixtures/images/colour/christmas_tree.jpg) | ![multi-pen SVG plot](docs/images/palette/palette_plot.png) | ![multi-pen G-code preview](docs/images/palette/palette_gcode.png) |
 | Green tree with red baubles, gold decorations and a dark wall. | Blue, red, yellow, green and brown pens separate the foliage and decorations. | The same 11 pen layers on the page, one pen-change block per layer. |
 
 ```bash
 penpath convert tests/fixtures/images/colour/christmas_tree.jpg -o build/gallery/palette.svg --paper a4 --max-resolution 800 -s seed=42 -q --palette stabilo_88
-penpath preview build/gallery/palette.svg -o docs/images/luc-88/palette_plot.png --px-per-mm 2.86
+penpath preview build/gallery/palette.svg -o docs/images/palette/palette_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/palette.svg --profile generic -o build/gallery/palette.gcode
-penpath preview build/gallery/palette.gcode -o docs/images/luc-88/palette_gcode.png --px-per-mm 2.86
+penpath preview build/gallery/palette.gcode -o docs/images/palette/palette_gcode.png --px-per-mm 2.86
 ```
 
 ### Saved looks (styles)
@@ -725,16 +725,16 @@ SVG plots on the same lake photo are enough to compare them.
 
 | `--style sketch` | `--style hatch` | `--style outline` |
 |:----------------:|:---------------:|:-----------------:|
-| ![sketch style plot](docs/images/luc-88/style_sketch_plot.png) | ![hatch style plot](docs/images/luc-88/style_hatch_plot.png) | ![outline style plot](docs/images/luc-88/style_outline_plot.png) |
+| ![sketch style plot](docs/images/styles/style_sketch_plot.png) | ![hatch style plot](docs/images/styles/style_hatch_plot.png) | ![outline style plot](docs/images/styles/style_outline_plot.png) |
 | Dense free-angle hatching with solid dark hillside. | Narrower directional strokes follow the slope of the hill. | Open paper with edge lines tracing the shoreline and ridge. |
 
 ```bash
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_sketch.svg --paper a4 --max-resolution 800 -s seed=42 -q --style sketch
-penpath preview build/gallery/style_sketch.svg -o docs/images/luc-88/style_sketch_plot.png --px-per-mm 2.86
+penpath preview build/gallery/style_sketch.svg -o docs/images/styles/style_sketch_plot.png --px-per-mm 2.86
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_hatch.svg --paper a4 --max-resolution 800 -s seed=42 -q --style hatch
-penpath preview build/gallery/style_hatch.svg -o docs/images/luc-88/style_hatch_plot.png --px-per-mm 2.86
+penpath preview build/gallery/style_hatch.svg -o docs/images/styles/style_hatch_plot.png --px-per-mm 2.86
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_outline.svg --paper a4 --max-resolution 800 -s seed=42 -q --style outline
-penpath preview build/gallery/style_outline.svg -o docs/images/luc-88/style_outline_plot.png --px-per-mm 2.86
+penpath preview build/gallery/style_outline.svg -o docs/images/styles/style_outline_plot.png --px-per-mm 2.86
 ```
 
 ### Reproducible Results
@@ -807,15 +807,15 @@ lists every PFM with its description and canonical preset ids. Run
 | `hatch` | `hatch:default`, `hatch:crosshatch`, `hatch:fine`, `hatch:single` | Straight parallel lines: two joined directions for `default` (`min_gap=0.5`, `join_runs=true`), four unjoined directions for `crosshatch`, 0.6 mm spacing for `fine`, or progressively tighter same-direction bands for `single`. |
 
 Simulated plot previews on the free Santa portrait:
-[sketch_squares:fine](docs/images/luc-88/sketch_squares_plot.png) ·
-[contour_portrait](docs/images/luc-139/contour_portrait.png) ·
-[contour_silhouette](docs/images/luc-139/contour_silhouette.png) ·
-[stipple_default](docs/images/luc-140/stipple_default.png) ·
-[stipple_fine](docs/images/luc-140/stipple_fine.png) ·
-[stipple_bold](docs/images/luc-140/stipple_bold.png) ·
-[spiral_sawtooth circle](docs/images/luc-176/santa_circle.png) ·
-[hatch:default on the photo](docs/images/luc-167/photo_hatch_default.png) ·
-[hatch:crosshatch on the face](docs/images/luc-167/face_hatch_crosshatch.png) ·
+[sketch_squares:fine](docs/images/sketch-squares/sketch_squares_plot.png) ·
+[contour_portrait](docs/images/contour/contour_portrait.png) ·
+[contour_silhouette](docs/images/contour/contour_silhouette.png) ·
+[stipple_default](docs/images/stipple/stipple_default.png) ·
+[stipple_fine](docs/images/stipple/stipple_fine.png) ·
+[stipple_bold](docs/images/stipple/stipple_bold.png) ·
+[spiral_sawtooth circle](docs/images/spiral-sawtooth/santa_circle.png) ·
+[hatch:default on the photo](docs/images/hatch/photo_hatch_default.png) ·
+[hatch:crosshatch on the face](docs/images/hatch/face_hatch_crosshatch.png) ·
 [patch_hatch on the face](docs/images/patch-hatch/face_patch_hatch.png) ·
 [patch_hatch on the photo](docs/images/patch-hatch/photo_patch_hatch.png) ·
 [tsp on the face](docs/images/tsp/face_tsp.png) ·
@@ -845,11 +845,11 @@ penpath convert photo.jpg --pfm engraving:contour -o engraved.svg
 penpath compare photo.jpg -o compare.png --dpi 2 --max-resolution 64
 ```
 
-The [contact sheet](docs/images/luc-141/contact_sheet.png) below shows the
+The [contact sheet](docs/images/compare/contact_sheet.png) below shows the
 catalog on the Santa portrait, including the four Spiral tiles; the labels name
 each PFM and preset, and a failing tile would show its error instead of ink.
 
-![Contact sheet comparing all PFM presets on Santa](docs/images/luc-141/contact_sheet.png)
+![Contact sheet comparing all PFM presets on Santa](docs/images/compare/contact_sheet.png)
 
 ### Palettes: one SVG layer per pen
 
