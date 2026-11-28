@@ -28,7 +28,8 @@ from pydantic import BaseModel, Field, field_validator
 from shapely import LineString, MultiPoint, Polygon, voronoi_polygons
 from shapely.affinity import scale as scale_geometry
 from shapely.geometry import box
-from skimage.filters import gaussian
+
+from penpath.core.drawing.flow_field import orientation_field, structure_tensor
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -36,6 +37,8 @@ if TYPE_CHECKING:
 _EPS = 1e-9
 _COHERENCE_MIN = 0.25
 """Below this structure-tensor coherence a patch has no clear direction."""
+_FILL_CONFIDENCE_MIN = 0.05
+"""With ``direction_fill``, below this filled-in confidence a patch stays random."""
 
 
 class PatchHatchSettings(BaseModel):
@@ -73,6 +76,12 @@ class PatchHatchSettings(BaseModel):
         image (structure tensor); patches with no clear direction get a
         random angle. When false every patch gets a random angle. Default
         True.
+    direction_fill : bool
+        With ``follow_edges``, give patches with no clear direction of their
+        own the direction of the clear areas around them (filled orientation
+        field, see :func:`penpath.core.drawing.flow_field.orientation_field`)
+        instead of a random angle; only patches far from any clear direction
+        stay random. Default False.
     angle_jitter : float
         Seeded random change of each patch's base direction, in degrees
         (0 - 90). Default 12.0.
@@ -111,6 +120,7 @@ class PatchHatchSettings(BaseModel):
     thresholds: tuple[float, ...] | None = None
     layer_angles: tuple[float, ...] = (0.0, 60.0, 120.0, 90.0)
     follow_edges: bool = True
+    direction_fill: bool = False
     angle_jitter: float = Field(default=12.0, ge=0.0, le=90.0)
     overlap: float = Field(default=0.0, ge=0.0, le=1.0)
     edge_jitter: float = Field(default=0.5, ge=0.0)
@@ -258,26 +268,6 @@ def _quadtree_cells(
         else:
             cells.append(cell)
     return cells
-
-
-def _structure_tensor(
-    darkness: NDArray[np.float64], sigma_px: float
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Return the smoothed structure tensor components Jxx, Jyy, Jxy."""
-
-    def blur(values: NDArray[np.float64], sigma: float) -> NDArray[np.float64]:
-        result = gaussian(values, sigma=sigma, preserve_range=True)  # type: ignore[no-untyped-call]
-        return np.asarray(result, dtype=np.float64)
-
-    smooth = blur(darkness, max(0.5, sigma_px / 4.0))
-    gradients = np.gradient(smooth)
-    grad_y = np.asarray(gradients[0], dtype=np.float64)
-    grad_x = np.asarray(gradients[1], dtype=np.float64)
-    return (
-        blur(grad_x * grad_x, sigma_px),
-        blur(grad_y * grad_y, sigma_px),
-        blur(grad_x * grad_y, sigma_px),
-    )
 
 
 def _sample(
@@ -524,7 +514,17 @@ def patch_hatch_strokes(
         polygons = [frame]
 
     sigma_px = max(1.0, settings.min_patch_size * pixels_per_mm / 2.0)
-    jxx, jyy, jxy = _structure_tensor(darkness, sigma_px)
+    jxx, jyy, jxy = structure_tensor(darkness, sigma_px)
+    field = (
+        orientation_field(
+            darkness,
+            sigma_px,
+            fill_sigma_px=settings.patch_size * pixels_per_mm,
+            coherence_min=_COHERENCE_MIN,
+        )
+        if settings.follow_edges and settings.direction_fill
+        else None
+    )
     hide_levels: list[float | None]
     if settings.join_lines:
         hide_levels = [-math.inf] * len(thresholds)
@@ -561,6 +561,8 @@ def patch_hatch_strokes(
         if settings.follow_edges and coherence >= _COHERENCE_MIN:
             gradient_angle = 0.5 * math.degrees(math.atan2(2.0 * txy, txx - tyy))
             base = gradient_angle + 90.0
+        elif field is not None and float(field.confidence[row, col]) >= _FILL_CONFIDENCE_MIN:
+            base = math.degrees(float(field.angle[row, col]))
         else:
             base = rng.uniform(0.0, 180.0)
         base += rng.uniform(-settings.angle_jitter, settings.angle_jitter)
