@@ -34,6 +34,12 @@ from penpath.core.drawing import (
     with_angle_offset,
     with_layer_angle_offset,
 )
+from penpath.core.evaluate import (
+    EvaluationError,
+    EvaluationResult,
+    PaperColorError,
+    evaluate,
+)
 from penpath.core.gcode_preview import (
     GcodeHeader,
     GcodePreviewError,
@@ -239,6 +245,8 @@ __all__ = [
     "DitherMethod",
     "Drawing",
     "EngravingSettings",
+    "EvaluationError",
+    "EvaluationResult",
     "FeedProfile",
     "FilterPipeline",
     "FilterStep",
@@ -266,6 +274,7 @@ __all__ = [
     "PaletteMatch",
     "PalettePenShare",
     "Paper",
+    "PaperColorError",
     "PatchHatchSettings",
     "Pen",
     "PenChangeProfile",
@@ -323,6 +332,7 @@ __all__ = [
     "drawing_bounds_pen",
     "engraving_strokes",
     "equalize",
+    "evaluate",
     "field_help",
     "fit_layers_to_drawable",
     "frame_polyline",

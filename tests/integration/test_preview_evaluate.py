@@ -11,7 +11,6 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image, ImageDraw
 
-from penpath.cli.commands import evaluate as evaluate_module
 from penpath.cli.main import main
 from penpath.core import (
     CoverageResult,
@@ -20,6 +19,9 @@ from penpath.core import (
     parse_svg_strokes,
     simulate_plot,
 )
+from penpath.core.simulation import simulate_plot as core_simulate_plot
+
+evaluate_core = import_module("penpath.core.evaluate")
 
 preview_core = import_module("penpath.core.preview")
 
@@ -746,8 +748,8 @@ class TestEvaluate:
         reference: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        simulate = Mock(wraps=evaluate_module.simulate_plot)
-        monkeypatch.setattr(evaluate_module, "simulate_plot", simulate)
+        simulate = Mock(wraps=core_simulate_plot)
+        monkeypatch.setattr(evaluate_core, "simulate_plot", simulate)
         result = runner.invoke(
             main, ["evaluate", str(reference), str(drawing), "--json", "--dpi", "100"]
         )
@@ -795,8 +797,8 @@ class TestEvaluate:
     ) -> None:
         simulate = Mock(side_effect=AssertionError("simulate_plot must not be called"))
         coverage = Mock(side_effect=AssertionError("compute_layer_coverage must not be called"))
-        monkeypatch.setattr(evaluate_module, "simulate_plot", simulate)
-        monkeypatch.setattr(evaluate_module, "compute_layer_coverage", coverage)
+        monkeypatch.setattr(evaluate_core, "simulate_plot", simulate)
+        monkeypatch.setattr(evaluate_core, "compute_layer_coverage", coverage)
         result = runner.invoke(
             main,
             ["evaluate", str(reference), str(a5_drawing), "--json", "--px-per-mm", "1000"],
@@ -818,8 +820,8 @@ class TestEvaluate:
     ) -> None:
         simulate = Mock(return_value=Image.new("RGB", (8, 8), "white"))
         coverage = Mock(return_value=CoverageResult({}, 0.0))
-        monkeypatch.setattr(evaluate_module, "simulate_plot", simulate)
-        monkeypatch.setattr(evaluate_module, "compute_layer_coverage", coverage)
+        monkeypatch.setattr(evaluate_core, "simulate_plot", simulate)
+        monkeypatch.setattr(evaluate_core, "compute_layer_coverage", coverage)
         result = runner.invoke(
             main,
             [
