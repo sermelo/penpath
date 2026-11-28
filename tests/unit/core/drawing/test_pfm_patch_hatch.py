@@ -181,6 +181,35 @@ class TestStrokes:
         assert lines
         assert abs(_mean_axis_angle(lines) - 90.0) < 10.0
 
+    def test_direction_fill_extends_edges_into_flat_areas(self) -> None:
+        # Vertical stripes on the left, flat grey on the right. With the fill,
+        # patches in the flat part take the stripes' vertical direction
+        # instead of random angles.
+        image = Image.new("L", (240, 200), 150)
+        draw = ImageDraw.Draw(image)
+        for x in range(0, 120, 24):
+            draw.rectangle((x, 0, x + 11, 199), fill=230)
+
+        def flat_part(**overrides: object) -> list[LineString]:
+            settings = PatchHatchSettings(
+                seed=5, angle_jitter=0.0, edge_jitter=0.0, layer_angles=(0.0,), **overrides
+            )  # type: ignore[arg-type]
+            lines = patch_hatch_strokes(image, settings, PX_PER_MM, PEN_MM)
+            return [line for line in lines if line.coords[0][0] > 150 and line.length > 4]
+
+        filled = flat_part(direction_fill=True)
+        assert filled
+        assert abs(_mean_axis_angle(filled) - 90.0) < 15.0
+
+    def test_direction_fill_off_by_default_is_unchanged(self) -> None:
+        image = _grey(120)
+        settings = PatchHatchSettings(seed=9)
+        assert settings.direction_fill is False
+        explicit = PatchHatchSettings(seed=9, direction_fill=False)
+        assert [s.wkt for s in patch_hatch_strokes(image, settings, PX_PER_MM, PEN_MM)] == [
+            s.wkt for s in patch_hatch_strokes(image, explicit, PX_PER_MM, PEN_MM)
+        ]
+
     def test_join_lines_cuts_stroke_count(self) -> None:
         image = _grey(60)
         apart = _draw(image, join_in_dark=False)
