@@ -506,6 +506,14 @@ def info_filters(fmt: str) -> None:
                 "sigma_space": "float in (0, 20], neighbourhood in pixels (default: 2.0)",
             },
         },
+        "indication": {
+            "description": "Fade light tones away from edges so lit surfaces stay paper",
+            "params": {
+                "strength": "float 0-1, how much light tones fade (default: 0.7)",
+                "reach": "float (0, 500], fade distance in pixels (default: 25)",
+                "light": "float (0, 1], darkness below which tones fade (default: 0.5)",
+            },
+        },
         "tone_range": {
             "description": "Keep highlights as paper and lift the deepest shadows",
             "params": {
