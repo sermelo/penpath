@@ -59,6 +59,7 @@ _VALUE_OPTIONS = frozenset(
         "--paper",
         "--max-coverage",
         "--auto-levels-clip",
+        "--tone-feedback",
         "--pfm",
         "--style",
         "--max-resolution",
