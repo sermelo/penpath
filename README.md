@@ -590,13 +590,13 @@ penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spira
 penpath preview build/gallery/spiral_sawtooth.svg -o docs/images/spiral-sawtooth/spiral_sawtooth_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/spiral_sawtooth.svg --profile generic -o build/gallery/spiral_sawtooth.gcode
 penpath preview build/gallery/spiral_sawtooth.gcode -o docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_cover.svg -s seed=42 -s shape=cover --pfm spiral_sawtooth -q
+penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_cover.svg -s seed=42 -s shape=cover --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
 penpath preview build/gallery/spiral_cover.svg -o docs/images/spiral-sawtooth/photo_cover.png --px-per-mm 3
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth -q
+penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
 penpath preview build/gallery/spiral_circle.svg -o docs/images/spiral-sawtooth/photo_circle.png --px-per-mm 3
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_ellipse.svg -s seed=42 -s shape=ellipse --pfm spiral_sawtooth -q
+penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_ellipse.svg -s seed=42 -s shape=ellipse --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
 penpath preview build/gallery/spiral_ellipse.svg -o docs/images/spiral-sawtooth/photo_ellipse.png --px-per-mm 3
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_santa_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth -q
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_santa_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
 penpath preview build/gallery/spiral_santa_circle.svg -o docs/images/spiral-sawtooth/santa_circle.png --px-per-mm 3
 ```
 
