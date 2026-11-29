@@ -352,6 +352,8 @@ def tone_feedback(
     pen_width_mm: float,
     passes: int = 1,
     blur_mm: float = 1.5,
+    *,
+    target: Image.Image | None = None,
 ) -> Image.Image:
     """Correct ``image`` so the drawing's real ink follows its tone.
 
@@ -363,6 +365,13 @@ def tone_feedback(
     (limited to 0.5 - 2). Later passes are damped (the ratio's exponent is
     ``1 / pass``) so the correction settles instead of overshooting. The
     caller draws the returned image for the final result.
+
+    ``target`` sets the tone to reach when it differs from the image the
+    drawing starts from: the ``--max-coverage`` calibration scales the whole
+    image lighter so black stays under the cap, but mid tones should keep
+    their real darkness. Starting from the scaled image and aiming at the
+    unscaled one keeps the light structure of the calibration and still
+    brings mid tones back; the final safety pass still trims ink over the cap.
 
     Parameters
     ----------
@@ -378,6 +387,9 @@ def tone_feedback(
         Number of correction passes (0 returns ``image`` unchanged).
     blur_mm : float
         Blur in millimetres used to compare tone, not texture.
+    target : PIL.Image.Image | None
+        Image whose tone the ink should follow, same size as ``image``.
+        Default: ``image`` itself.
 
     Returns
     -------
@@ -393,7 +405,13 @@ def tone_feedback(
     shape = (gray.height, gray.width)
     sigma = max(0.5, blur_mm * pixels_per_mm)
     darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
-    wanted = np.asarray(gaussian(darkness, sigma=sigma), dtype=np.float64)  # type: ignore[no-untyped-call]
+    if target is not None:
+        if target.size != gray.size:
+            raise ValueError("target must have the same size as image")
+        goal = 1.0 - np.asarray(target.convert("L"), dtype=np.float64) / 255.0
+    else:
+        goal = darkness
+    wanted = np.asarray(gaussian(goal, sigma=sigma), dtype=np.float64)  # type: ignore[no-untyped-call]
     current = darkness
     for index in range(passes):
         lines = draw(

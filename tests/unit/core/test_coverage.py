@@ -168,3 +168,39 @@ def test_convert_tone_feedback_flag(tmp_path: Path) -> None:
     assert output.exists()
     bad = CliRunner().invoke(main, [*base, "--tone-feedback", "4"])
     assert bad.exit_code == 2
+
+
+def test_tone_feedback_aims_at_the_target_tone() -> None:
+    # Start from a light image, aim at a darker target: the ink moves towards
+    # the target, not towards the starting tone.
+    start = Image.new("L", (160, 160), 200)
+    target = Image.new("L", (160, 160), 140)
+    draw = _tone_drawer(1.0)
+    corrected = tone_feedback(start, draw, PPM, PEN, passes=1, target=target)
+    wanted = 1.0 - 140 / 255
+    assert abs(_ink(draw(corrected)) - wanted) < 0.5 * abs(_ink(draw(start)) - wanted)
+
+
+def test_tone_feedback_target_must_match_size() -> None:
+    with pytest.raises(ValueError, match="same size"):
+        tone_feedback(
+            Image.new("L", (160, 160), 200),
+            _tone_drawer(1.0),
+            PPM,
+            PEN,
+            target=Image.new("L", (80, 80), 140),
+        )
+
+
+def test_calibrated_feedback_keeps_the_real_mid_tone() -> None:
+    # A drawer that would put too much ink on black is calibrated lighter;
+    # feedback then aims at the real tone, so a mid grey keeps its darkness.
+    from penpath.core.convert import _draw_capped
+
+    grey = Image.new("L", (160, 160), 150)
+    draw = _tone_drawer(1.0)
+    plain = _ink(_draw_capped(grey, draw, 0.6, PPM, PEN, calibrate=True))
+    fed = _ink(_draw_capped(grey, draw, 0.6, PPM, PEN, calibrate=True, feedback_passes=1))
+    wanted = 1.0 - 150 / 255
+    assert plain < wanted - 0.1  # the calibration alone lightens the mid tone
+    assert abs(fed - wanted) < 0.05
