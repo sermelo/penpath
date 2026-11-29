@@ -691,6 +691,62 @@ def indication(
     return _on_luminance(image, transform)
 
 
+def depth_fade(
+    image: Image.Image, depth: str = "", strength: float = 0.6, softness: float = 0.03
+) -> Image.Image:
+    """Lighten what is far, so the near subject stands out (needs a depth map).
+
+    The depth map (``depth``: a greyscale image of the same photo, near =
+    white, see :mod:`penpath.core.image.depth`) is split into near subject and
+    far background (:func:`~penpath.core.image.depth.subject_mask`), and the
+    background's darkness is multiplied by ``1 - strength``. Near dark
+    objects keep all their tone; a busy background stops competing with the
+    subject and costs less ink. Works with every PFM, since it only changes
+    the image they get.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    depth : str
+        Path of the depth map. Required.
+    strength : float
+        How much the background lightens, 0 - 1 (default 0.6; 1 = paper).
+    softness : float
+        Width of the near/far transition in depth units (0 - 1 of the map's
+        range), in (0, 0.5] (default 0.03).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The faded image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If ``depth`` is missing or a parameter is out of range.
+    penpath.core.image.depth.DepthMapError
+        If the depth map cannot be read or does not match the image's shape.
+    """
+    if not depth:
+        raise ValueError("depth_fade needs a depth map: depth_fade:depth=PATH")
+    if not 0.0 <= strength <= 1.0:
+        raise ValueError(f"strength must be in [0, 1], got {strength}")
+    if not 0.0 < softness <= 0.5:
+        raise ValueError(f"softness must be in (0, 0.5], got {softness}")
+    from penpath.core.image.depth import load_depth, subject_mask
+
+    near = subject_mask(load_depth(depth, image.size), softness)
+    keep = 1.0 - strength * (1.0 - near)
+
+    def transform(gray: Image.Image) -> Image.Image:
+        darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+        faded = darkness * keep
+        return Image.fromarray(np.clip(np.rint((1.0 - faded) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
 def invert(image: Image.Image) -> Image.Image:
     """Invert an image (negative).
 

@@ -14,6 +14,7 @@ from penpath.core.image.filters import (
     brightness,
     clahe,
     contrast,
+    depth_fade,
     equalize,
     gamma,
     gaussian_blur,
@@ -52,6 +53,7 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "bilateral": bilateral,
     "tone_range": tone_range,
     "indication": indication,
+    "depth_fade": depth_fade,
 }
 
 

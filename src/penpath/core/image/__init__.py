@@ -8,6 +8,7 @@ from penpath.core.image.background import (
     mask_background,
     remove_background,
 )
+from penpath.core.image.depth import DepthMapError, load_depth, subject_mask
 from penpath.core.image.filters import (
     DitherMethod,
     GrayscaleMethod,
@@ -17,6 +18,7 @@ from penpath.core.image.filters import (
     brightness,
     clahe,
     contrast,
+    depth_fade,
     equalize,
     gamma,
     gaussian_blur,
@@ -55,6 +57,7 @@ __all__ = [
     "MAX_WORKING_LONGEST_PX",
     "MIN_WORKING_LONGEST_PX",
     "BackgroundResult",
+    "DepthMapError",
     "DitherMethod",
     "FilterPipeline",
     "FilterStep",
@@ -74,6 +77,7 @@ __all__ = [
     "brightness",
     "clahe",
     "contrast",
+    "depth_fade",
     "detect_paper_color",
     "equalize",
     "gamma",
@@ -84,6 +88,7 @@ __all__ = [
     "invert",
     "is_near_black_pen",
     "list_filters",
+    "load_depth",
     "load_image",
     "mask_background",
     "order_pens_for_drawing",
@@ -92,6 +97,7 @@ __all__ = [
     "posterize",
     "remove_background",
     "separate_palette",
+    "subject_mask",
     "threshold",
     "tone_range",
 ]
