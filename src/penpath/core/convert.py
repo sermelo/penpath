@@ -276,7 +276,8 @@ def _draw_capped(
 
     With ``feedback_passes`` the image is first corrected so the real ink
     follows its tone (:func:`penpath.core.coverage.tone_feedback`), after the
-    calibration and before the final draw.
+    calibration and before the final draw. The correction starts from the
+    calibrated image but aims at the uncalibrated tone.
 
     With ``calibrate`` (algorithms with a regular line structure), a darkness
     scale is first found on a black test patch and the image is scaled by
@@ -289,12 +290,17 @@ def _draw_capped(
         if feedback_passes > 0:
             image = tone_feedback(image, draw, pixels_per_mm, pen_width_mm, feedback_passes)
         return draw(image)
+    original = image
     if calibrate:
         scale = calibrate_darkness_scale(draw, max_coverage, pixels_per_mm, pen_width_mm)
         if scale < 1.0:
             image = scale_darkness(image, scale)
     if feedback_passes > 0:
-        image = tone_feedback(image, draw, pixels_per_mm, pen_width_mm, feedback_passes)
+        # Start from the calibrated image but aim at the real tone: the
+        # calibration lightens mid tones as much as black.
+        image = tone_feedback(
+            image, draw, pixels_per_mm, pen_width_mm, feedback_passes, target=original
+        )
     lines = draw(image)
     # Calibrated algorithms already thin their structure evenly; removing
     # pieces of their regular lines leaves visible dashes, so the safety pass
