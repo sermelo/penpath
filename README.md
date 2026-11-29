@@ -186,7 +186,7 @@ penpath convert photo.jpg --pfm tsp -s seed=42 -o tsp.svg
 
 # Squiggle: one wavy line per row, taller and tighter waves in dark areas
 penpath convert photo.jpg --pfm squiggle -o squiggle.svg
-# Engraving: parallel lines that get thicker in dark areas (straight, swirl or contour)
+# Engraving: parallel lines that get thicker in dark areas (straight, swirl, contour or ridge)
 penpath convert photo.jpg --pfm engraving -o engraving.svg
 
 # Opt into the full tonal range (solid black areas included)
@@ -662,6 +662,19 @@ runs them parallel to the image's main edges. The
 [face test image](docs/images/engraving/face_layouts.png) shows all three side
 by side (straight, swirl, contour).
 
+With a depth map of the photo (greyscale, near = white; see
+[Depth fade](#depth-fade-optional-depth-map)), `layout=ridge` pushes the
+straight lines sideways over near forms so they bulge like a relief print.
+The depth's slope is capped (`ridge_slope`, default 0.5) so lines never fold
+back at silhouettes; `ridge_height` (default 10 mm) sets how far the nearest
+point moves a line:
+
+```bash
+penpath convert face.jpg --pfm engraving -s layout=ridge -s depth=face_depth.png -s angle=0 -o ridge.svg
+```
+
+![Original, depth map, straight and ridge engraving](docs/images/engraving/face_ridge.png)
+
 #### `flow_hatch`
 
 | Original | Simulated SVG plot | Simulated G-code |
@@ -833,7 +846,7 @@ lists every PFM with its description and canonical preset ids. Run
 | `spiral_sawtooth` | `spiral_sawtooth:fine`, `spiral_sawtooth:bold`, `spiral_sawtooth:parabolic` | One continuous line with round rings by default (`-s shape=circle`); `-s shape=cover` grows them into all four corners, and `-s shape=ellipse` keeps the old stretched look. Presets: tight rings for fine detail, wide teeth for bold, or two opposed parabolic branches. |
 | `patch_hatch` | `patch_hatch:default`, `patch_hatch:fine`, `patch_hatch:bold`, `patch_hatch:fast` | Hand-drawn cross-hatching in 4–10 mm patches, each with its own direction along the local edges; darker tones add crossing layers. `fine` and `bold` change spacing and patch size; `fast` joins every patch into zig-zag strokes (about 2x fewer pen lifts, with visible patch borders). |
 | `squiggle` | `squiggle:default`, `squiggle:fine`, `squiggle:diagonal` | One wavy stroke per row: 2 mm horizontal rows for `default`, 1.2 mm rows with tighter waves for `fine`, 45° rows for `diagonal`. Very few pen lifts. |
-| `engraving` | `engraving:default`, `engraving:fine`, `engraving:swirl`, `engraving:contour` | Lines whose width follows darkness, drawn as up to N strokes one pen width apart: 1.5 mm straight 45° lines for `default`, 0.9 mm for `fine`, lines twisted around the centre for `swirl`, or parallel to the main edges for `contour`. |
+| `engraving` | `engraving:default`, `engraving:fine`, `engraving:swirl`, `engraving:contour` | Lines whose width follows darkness, drawn as up to N strokes one pen width apart: 1.5 mm straight 45° lines for `default`, 0.9 mm for `fine`, lines twisted around the centre for `swirl`, or parallel to the main edges for `contour`. `-s layout=ridge -s depth=PATH` bends the lines over a depth map. |
 | `tsp` | `tsp:default`, `tsp:fine` | One continuous line through dots placed by darkness: about 0.8 mm apart in black areas for `default`, 0.55 mm for `fine` (more detail, longer plot). One pen lift. |
 | `hatch` | `hatch:default`, `hatch:crosshatch`, `hatch:fine`, `hatch:single` | Straight parallel lines: two joined directions for `default` (`min_gap=0.5`, `join_runs=true`), four unjoined directions for `crosshatch`, 0.6 mm spacing for `fine`, or progressively tighter same-direction bands for `single`. |
 

@@ -119,4 +119,80 @@ def subject_mask(depth: NDArray[np.float64], softness: float = 0.03) -> NDArray[
     return np.clip(np.asarray(smooth, dtype=np.float64), 0.0, 1.0)
 
 
-__all__ = ["ASPECT_TOLERANCE", "DepthMapError", "load_depth", "subject_mask"]
+def limit_slope(depth: NDArray[np.float64], max_slope: float) -> NDArray[np.float64]:
+    """Depth whose slope is at most ``max_slope`` per pixel.
+
+    The gradient is capped at ``max_slope`` (depth units per pixel) and the
+    depth rebuilt from it by a Poisson solve with mirrored edges (DCT), so the
+    result's slope stays within about 10 % of the cap. Gentle relief inside
+    a surface is kept; a jump at a silhouette, which spans only a pixel or
+    two, keeps only ``max_slope`` per pixel of its height, so the subject's
+    own relief stays and its step off the background mostly goes. Lines
+    shifted by the result never fold back or bunch up at silhouettes.
+
+    Parameters
+    ----------
+    depth : numpy.ndarray
+        2-D depth.
+    max_slope : float
+        Largest gradient magnitude kept, > 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Same shape, minimum 0.
+    """
+    result = depth
+    for _ in range(_SLOPE_PASSES):
+        result = _capped_poisson(result, max_slope)
+        if _max_slope(result) <= max_slope * 1.1:
+            break
+    return result - float(result.min())
+
+
+_SLOPE_PASSES = 6
+"""Cap-and-rebuild passes: a capped gradient is not an exact gradient, so one
+Poisson solve can overshoot the cap a little; repeating converges."""
+
+
+def _forward_gradient(
+    depth: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    grad_x = np.zeros_like(depth)
+    grad_y = np.zeros_like(depth)
+    grad_x[:, :-1] = np.diff(depth, axis=1)
+    grad_y[:-1, :] = np.diff(depth, axis=0)
+    return grad_x, grad_y
+
+
+def _max_slope(depth: NDArray[np.float64]) -> float:
+    grad_y, grad_x = np.gradient(depth)
+    return float(np.hypot(grad_x, grad_y).max())
+
+
+def _capped_poisson(depth: NDArray[np.float64], max_slope: float) -> NDArray[np.float64]:
+    """One pass: cap the gradient, rebuild the depth by a Neumann Poisson solve."""
+    from scipy.fft import dctn, idctn  # type: ignore[import-untyped]
+
+    # Forward differences for the gradient and backward ones for its
+    # divergence give exactly the 5-point Laplacian that the DCT inverts.
+    grad_x, grad_y = _forward_gradient(depth)
+    magnitude = np.hypot(grad_x, grad_y)
+    factor = np.minimum(1.0, max_slope / np.maximum(magnitude, 1e-12))
+    grad_x, grad_y = grad_x * factor, grad_y * factor
+    divergence = grad_x.copy()
+    divergence[:, 1:] -= grad_x[:, :-1]
+    divergence += grad_y
+    divergence[1:, :] -= grad_y[:-1, :]
+    height, width = depth.shape
+    spectrum = dctn(divergence, type=2, norm="ortho")
+    eigen_y = 2.0 * np.cos(np.pi * np.arange(height) / height) - 2.0
+    eigen_x = 2.0 * np.cos(np.pi * np.arange(width) / width) - 2.0
+    denominator = eigen_y[:, None] + eigen_x[None, :]
+    denominator[0, 0] = 1.0
+    spectrum = spectrum / denominator
+    spectrum[0, 0] = 0.0
+    return np.asarray(idctn(spectrum, type=2, norm="ortho"), dtype=np.float64)
+
+
+__all__ = ["ASPECT_TOLERANCE", "DepthMapError", "limit_slope", "load_depth", "subject_mask"]
