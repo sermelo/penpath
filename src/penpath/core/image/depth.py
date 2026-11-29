@@ -49,6 +49,11 @@ def load_depth(path: str | Path, size: tuple[int, int]) -> NDArray[np.float64]:
         different or cropped image).
     """
     file = Path(path)
+    if str(path) == "auto":
+        raise DepthMapError(
+            "depth=auto is resolved by `penpath convert` (or `penpath.api.convert`); "
+            "elsewhere pass a depth map file, e.g. from `penpath depth`"
+        )
     try:
         with Image.open(file) as opened:
             depth_image = opened.copy()

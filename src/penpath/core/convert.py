@@ -503,6 +503,45 @@ def _separate_and_filter(
     return filtered
 
 
+AUTO_DEPTH = "auto"
+"""``depth=auto`` in a filter or PFM setting: make the depth map with the model."""
+
+
+def _resolve_auto_depth(project: Project, report: Reporter) -> Project:
+    """Replace ``depth=auto`` in filters and PFM settings by a generated depth map.
+
+    The map is made once from the source image (as loaded, EXIF-oriented) with
+    :func:`penpath.core.image.depth_model.auto_depth_path` and cached, so every
+    filter, pen and later run share it. Projects without ``auto`` are returned
+    unchanged.
+    """
+    steps = [
+        step
+        for step in project.image.filters.steps
+        if step.enabled and step.kwargs.get("depth") == AUTO_DEPTH
+    ]
+    settings = project.pfm.settings
+    pfm_auto = getattr(settings, "depth", None) == AUTO_DEPTH
+    if not steps and not pfm_auto:
+        return project
+    from penpath.core.image.depth_model import auto_depth_path
+
+    # Messages, not a stage: the stage count is planned later from the image.
+    report.message("Estimating depth (the first run downloads a 99 MB model)")
+    image = load_image(project.image.path, auto_orient=project.image.auto_orient)
+    path = str(auto_depth_path(project.image.path, image))
+    report.message(f"Depth map: {path}")
+    resolved = project.model_copy(deep=True)
+    for step in resolved.image.filters.steps:
+        if step.enabled and step.kwargs.get("depth") == AUTO_DEPTH:
+            step.kwargs["depth"] = path
+    if pfm_auto:
+        resolved.pfm = resolved.pfm.model_copy(
+            update={"settings": settings.model_copy(update={"depth": path})}
+        )
+    return resolved
+
+
 def _pfm_plan(project: Project, use_palette: bool) -> _PFMPlan:
     """Select the PFM and apply legacy sketch-lines defaults for a palette."""
     draw, _ = get_pfm(project.pfm.pfm_type)
@@ -708,6 +747,7 @@ def draw_project(
         The optimised strokes, pens and placement needed to write the SVG.
     """
     report = reporter if reporter is not None else _NULL_REPORTER
+    project = _resolve_auto_depth(project, report)
     pens = project.palette
     flags = _pipeline_flags(project)
     setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)

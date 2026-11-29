@@ -32,7 +32,7 @@ from penpath.core.project import save_yaml
 
 _README = Path(__file__).resolve().parents[2] / "README.md"
 
-# Only commands that need an external tool are skipped. The keys are normalised
+# Only commands that need an external tool or download are skipped. The keys are normalised
 # shlex output, so prose edits and trailing comments do not create drift. Any
 # other new ``penpath`` command is run and must exit 0.
 _SKIPPED: dict[str, str] = {
@@ -41,6 +41,10 @@ _SKIPPED: dict[str, str] = {
     ),
     "penpath evaluate photo.jpg plot.svg --json | jq "
     "{likeness, masked_likeness, total: .machine_cost.total}": "jq is an external tool",
+    "penpath depth face.jpg -o face_depth.png --tiles": "downloads the 99 MB depth model",
+    "penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto": (
+        "downloads the 99 MB depth model"
+    ),
 }
 
 _REDIRECT = re.compile(r"^(?P<fd>2)?(?P<op>>>|>)(?P<target>.*)$")
@@ -364,7 +368,7 @@ class TestReadmeCommandParsing:
         assert _expected_output(_parse("penpath evaluate photo.jpg plot.svg")) is None
         assert _expected_output(_parse("penpath gcode plot.svg --profile generic")) == "plot.gcode"
 
-    def test_skip_list_is_jq_only_and_matches_the_readme(self) -> None:
+    def test_skip_list_is_external_only_and_matches_the_readme(self) -> None:
         normalized = {_normalize(command) for command in _bash_commands(_README.read_text())}
         assert set(_SKIPPED) <= normalized
-        assert all("jq" in key for key in _SKIPPED)
+        assert all("jq" in key or "depth" in key for key in _SKIPPED)
