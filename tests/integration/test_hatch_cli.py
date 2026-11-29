@@ -47,9 +47,11 @@ def _convert(source: Path, output: Path, *flags: str) -> Result:
             "--fit",
             "none",
             # These tests count the PFM calls; the coverage cap's calibration
-            # adds its own calls on a test patch, so it is turned off here.
+            # and tone feedback add their own calls, so both are turned off.
             "--max-coverage",
             "1",
+            "--tone-feedback",
+            "0",
             *flags,
         ],
     )
