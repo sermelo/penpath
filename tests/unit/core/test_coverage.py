@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,7 @@ from penpath.cli.main import main
 from penpath.core.coverage import (
     calibrate_darkness_scale,
     cap_coverage,
+    coverage_map,
     measure_coverage,
     scale_darkness,
     tone_feedback,
@@ -204,3 +206,36 @@ def test_calibrated_feedback_keeps_the_real_mid_tone() -> None:
     wanted = 1.0 - 150 / 255
     assert plain < wanted - 0.1  # the calibration alone lightens the mid tone
     assert abs(fed - wanted) < 0.05
+
+
+def _stepped_drawer(image: Image.Image) -> list[LineString]:
+    """Like Hatch: each 20 px column band gets 0, 0.5 or 0.8 ink by its tone."""
+    darkness = 1.0 - np.asarray(image.convert("L"), dtype=np.float64) / 255.0
+    lines: list[LineString] = []
+    height, width = darkness.shape
+    for left in range(0, width, 20):
+        tone = float(darkness[:, left : left + 20].mean())
+        level = 0.0 if tone < 0.3 else 0.5 if tone < 0.6 else 0.8
+        if level == 0.0:
+            continue
+        for x in np.arange(left, min(left + 20, width), PEN * PPM / level).tolist():
+            lines.append(LineString([(x, 0.0), (x, height - 1.0)]))
+    return lines
+
+
+def _band_ink(lines: list[LineString]) -> list[float]:
+    ink, scale = coverage_map(lines, (160, 160), PPM, PEN)
+    step = round(20 * scale / PPM)
+    return [float(ink[:, i * step : (i + 1) * step].mean()) for i in range(8)]
+
+
+def test_tone_feedback_keeps_a_gradient_in_order() -> None:
+    # Dark on the left, light on the right. A per-pixel correction pushes
+    # bands near a step across it; the tone curve only rises, so the ink
+    # still falls from left to right.
+    ramp = np.tile(np.linspace(20.0, 235.0, 160), (160, 1)).astype(np.uint8)
+    gradient = Image.fromarray(ramp)
+    for passes in (1, 2, 3):
+        corrected = tone_feedback(gradient, _stepped_drawer, PPM, PEN, passes=passes)
+        bands = _band_ink(_stepped_drawer(corrected))
+        assert all(b <= a + 0.01 for a, b in itertools.pairwise(bands)), bands
