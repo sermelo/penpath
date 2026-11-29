@@ -250,6 +250,21 @@ _CALIBRATED_SETTINGS = (
 )
 """Algorithms whose regular structure is thinned by calibration, not by stroke removal."""
 
+TONE_FEEDBACK_DEFAULTS: dict[type, int] = {HatchSettings: 1, FlowHatchSettings: 1}
+"""Tone feedback passes used when ``image.tone_feedback`` is not set.
+
+One pass brings the plotted tone much closer to the image for these
+algorithms (evaluate's tone score, A5 face / photo: Hatch 0.87 / 0.93 to
+0.93 / 0.95, Flow Hatch 0.87 / 0.78 to 0.93 / 0.95) for one extra draw.
+"""
+
+
+def tone_feedback_passes(requested: int | None, settings: object) -> int:
+    """Tone feedback passes for one pen: ``requested``, or the algorithm's default."""
+    if requested is not None:
+        return requested
+    return TONE_FEEDBACK_DEFAULTS.get(type(settings), 0)
+
 
 def _draw_with(
     image: Image.Image,
@@ -565,7 +580,7 @@ def _draw_pen(
         pixels_per_mm,
         pens[index].width_mm,
         isinstance(pen_settings, _CALIBRATED_SETTINGS),
-        project.image.tone_feedback,
+        tone_feedback_passes(project.image.tone_feedback, pen_settings),
     )
 
 

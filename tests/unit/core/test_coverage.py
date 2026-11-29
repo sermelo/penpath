@@ -239,3 +239,32 @@ def test_tone_feedback_keeps_a_gradient_in_order() -> None:
         corrected = tone_feedback(gradient, _stepped_drawer, PPM, PEN, passes=passes)
         bands = _band_ink(_stepped_drawer(corrected))
         assert all(b <= a + 0.01 for a, b in itertools.pairwise(bands)), bands
+
+
+@pytest.mark.parametrize(
+    ("requested", "pfm", "expected"),
+    [
+        (None, "hatch", 1),
+        (None, "flow_hatch", 1),
+        (None, "sketch_lines", 0),
+        (0, "hatch", 0),
+        (2, "tsp", 2),
+    ],
+)
+def test_tone_feedback_default_per_algorithm(
+    requested: int | None, pfm: str, expected: int
+) -> None:
+    from penpath.core.convert import tone_feedback_passes
+    from penpath.core.drawing.registry import get_pfm
+
+    _, model = get_pfm(pfm)
+    assert tone_feedback_passes(requested, model()) == expected
+
+
+def test_tone_feedback_unset_in_project_file(tmp_path: Path) -> None:
+    from penpath.core.image.pipeline import FilterPipeline
+    from penpath.core.models import ImageRef
+
+    source = tmp_path / "a.png"
+    Image.new("L", (4, 4), 128).save(source)
+    assert ImageRef(path=source, filters=FilterPipeline()).tone_feedback is None

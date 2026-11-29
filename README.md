@@ -128,7 +128,8 @@ penpath convert photo.jpg -f clahe:clip_limit=0.02
 penpath convert photo.jpg --max-coverage 0.7
 
 # Measure the drawn ink against the image's tone and redraw with the difference fixed
-penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
+# (on by default for hatch and flow_hatch; --tone-feedback 0 turns it off)
+penpath convert photo.jpg --pfm patch_hatch --tone-feedback 1
 
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
 penpath convert photo.jpg --pfm hatch:crosshatch --equalize-levels
@@ -682,8 +683,10 @@ and lie flat on the water of the [photo](docs/images/flow-hatch/photo_flow_hatch
 Tone comes from line spacing and up to three crossing families, worked out
 from the pen width. Line ends are chained where the pen-up move would be
 hidden under a darker family (`link_ends`, on by default: about a third fewer
-pen lifts). Presets: `fine`, `bold`, `single` (one family), `light` (draws
-lighter tones too) and `dense` (four families).
+pen lifts). One pass of tone feedback is on by default (`--tone-feedback 0`
+turns it off): the drawn ink is measured and the image corrected where it
+came out lighter or darker. Presets: `fine`, `bold`, `single` (one family),
+`light` (draws lighter tones too) and `dense` (four families).
 
 ### Pen width and colour
 

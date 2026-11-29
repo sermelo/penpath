@@ -394,7 +394,7 @@ def _build_project_from_args(
             auto_equalize=True if auto_equalize_flag is None else auto_equalize_flag,
             equalize_levels=bool(equalize_levels_flag),
             auto_levels_clip=auto_levels_clip_opt or 0.0,
-            tone_feedback=tone_feedback_opt or 0,
+            tone_feedback=tone_feedback_opt,
             max_coverage=0.8 if max_coverage_opt is None else max_coverage_opt,
             default_pen=config.default_pen,
             default_paper=config.default_paper,
@@ -500,7 +500,8 @@ def _run_conversion(
     default=None,
     help=(
         "Correction passes that compare the plotted ink with the image's tone and "
-        "redraw with the difference fixed (default: 0 = off; 1 is usually enough)"
+        "redraw with the difference fixed (default: 1 for hatch and flow_hatch, "
+        "0 = off for the rest; 1 is usually enough)"
     ),
 )
 @click.option(

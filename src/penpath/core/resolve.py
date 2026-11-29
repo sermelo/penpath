@@ -491,7 +491,7 @@ def build_project(
     auto_equalize: bool = True,
     equalize_levels: bool = False,
     auto_levels_clip: float = 0.0,
-    tone_feedback: int = 0,
+    tone_feedback: int | None = None,
     max_coverage: float = 0.8,
     default_pen: str | None = None,
     default_paper: str | None = None,

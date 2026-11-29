@@ -101,9 +101,12 @@ def convert_preset(
         cli_main,
         [
             "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
+            # Gates measure the algorithm itself; the ink coverage cap and tone
+            # feedback are tested separately (test_tone_feedback_gate.py).
             "--max-coverage",
             "1",
+            "--tone-feedback",
+            "0",
             str(image_path),
             "-o",
             str(output),

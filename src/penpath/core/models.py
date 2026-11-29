@@ -192,11 +192,13 @@ class ImageRef(BaseModel):
         Percent of pixels ignored at each end when auto equalize measures the
         tonal range (0 - 10, default 0 = darkest and lightest pixel). 0.5
         makes it robust to a few extreme pixels.
-    tone_feedback : int
-        Correction passes (0 - 3, default 0 = off): after drawing, the real ink
+    tone_feedback : int | None
+        Correction passes (0 - 3, 0 = off): after drawing, the real ink
         (pen-wide strokes, blurred) is compared with the image's tone and the
         image is darkened or lightened where they differ before drawing again
-        (see ``penpath.core.coverage.tone_feedback``).
+        (see ``penpath.core.coverage.tone_feedback``). Default ``None`` uses
+        the algorithm's default: 1 for Hatch and Flow Hatch, 0 for the rest
+        (``penpath.core.convert.TONE_FEEDBACK_DEFAULTS``).
     max_coverage : float
         Largest share of the paper ink may cover where the source is black,
         measured with the pen width (0 - 1, default 0.8). Lighter tones scale
@@ -233,7 +235,7 @@ class ImageRef(BaseModel):
     auto_equalize: bool = True
     equalize_levels: bool = False
     auto_levels_clip: float = Field(default=0.0, ge=0.0, le=10.0, allow_inf_nan=False)
-    tone_feedback: int = Field(default=0, ge=0, le=3)
+    tone_feedback: int | None = Field(default=None, ge=0, le=3)
     max_coverage: float = Field(default=0.8, gt=0.0, le=1.0, allow_inf_nan=False)
     background: bool | None = None
     background_threshold: float = Field(
