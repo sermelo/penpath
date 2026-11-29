@@ -46,6 +46,11 @@ dev = [
 test = [
     "vpype>=1.15",
 ]
+# Optional: make depth maps with a small neural network (`penpath depth`,
+# `depth=auto`). Depth Anything V2 Small, Apache-2.0, downloaded on first use.
+ml = [
+    "onnxruntime>=1.20",
+]
 vpype = [
     "vpype>=1.15",
 ]

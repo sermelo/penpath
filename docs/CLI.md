@@ -388,7 +388,7 @@ an invalid key or value exits 2 naming the setting.
 | `bilateral` | `sigma_color=float (0,1]`, `sigma_space=float (0,20]` | Edge-preserving smoothing: calms skin, sky and water while edges stay sharp; defaults 0.08 and 2.0 px |
 | `tone_range` | `white_cut=float 0-0.5`, `black_lift=float 0-0.5` | Darkness up to `white_cut` becomes paper; black is lifted to `1 - black_lift` so shadows keep a paper gap; defaults 0 |
 | `indication` | `strength=float 0-1`, `reach=float px`, `light=float 0-1` | Pen-and-ink "indication": light tones fade the farther they are from an edge, so lit surfaces stay paper while contours and shadows keep their hatching; defaults 0.7, 25 px, 0.5 |
-| `depth_fade` | `depth=PATH` (required), `strength=float 0-1`, `softness=float (0,0.5]` | Lightens what is far so the near subject stands out. Needs a depth map of the same image (greyscale, near = white, 8- or 16-bit; make it with any depth tool, e.g. Depth Anything V2 Small). The map is split into subject and background (Otsu), and background darkness is multiplied by `1 - strength`; defaults 0.6 and 0.03. Works with every PFM. Example and comparison: [face, flow_hatch and sketch_lines](images/depth-fade/face_depth_fade.png) |
+| `depth_fade` | `depth=PATH` or `depth=auto` (required), `strength=float 0-1`, `softness=float (0,0.5]` | Lightens what is far so the near subject stands out. Needs a depth map of the same image (greyscale, near = white, 8- or 16-bit; make it with any depth tool or `penpath depth`; `depth=auto` makes and caches it during convert, needs `penpath[ml]`). The map is split into subject and background (Otsu), and background darkness is multiplied by `1 - strength`; defaults 0.6 and 0.03. Works with every PFM. Example and comparison: [face, flow_hatch and sketch_lines](images/depth-fade/face_depth_fade.png) |
 
 **Example**: `-f grayscale -f "threshold:level=128,dither=floyd_steinberg" -f "gaussian_blur:radius=1.5"`
 
@@ -448,6 +448,30 @@ penpath convert photo.jpg -f grayscale -f posterize --no-vpype -o debug.svg
 ```
 
 ---
+
+### `penpath depth` — Make a depth map (optional `ml` extra)
+
+```
+penpath depth IMAGE [-o OUTPUT] [--tiles] [--no-download] [--no-auto-orient]
+```
+
+Writes a 16-bit greyscale PNG (near = white, default `<image>_depth.png`) for
+the `depth_fade` filter and Engraving `layout=ridge`. Needs
+`pip install 'penpath[ml]'` (onnxruntime). The model is Depth Anything V2 Small
+(Apache-2.0, `onnx-community/depth-anything-v2-small`, pinned revision,
+SHA-256 checked), downloaded once (99 MB) into `PENPATH_CACHE_DIR` or
+`~/.cache/penpath`. About 1.2 s and 0.3 GB per photo on a 4-core laptop.
+
+| Option | Description |
+|--------|-------------|
+| `-o, --output PATH` | Depth map to write |
+| `--tiles` | Whole-image pass plus four overlapping tiles: more detail in small subjects (a face in a full-body shot); about 6 s and 0.5 GB |
+| `--no-download` | Fail instead of downloading the model |
+| `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
+
+Instead of a file, `depth=auto` (in `-f depth_fade:depth=auto` or
+`-s depth=auto` for Engraving `ridge`) makes the map during `convert`, once per
+photo, and caches it; filters and PFM share the same map.
 
 ### `penpath preview` — Simulate a plot as an image
 
@@ -1420,6 +1444,7 @@ none`. A margin leaving no drawable area is a usage error.
 | `NO_COLOR` | Disable colors (standard, respected by `rich`) |
 | `EDITOR` | Editor for `config edit` command |
 | `XDG_CONFIG_HOME` | Base directory for config (default: `~/.config`) |
+| `PENPATH_CACHE_DIR` | Cache for the depth model and `depth=auto` maps (default: `$XDG_CACHE_HOME/penpath`, else `~/.cache/penpath`) |
 
 ---
 

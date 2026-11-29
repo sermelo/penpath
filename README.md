@@ -1026,10 +1026,21 @@ The full list, with `bilateral`, `tone_range` and `indication`, is in [docs/CLI.
 
 #### Depth fade (optional depth map)
 
-A depth map is a greyscale image of the same photo where near is white and far is black. penpath does not make it: use any monocular depth tool (for example Depth Anything V2 Small, Apache-2.0). With one, `depth_fade` splits subject from background and lightens the background for any PFM:
+A depth map is a greyscale image of the same photo where near is white and far is black. With one, `depth_fade` splits subject from background and lightens the background for any PFM:
 
 ```bash
 penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=face_depth.png,strength=0.6"
+```
+
+Any monocular depth tool can make the map. penpath can make it too, with the optional `ml` extra
+(`pip install 'penpath[ml]'`, adds onnxruntime): it runs Depth Anything V2 Small (Apache-2.0),
+downloaded once (99 MB) into `~/.cache/penpath` (or `PENPATH_CACHE_DIR`), about 1.2 s and 0.3 GB
+per photo on a laptop CPU. `--tiles` adds four overlapping tiles for small faces (about 6 s, 0.5 GB).
+Or pass `depth=auto` and `convert` makes and caches the map itself:
+
+```bash
+penpath depth face.jpg -o face_depth.png --tiles
+penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=auto"
 ```
 
 ![Original, depth map, and flow_hatch / sketch_lines without and with depth_fade](docs/images/depth-fade/face_depth_fade.png)
