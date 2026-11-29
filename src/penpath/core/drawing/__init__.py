@@ -16,6 +16,10 @@ from penpath.core.drawing.pfm_patch_hatch import (
     patch_hatch_strokes,
     with_layer_angle_offset,
 )
+from penpath.core.drawing.pfm_property_hatch import (
+    PropertyHatchSettings,
+    property_hatch_strokes,
+)
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings, sketch_lines
 from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings, squiggle_strokes
@@ -42,6 +46,7 @@ __all__ = [
     "OutlineSettings",
     "PFMRegistry",
     "PatchHatchSettings",
+    "PropertyHatchSettings",
     "SketchLinesSettings",
     "SpiralSettings",
     "SquiggleSettings",
@@ -59,6 +64,7 @@ __all__ = [
     "list_pfms",
     "outline_strokes",
     "patch_hatch_strokes",
+    "property_hatch_strokes",
     "register_pfm",
     "scale_pixel_settings",
     "sketch_lines",

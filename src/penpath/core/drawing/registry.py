@@ -15,6 +15,10 @@ from penpath.core.drawing.pfm_engraving import EngravingSettings, engraving_stro
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, patch_hatch_strokes
+from penpath.core.drawing.pfm_property_hatch import (
+    PropertyHatchSettings,
+    property_hatch_strokes,
+)
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings, sketch_lines
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings, sketch_squares
 from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
@@ -235,6 +239,12 @@ register_pfm(
     flow_hatch_strokes,
     FlowHatchSettings,
     "Curved cross-hatching whose lines follow the edges and shading of the image",
+)
+register_pfm(
+    "property_hatch",
+    property_hatch_strokes,
+    PropertyHatchSettings,
+    "Per-pixel hatching density, direction and length from tone and depth",
 )
 
 __all__ = [

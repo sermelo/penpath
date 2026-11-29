@@ -10,6 +10,7 @@ from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
+from penpath.core.drawing.pfm_property_hatch import PropertyHatchSettings
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings
 from penpath.core.drawing.pfm_spiral import SpiralSettings
@@ -213,6 +214,25 @@ FLOW_HATCH_PRESETS: dict[str, FlowHatchSettings] = {
     "dense": FlowHatchSettings(family_angles=(0.0, 90.0, 45.0, 135.0)),
 }
 
+PROPERTY_HATCH_PRESETS: dict[str, PropertyHatchSettings] = {
+    "default": PropertyHatchSettings(),
+    "depth": PropertyHatchSettings(
+        spacing=0.6,
+        max_spacing=1.5,
+        family_angles=(0.0, 60.0, 120.0),
+        depth_boost=0.5,
+        background_tone=0.55,
+        edge_width=0.7,
+        depth_direction=0.8,
+        tone_blur=1.5,
+        tone_gamma=0.65,
+        direction_blur=5.0,
+        link_distance=6.0,
+        long_length=150.0,
+        short_length=20.0,
+    ),
+}
+
 DEFAULT_PFM = "default"
 
 PFM_PRESET_OWNERS: dict[str, str] = dict.fromkeys(PFM_PRESETS, "sketch_lines")
@@ -300,6 +320,9 @@ for _tsp_name, _tsp_settings in TSP_PRESETS.items():
 
 for _patch_name, _patch_settings in PATCH_HATCH_PRESETS.items():
     register_pfm_preset(f"patch_hatch:{_patch_name}", "patch_hatch", _patch_settings)
+
+for _property_name, _property_settings in PROPERTY_HATCH_PRESETS.items():
+    register_pfm_preset(f"property_hatch:{_property_name}", "property_hatch", _property_settings)
 
 PFM_PRESET_TYPES: dict[str, str] = {
     **{_canonical_preset_id(owner, name): owner for name, owner in PFM_PRESET_OWNERS.items()},
@@ -484,6 +507,7 @@ __all__ = [
     "PFM_PRESETS",
     "PFM_PRESET_OWNERS",
     "PFM_PRESET_TYPES",
+    "PROPERTY_HATCH_PRESETS",
     "SKETCH_SQUARES_PRESETS",
     "SPIRAL_PRESETS",
     "SQUIGGLE_PRESETS",
