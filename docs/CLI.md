@@ -858,9 +858,11 @@ The ink-only mask uses pixels over 10.0 CIE76 Lab units from the source paper
 colour at 256x256 (`penpath.core.background_mask`), using the source paper even
 when `--paper-color` changes the plot; a source with no ink scores 0.0. Edge SSIM
 normalises both maps by one shared maximum, and is 1.0 when both are zero.
-These scores, and `Tone`, are diagnostics, not pass/fail gates. The tone
-comparison works at the simulation's resolution, capped at 1024 px on the long
-side.
+These scores, and `Tone`, are diagnostics, not pass/fail gates. `Tone` is
+simulated at a resolution where the thinnest pen is at least 4 px wide (10
+px/mm for a 0.4 mm pen, within the 40 MP budget), because whole-pixel line
+widths at 96 DPI would make the plot look darker than it is; it is then
+compared at no more than 1024 px on the long side.
 
 `penpath.core.svg_parse.get_layer_pen_names` maps a normalised `#RRGGBB` colour
 to the first Inkscape layer using it, falling back to the hex.

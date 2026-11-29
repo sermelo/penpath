@@ -232,3 +232,23 @@ def test_public_exports_expose_evaluate() -> None:
     assert penpath.evaluate is core_evaluate
     assert penpath.EvaluationResult is EvaluationResult
     assert api.evaluate is core_evaluate
+
+
+def test_tone_resolution_keeps_the_thinnest_pen_wide_enough() -> None:
+    """The tone simulation draws a 0.4 mm pen 4 px wide, inside the budget."""
+    from penpath.core.evaluate import TONE_MIN_PEN_PX, _tone_px_per_mm
+    from penpath.core.simulation import MAX_RENDER_MEGAPIXELS, PenStroke
+
+    fine = PenStroke(polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=0.4, color="#000000")
+    thick = PenStroke(polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=1.0, color="#000000")
+    travel = PenStroke(
+        polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=0.01, color="#000000", pen_up=True
+    )
+    px = _tone_px_per_mm([thick, fine, travel], 210.0, 297.0, 96 / 25.4)
+    assert px * 0.4 == pytest.approx(TONE_MIN_PEN_PX)
+    # Never below the requested resolution.
+    assert _tone_px_per_mm([thick], 210.0, 297.0, 20.0) == 20.0
+    # A very thin pen on a big page is capped by the render budget.
+    hair = PenStroke(polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=0.01, color="#000000")
+    capped = _tone_px_per_mm([hair], 1000.0, 1000.0, 1.0)
+    assert (capped * 1000.0) ** 2 <= MAX_RENDER_MEGAPIXELS * 1_000_000
