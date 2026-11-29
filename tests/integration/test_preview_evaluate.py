@@ -755,7 +755,10 @@ class TestEvaluate:
         )
 
         assert result.exit_code == 0, result.stderr
-        assert simulate.call_args.kwargs["dpi_px_per_mm"] == pytest.approx(100 / 25.4)
+        # The first simulation (SSIM scores) uses the requested resolution; the
+        # tone score may add a finer one so pen widths are not rounded up.
+        first = simulate.call_args_list[0]
+        assert first.kwargs["dpi_px_per_mm"] == pytest.approx(100 / 25.4)
 
     def test_evaluate_rejects_both_resolution_flags(
         self, runner: CliRunner, drawing: Path, reference: Path

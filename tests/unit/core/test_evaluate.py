@@ -78,17 +78,24 @@ def svg(tmp_path: Path) -> Path:
 
 
 def test_result_serialisation_matches_cli_json_shape() -> None:
-    """to_dict/to_json expose only the four keys the CLI prints."""
+    """to_dict/to_json expose only the five keys the CLI prints."""
     result = EvaluationResult(
         likeness=0.5,
         masked_likeness=0.25,
         edge_likeness=0.75,
+        tone_likeness=0.9,
         machine_cost={"per_layer": {}, "total": {}},
         coverage=CoverageResult({}, 0.0),
     )
 
     payload = result.to_dict()
-    assert list(payload) == ["likeness", "masked_likeness", "edge_likeness", "machine_cost"]
+    assert list(payload) == [
+        "likeness",
+        "masked_likeness",
+        "edge_likeness",
+        "tone_likeness",
+        "machine_cost",
+    ]
     assert json.loads(result.to_json()) == payload
     assert result.to_json().startswith('{\n  "likeness": 0.5,')
 
@@ -98,7 +105,12 @@ def test_evaluate_returns_scores_and_cost_for_svg(source: Path, svg: Path) -> No
     result = evaluate(source, svg)
 
     assert isinstance(result, EvaluationResult)
-    for score in (result.likeness, result.masked_likeness, result.edge_likeness):
+    for score in (
+        result.likeness,
+        result.masked_likeness,
+        result.edge_likeness,
+        result.tone_likeness,
+    ):
         assert isinstance(score, float)
         assert 0.0 <= score <= 1.0
     total = cast(LayerMetrics, result.machine_cost["total"])
@@ -220,3 +232,23 @@ def test_public_exports_expose_evaluate() -> None:
     assert penpath.evaluate is core_evaluate
     assert penpath.EvaluationResult is EvaluationResult
     assert api.evaluate is core_evaluate
+
+
+def test_tone_resolution_keeps_the_thinnest_pen_wide_enough() -> None:
+    """The tone simulation draws a 0.4 mm pen 4 px wide, inside the budget."""
+    from penpath.core.evaluate import TONE_MIN_PEN_PX, _tone_px_per_mm
+    from penpath.core.simulation import MAX_RENDER_MEGAPIXELS, PenStroke
+
+    fine = PenStroke(polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=0.4, color="#000000")
+    thick = PenStroke(polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=1.0, color="#000000")
+    travel = PenStroke(
+        polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=0.01, color="#000000", pen_up=True
+    )
+    px = _tone_px_per_mm([thick, fine, travel], 210.0, 297.0, 96 / 25.4)
+    assert px * 0.4 == pytest.approx(TONE_MIN_PEN_PX)
+    # Never below the requested resolution.
+    assert _tone_px_per_mm([thick], 210.0, 297.0, 20.0) == 20.0
+    # A very thin pen on a big page is capped by the render budget.
+    hair = PenStroke(polyline=[(0.0, 0.0), (1.0, 1.0)], width_mm=0.01, color="#000000")
+    capped = _tone_px_per_mm([hair], 1000.0, 1000.0, 1.0)
+    assert (capped * 1000.0) ** 2 <= MAX_RENDER_MEGAPIXELS * 1_000_000

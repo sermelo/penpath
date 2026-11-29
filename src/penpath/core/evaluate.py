@@ -25,11 +25,14 @@ from penpath.core.likeness import (
     compute_edge_likeness,
     compute_likeness,
     compute_masked_likeness,
+    compute_tone_likeness,
 )
 from penpath.core.simulation import (
+    MAX_RENDER_MEGAPIXELS,
     CoverageResult,
     LayerMetrics,
     MachineCostResult,
+    PenStroke,
     check_render_budget,
     compute_layer_coverage,
     compute_machine_cost,
@@ -47,6 +50,12 @@ DEFAULT_DPI = 96.0
 DEFAULT_PX_PER_MM = DEFAULT_DPI / 25.4
 FALLBACK_PAPER_MM = (210.0, 297.0)
 MM_PER_INCH = 25.4
+TONE_MIN_PEN_PX = 4.0
+"""Thinnest pen width, in pixels, of the simulation the tone score uses.
+
+The simulation rounds each line to whole pixels, so at 96 DPI a 0.4 mm line
+(1.5 px) is drawn 2 px wide and the page looks a third darker than it plots.
+"""
 
 
 class EvaluationError(ValueError):
@@ -76,6 +85,11 @@ class EvaluationResult:
         Mean SSIM over the source image's ink pixels.
     edge_likeness : float
         SSIM of the two Sobel edge maps.
+    tone_likeness : float
+        ``1 - mean |plot - original|`` of the grey values after a 2 mm blur:
+        whether each area is as dark as in the original. Simulated at a
+        resolution where the thinnest pen is at least
+        :data:`TONE_MIN_PEN_PX` wide, so line widths are not rounded up.
     machine_cost : MachineCostResult
         Per-layer and total cost, with ``ink_coverage_pct`` and ``pen`` added.
     coverage : CoverageResult
@@ -85,6 +99,7 @@ class EvaluationResult:
     likeness: float
     masked_likeness: float
     edge_likeness: float
+    tone_likeness: float
     machine_cost: MachineCostResult
     coverage: CoverageResult
 
@@ -94,6 +109,7 @@ class EvaluationResult:
             "likeness": self.likeness,
             "masked_likeness": self.masked_likeness,
             "edge_likeness": self.edge_likeness,
+            "tone_likeness": self.tone_likeness,
             "machine_cost": self.machine_cost,
         }
 
@@ -114,6 +130,21 @@ def _resolve_px_per_mm(dpi: float | None, px_per_mm: float | None) -> float:
     if px_per_mm is not None:
         return px_per_mm
     return DEFAULT_PX_PER_MM
+
+
+def _tone_px_per_mm(
+    strokes: list[PenStroke], width_mm: float, height_mm: float, px_per_mm: float
+) -> float:
+    """Resolution at which the thinnest pen is at least TONE_MIN_PEN_PX wide.
+
+    Never below ``px_per_mm`` and never above the render budget.
+    """
+    widths = [stroke.width_mm for stroke in strokes if not stroke.pen_up]
+    if not widths:
+        return px_per_mm
+    wanted = max(px_per_mm, TONE_MIN_PEN_PX / min(widths))
+    budget = math.sqrt(MAX_RENDER_MEGAPIXELS * 1_000_000 / max(width_mm * height_mm, 1e-9))
+    return max(px_per_mm, min(wanted, budget * 0.99))
 
 
 def _load_image(image: str | Path) -> tuple[Image.Image, tuple[int, int]]:
@@ -186,6 +217,20 @@ def _evaluate_svg(
     edge_likeness = compute_edge_likeness(
         simulated, original, placement_rect, dpi_px_per_mm=px_per_mm
     )
+    tone_px = _tone_px_per_mm(strokes, width_mm, height_mm, px_per_mm)
+    tone_simulated = simulated
+    if tone_px > px_per_mm:
+        tone_simulated = simulate_plot(
+            strokes,
+            paper_width_mm=width_mm,
+            paper_height_mm=height_mm,
+            paper_color=paper_color,
+            dpi_px_per_mm=tone_px,
+        )
+    tone_likeness = compute_tone_likeness(
+        tone_simulated, original, placement_rect, dpi_px_per_mm=tone_px
+    )
+    del tone_simulated
     cost = compute_machine_cost(strokes)
     coverage = compute_layer_coverage(strokes, width_mm, height_mm, dpi_px_per_mm=px_per_mm)
 
@@ -210,6 +255,7 @@ def _evaluate_svg(
         likeness=likeness,
         masked_likeness=masked_likeness,
         edge_likeness=edge_likeness,
+        tone_likeness=tone_likeness,
         machine_cost=cost,
         coverage=coverage,
     )
@@ -230,7 +276,8 @@ def evaluate(
 
     The SVG is simulated at the chosen resolution, cropped to the recorded image
     placement and scored with greyscale SSIM over the whole page, greyscale SSIM
-    over the source image's ink only, and Sobel edge SSIM. Machine cost, ink
+    over the source image's ink only, Sobel edge SSIM, and a tone score (grey
+    difference after a 2 mm blur). Machine cost, ink
     coverage and each layer's pen name are attached to ``machine_cost``; a layer
     above ``coverage_warn_pct`` writes one warning to stderr.
 
@@ -261,7 +308,7 @@ def evaluate(
     Returns
     -------
     EvaluationResult
-        The three scores, machine cost with coverage and pen names, and the
+        The four scores, machine cost with coverage and pen names, and the
         coverage summary. Use ``to_dict()`` or ``to_json()`` for the CLI shape.
 
     Raises
@@ -305,6 +352,7 @@ def evaluate(
 __all__ = [
     "DEFAULT_DPI",
     "DEFAULT_PX_PER_MM",
+    "TONE_MIN_PEN_PX",
     "EvaluationError",
     "EvaluationResult",
     "PaperColorError",

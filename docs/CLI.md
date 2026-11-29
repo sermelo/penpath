@@ -775,7 +775,12 @@ placement and compare with the original. `likeness` is greyscale SSIM over the
 whole page (a near-blank plot can score well on a mostly-white source);
 `masked_likeness` averages SSIM over the source's ink pixels only, so a blank
 plot cannot cheat by agreeing with paper; `edge_likeness` compares Sobel
-gradients. All three use the same 256x256 crop and blur sigma 1.5. Machine cost
+gradients. All three use the same 256x256 crop and blur sigma 1.5.
+`tone_likeness` is `1 - mean |plot - original|` of the grey values after a
+2 mm blur on the page, so each area is judged by how dark it reads from a
+normal viewing distance. SSIM normalises brightness and contrast away, so it
+can reward light tones left as blank paper or mid tones drawn too dark; the
+tone score catches both but is blind to structure. Read them together. Machine cost
 (drawing length, pen-up travel, pen lifts, short segments, stroke count) and ink
 coverage are reported per pen layer and in total; coverage is the share of the
 whole page inked by pen-down strokes, so per-layer shares may overlap.
@@ -829,6 +834,7 @@ With `--json`, stdout contains only a single object (safe to pipe to `jq`):
   "likeness": 0.82,
   "masked_likeness": 0.41,
   "edge_likeness": 0.74,
+  "tone_likeness": 0.91,
   "machine_cost": {
     "per_layer": {
       "#8CCFE8": {
@@ -847,12 +853,16 @@ With `--json`, stdout contains only a single object (safe to pipe to `jq`):
 }
 ```
 
-The human table shows `SSIM (whole page)`, `SSIM (ink only)` and `Edge SSIM`.
+The human table shows `SSIM (whole page)`, `SSIM (ink only)`, `Edge SSIM` and `Tone`.
 The ink-only mask uses pixels over 10.0 CIE76 Lab units from the source paper
 colour at 256x256 (`penpath.core.background_mask`), using the source paper even
 when `--paper-color` changes the plot; a source with no ink scores 0.0. Edge SSIM
 normalises both maps by one shared maximum, and is 1.0 when both are zero.
-These two scores are diagnostics, not pass/fail gates.
+These scores, and `Tone`, are diagnostics, not pass/fail gates. `Tone` is
+simulated at a resolution where the thinnest pen is at least 4 px wide (10
+px/mm for a 0.4 mm pen, within the 40 MP budget), because whole-pixel line
+widths at 96 DPI would make the plot look darker than it is; it is then
+compared at no more than 1024 px on the long side.
 
 `penpath.core.svg_parse.get_layer_pen_names` maps a normalised `#RRGGBB` colour
 to the first Inkscape layer using it, falling back to the hex.
@@ -861,7 +871,7 @@ to the first Inkscape layer using it, falling back to the hex.
 
 ```bash
 penpath evaluate photo.jpg plot.svg
-penpath evaluate photo.jpg plot.svg --json | jq '.likeness, .masked_likeness, .edge_likeness'
+penpath evaluate photo.jpg plot.svg --json | jq '.likeness, .masked_likeness, .edge_likeness, .tone_likeness'
 penpath evaluate photo.jpg plot.svg --px-per-mm 5 --layer fine
 penpath evaluate photo.jpg plot.svg --coverage-warn 0
 ```
