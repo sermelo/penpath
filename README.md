@@ -1037,7 +1037,7 @@ rejected. On `190x190` the default 10 mm margin leaves a 170 × 170 mm drawing.
 | `clahe` | `clip_limit=float (0,1]`, `tiles=int 2-64` | Local contrast equalisation (CLAHE): evens out contrast region by region; defaults 0.01 and 8 |
 | `depth_fade` | `depth=PATH`, `strength=float 0-1` | Lightens the background so the subject stands out; needs a depth map of the same image (near = white). See below |
 
-The full list, with `bilateral`, `tone_range` and `indication`, is in [docs/CLI.md](docs/CLI.md).
+The full list, with `bilateral`, `kuwahara`, `tone_range` and `indication`, is in [docs/CLI.md](docs/CLI.md).
 
 #### Depth fade (optional depth map)
 
