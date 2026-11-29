@@ -6,6 +6,7 @@ from collections.abc import Callable
 from enum import StrEnum
 
 import numpy as np
+from numpy.typing import NDArray
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 _WIDE_RANGE_MIN_SPAN = 224
@@ -745,6 +746,133 @@ def depth_fade(
         return Image.fromarray(np.clip(np.rint((1.0 - faded) * 255.0), 0, 255).astype(np.uint8))
 
     return _on_luminance(image, transform)
+
+
+_KUWAHARA_SECTORS = 8
+# Smooth sector weight cos^8(d/2) around each sector's centre angle, written as
+# a cosine series so the kernel loop accumulates 9 angular moments instead of
+# 8 sectors (about 2x faster); the 8 sector weights sum to a constant.
+_KUWAHARA_HARMONICS = (0.2734375, 0.4375, 0.21875, 0.0625, 0.0078125)
+
+
+def kuwahara(image: Image.Image, radius: float = 4.0, sharpness: float = 8.0) -> Image.Image:
+    """Anisotropic Kuwahara filter: smooths flat areas, keeps edges and their direction.
+
+    After Kyprianidis, Kang and Doellner (2009). The local structure tensor
+    gives each pixel an orientation and how strongly it is oriented; the
+    filter window becomes an ellipse stretched along the edge (up to twice
+    ``radius`` long, half as wide) and is split into 8 overlapping sectors.
+    Each sector's mean is weighted by how uniform the sector is, so a pixel
+    takes the value of the side of an edge it belongs to: noise and texture
+    in skin, sky or water flatten into calm tone while boundaries stay sharp
+    and directional strokes (hair, grain) stay directional. Compared with
+    ``bilateral`` it removes more texture and gives a painterly, flat look.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    radius : float
+        Window radius in working-image pixels, in [1, 12] (default 4). Time
+        grows with its square: about 2 - 6 s per working image at 4.
+    sharpness : float
+        How strongly uniform sectors win, in [1, 20] (default 8); higher keeps
+        edges crisper, lower blends more.
+
+    Returns
+    -------
+    PIL.Image.Image
+        The filtered image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 1.0 <= radius <= 12.0:
+        raise ValueError(f"radius must be in [1, 12], got {radius}")
+    if not 1.0 <= sharpness <= 20.0:
+        raise ValueError(f"sharpness must be in [1, 20], got {sharpness}")
+
+    def transform(gray: Image.Image) -> Image.Image:
+        values = np.asarray(gray, dtype=np.float32) / 255.0
+        result = _anisotropic_kuwahara(values, radius, sharpness)
+        return Image.fromarray(np.clip(np.rint(result * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def _anisotropic_kuwahara(
+    values: NDArray[np.float32], radius: float, sharpness: float
+) -> NDArray[np.float32]:
+    """Filter a 0-1 greyscale array (see :func:`kuwahara`)."""
+    import math
+
+    from penpath.core.drawing.flow_field import structure_tensor
+
+    height, width = values.shape
+    jxx, jyy, jxy = structure_tensor(values.astype(np.float64), 2.0)
+    trace = jxx + jyy
+    spread = np.sqrt((jxx - jyy) ** 2 + 4.0 * jxy * jxy)
+    anisotropy = np.where(trace > 1e-12, spread / np.maximum(trace, 1e-12), 0.0)
+    gradient_angle = 0.5 * np.arctan2(2.0 * jxy, jxx - jyy)
+    cos_a = np.cos(gradient_angle).astype(np.float32)
+    sin_a = np.sin(gradient_angle).astype(np.float32)
+    # Ellipse semi-axes: across the edge r / (1 + A), along it r * (1 + A).
+    inv_across = ((1.0 + anisotropy) / radius).astype(np.float32)
+    inv_along = (1.0 / (radius * (1.0 + anisotropy))).astype(np.float32)
+    reach = math.ceil(2.0 * radius)
+    padded = np.pad(values, reach, mode="reflect")
+    # moments[f, j]: f = weight, weight * I, weight * I^2; j = 1, cos t, sin t,
+    # cos 2t, sin 2t, ..., sin 4t of the offset's angle t in the ellipse frame.
+    moments = np.zeros((3, 9, height, width), dtype=np.float32)
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            if dx * dx + dy * dy > reach * reach:
+                continue
+            across = (cos_a * dx + sin_a * dy) * inv_across
+            along = (cos_a * dy - sin_a * dx) * inv_along
+            rho2 = across * across + along * along
+            weight = np.where(rho2 <= 1.0, np.exp(-2.0 * rho2), 0.0).astype(np.float32)
+            if not weight.any():
+                continue
+            pixel = padded[reach + dy : reach + dy + height, reach + dx : reach + dx + width]
+            weighted = (weight, weight * pixel, weight * pixel * pixel)
+            if dx == 0 and dy == 0:
+                for index, term in enumerate(weighted):
+                    moments[index, 0] += term
+                continue
+            inverse = 1.0 / np.sqrt(np.maximum(rho2, 1e-12))
+            c1, s1 = across * inverse, along * inverse
+            c2, s2 = c1 * c1 - s1 * s1, 2.0 * c1 * s1
+            c3, s3 = c2 * c1 - s2 * s1, s2 * c1 + c2 * s1
+            c4, s4 = c2 * c2 - s2 * s2, 2.0 * c2 * s2
+            harmonics = (c1, s1, c2, s2, c3, s3, c4, s4)
+            for index, term in enumerate(weighted):
+                moments[index, 0] += term
+                for order, harmonic in enumerate(harmonics, start=1):
+                    moments[index, order] += term * harmonic
+    numerator = np.zeros((height, width), dtype=np.float32)
+    denominator = np.zeros((height, width), dtype=np.float32)
+    for sector in range(_KUWAHARA_SECTORS):
+        centre = 2.0 * math.pi * sector / _KUWAHARA_SECTORS
+        coefficients = [_KUWAHARA_HARMONICS[0]]
+        for order in range(1, 5):
+            coefficients += [
+                _KUWAHARA_HARMONICS[order] * math.cos(order * centre),
+                _KUWAHARA_HARMONICS[order] * math.sin(order * centre),
+            ]
+        total, first, second = (
+            sum(coefficient * moments[index, j] for j, coefficient in enumerate(coefficients))
+            for index in range(3)
+        )
+        total = np.maximum(total, 1e-12)
+        mean = first / total
+        deviation = np.sqrt(np.maximum(second / total - mean * mean, 0.0))
+        uniform = 1.0 / (1.0 + (255.0 * deviation) ** sharpness)
+        numerator += uniform * mean
+        denominator += uniform
+    return np.asarray(numerator / np.maximum(denominator, 1e-30), dtype=np.float32)
 
 
 def invert(image: Image.Image) -> Image.Image:

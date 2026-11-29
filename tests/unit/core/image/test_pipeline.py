@@ -30,6 +30,7 @@ class TestFilterRegistry:
             "grayscale",
             "indication",
             "invert",
+            "kuwahara",
             "posterize",
             "threshold",
             "tone_range",
