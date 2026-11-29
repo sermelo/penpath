@@ -221,6 +221,7 @@ def _override_project_processing(
     tone_feedback_opt: int | None,
     max_coverage_opt: float | None,
     key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None = None,
 ) -> None:
     """Apply image-processing flags to a loaded project."""
     if dpi != 300:
@@ -239,6 +240,8 @@ def _override_project_processing(
         project.image.max_coverage = max_coverage_opt
     if key_layer_flag is not None:
         project.image.key_layer = key_layer_flag
+    if outline_method_opt is not None:
+        project.image.outline_method = outline_method_opt
 
 
 def _override_project_background(
@@ -293,6 +296,7 @@ def _load_project_with_overrides(
     max_coverage_opt: float | None,
     background_flag: bool | None,
     key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None = None,
     background_threshold: float | None,
     explicit_background_method: bool,
     background_method: Literal["global", "local"],
@@ -328,6 +332,7 @@ def _load_project_with_overrides(
         tone_feedback_opt=tone_feedback_opt,
         max_coverage_opt=max_coverage_opt,
         key_layer_flag=key_layer_flag,
+        outline_method_opt=outline_method_opt,
     )
     _override_project_background(
         project,
@@ -364,6 +369,7 @@ def _build_project_from_args(
     explicit_saturation: bool,
     palette_adapt: bool,
     key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None = None,
     no_auto_orient: bool,
     auto_equalize_flag: bool | None,
     equalize_levels_flag: bool | None,
@@ -390,6 +396,7 @@ def _build_project_from_args(
             saturation=saturation if explicit_saturation else None,
             palette_adapt=palette_adapt,
             key_layer=key_layer_flag,
+            outline_method=outline_method_opt or "canny",
             auto_orient=not no_auto_orient,
             auto_equalize=True if auto_equalize_flag is None else auto_equalize_flag,
             equalize_levels=bool(equalize_levels_flag),
@@ -607,6 +614,16 @@ def _run_conversion(
     help="Trace a final black edge layer (default: on with --palette, off for a single pen)",
 )
 @click.option(
+    "--outline-method",
+    "outline_method_opt",
+    type=click.Choice(["canny", "fdog"]),
+    default=None,
+    help=(
+        "Edge detector for the key layer and --style outline: canny (default) or fdog "
+        "(flow-based Difference of Gaussians: more connected inner lines on portraits)"
+    ),
+)
+@click.option(
     "--paper",
     "paper_spec",
     help="Paper preset or inline 'WIDTHxHEIGHT[,MARGINS]' (one margin or top,right,bottom,left)",
@@ -686,6 +703,7 @@ def convert_cmd(
     pen_spec: str | None,
     palette_spec: str | None,
     key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None,
     paper_spec: str | None,
     margin_spec: str | None,
     fit_mode: Literal["fit", "fill", "none"] | None,
@@ -745,6 +763,7 @@ def convert_cmd(
             max_coverage_opt=max_coverage_opt,
             background_flag=background_flag,
             key_layer_flag=key_layer_flag,
+            outline_method_opt=outline_method_opt,
             background_threshold=background_threshold,
             explicit_background_method=explicit_background_method,
             background_method=background_method,
@@ -773,6 +792,7 @@ def convert_cmd(
             explicit_saturation=explicit_saturation,
             palette_adapt=palette_adapt,
             key_layer_flag=key_layer_flag,
+            outline_method_opt=outline_method_opt,
             no_auto_orient=no_auto_orient,
             auto_equalize_flag=auto_equalize_flag,
             equalize_levels_flag=equalize_levels_flag,

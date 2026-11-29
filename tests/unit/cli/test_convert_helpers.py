@@ -179,6 +179,7 @@ def test_load_project_with_overrides_applies_every_flag_group(tmp_path: Path) ->
         max_coverage_opt=0.9,
         background_flag=True,
         key_layer_flag=False,
+        outline_method_opt="fdog",
         background_threshold=12.0,
         explicit_background_method=True,
         background_method="global",
@@ -202,6 +203,7 @@ def test_load_project_with_overrides_applies_every_flag_group(tmp_path: Path) ->
     assert project.image.max_coverage == 0.9
     assert project.image.background is True
     assert project.image.key_layer is False
+    assert project.image.outline_method == "fdog"
     assert project.image.background_threshold == 12.0
     assert project.image.background_method == "global"
     assert project.image.saturation == 2.0

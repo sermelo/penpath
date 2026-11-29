@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from shapely import LineString
 
@@ -13,7 +13,9 @@ if TYPE_CHECKING:
     from PIL import Image
 
 
-def key_layer_strokes(image: Image.Image) -> list[LineString]:
+def key_layer_strokes(
+    image: Image.Image, method: Literal["canny", "fdog"] = "canny"
+) -> list[LineString]:
     """Trace the image's contours for a final black key layer.
 
     The pass reuses the already-tuned edge settings of the ``outline`` saved
@@ -27,6 +29,8 @@ def key_layer_strokes(image: Image.Image) -> list[LineString]:
     ----------
     image : PIL.Image.Image
         Working image in any mode (converted to greyscale for edge detection).
+    method : {"canny", "fdog"}
+        Edge detector (see ``OutlineSettings.edge_method``). Default ``canny``.
 
     Returns
     -------
@@ -42,6 +46,8 @@ def key_layer_strokes(image: Image.Image) -> list[LineString]:
     settings = STYLE_PRESETS["outline"].outline
     if settings is None:
         raise ValueError("The outline saved look has no edge settings")
+    if method != settings.edge_method:
+        settings = settings.model_copy(update={"edge_method": method})
     return outline_strokes(image, settings)
 
 
