@@ -36,6 +36,10 @@ pip install "penpath[vpype]"
 The `vpype` extra is optional: `pip install penpath` installs the core with no
 vpype dependency.
 
+The `ml` extra (`pip install "penpath[ml]"`, adds onnxruntime) is also optional:
+it lets `penpath depth` and `depth=auto` make depth maps with a small model
+downloaded on first use (see [Depth fade](#depth-fade-optional-depth-map)).
+
 ### From source (development)
 
 ```bash
@@ -95,6 +99,7 @@ writes the final SVG: vpype contributes geometry only.
 | `penpath preview` | Simulate an SVG or G-code file and save a preview image |
 | `penpath compare` | Draw every PFM and preset on one labelled contact sheet |
 | `penpath evaluate` | Score an SVG's likeness to the original image and its machine cost |
+| `penpath depth` | Make a depth map of a photo for `depth_fade` and Engraving `ridge` (optional `ml` extra) |
 | `penpath gcode` | Turn a reviewed SVG into machine G-code with a machine profile |
 | `penpath info` | List presets and machine profiles, show image details, inspect config |
 | `penpath config` | Manage user configuration (~/.config/penpath/config.toml) |
@@ -573,7 +578,7 @@ penpath preview build/gallery/stipple.gcode -o docs/images/stipple/stipple_gcode
 `shape` selects the ring geometry: `circle` (the default) draws true round rings
 and can leave a landscape photo's corners empty, `-s shape=cover` grows them
 into all four corners, and `-s shape=ellipse` keeps the pre-LUC-203 stretched
-look. The gallery image above is the older elliptical render; compare the new
+look. The gallery image above uses the default `circle`; compare
 [default circle on the photo](docs/images/spiral-sawtooth/photo_circle.png),
 [`cover` filling its corners](docs/images/spiral-sawtooth/photo_cover.png),
 [`ellipse` old look](docs/images/spiral-sawtooth/photo_ellipse.png) and
@@ -585,8 +590,14 @@ penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spira
 penpath preview build/gallery/spiral_sawtooth.svg -o docs/images/spiral-sawtooth/spiral_sawtooth_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/spiral_sawtooth.svg --profile generic -o build/gallery/spiral_sawtooth.gcode
 penpath preview build/gallery/spiral_sawtooth.gcode -o docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_cover.svg -s seed=42 -s shape=cover --pfm spiral_sawtooth -q
+penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_cover.svg -s seed=42 -s shape=cover --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
 penpath preview build/gallery/spiral_cover.svg -o docs/images/spiral-sawtooth/photo_cover.png --px-per-mm 3
+penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
+penpath preview build/gallery/spiral_circle.svg -o docs/images/spiral-sawtooth/photo_circle.png --px-per-mm 3
+penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_ellipse.svg -s seed=42 -s shape=ellipse --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
+penpath preview build/gallery/spiral_ellipse.svg -o docs/images/spiral-sawtooth/photo_ellipse.png --px-per-mm 3
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_santa_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
+penpath preview build/gallery/spiral_santa_circle.svg -o docs/images/spiral-sawtooth/santa_circle.png --px-per-mm 3
 ```
 
 #### `patch_hatch`
@@ -653,6 +664,10 @@ penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/engra
 penpath preview build/gallery/engraving_default.svg -o docs/images/engraving/santa_default.png --px-per-mm 2.86
 penpath gcode build/gallery/engraving_default.svg --profile generic -o build/gallery/engraving.gcode
 penpath preview build/gallery/engraving.gcode -o docs/images/engraving/engraving_gcode.png --px-per-mm 2.86
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/engraving_swirl.svg --paper a4 --max-resolution 800 -q --pfm engraving:swirl
+penpath preview build/gallery/engraving_swirl.svg -o docs/images/engraving/santa_swirl.png --px-per-mm 2.86
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/engraving_contour.svg --paper a4 --max-resolution 800 -q --pfm engraving:contour
+penpath preview build/gallery/engraving_contour.svg -o docs/images/engraving/santa_contour.png --px-per-mm 2.86
 ```
 
 The layout presets change how the lines run:
