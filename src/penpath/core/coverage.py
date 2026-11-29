@@ -38,6 +38,10 @@ _TOLERANCE = 0.02
 
 
 _FEEDBACK_EPS = 0.02
+_FEEDBACK_LEVELS = 32
+"""Wanted-darkness levels of the tone feedback curve."""
+_FEEDBACK_MIN_PIXELS = 20
+"""Pixels a level needs before its measured ink counts."""
 """Added to wanted and real ink before their ratio, so near-white areas stay stable."""
 
 
@@ -357,21 +361,26 @@ def tone_feedback(
 ) -> Image.Image:
     """Correct ``image`` so the drawing's real ink follows its tone.
 
-    Drawing algorithms aim at a tone, but lines that converge, cross or stop
-    short make the real ink differ from it, by area and by tone band. Each
-    pass draws the image, rasterises the strokes with the pen width, blurs
-    both the ink and the wanted darkness by ``blur_mm`` (so line texture does
-    not count, only tone), and multiplies the darkness by ``wanted / real``
-    (limited to 0.5 - 2). Later passes are damped (the ratio's exponent is
-    ``1 / pass``) so the correction settles instead of overshooting. The
-    caller draws the returned image for the final result.
+    Drawing algorithms aim at a tone, but line spacing, crossings and pen
+    width make the real ink differ from it, by tone band. Each pass draws the
+    image, rasterises the strokes with the pen width, blurs both the ink and
+    the wanted darkness by ``blur_mm`` (so line texture does not count, only
+    tone) and measures, for each of :data:`_FEEDBACK_LEVELS` wanted darkness
+    levels, the mean real ink. A tone curve (wanted level -> darkness to
+    draw) is then multiplied per level by ``wanted / real`` (limited to
+    0.5 - 2, the exponent ``1 / pass`` damps later passes) and kept
+    increasing. The caller draws the returned image for the final result.
+
+    The correction is one curve for the whole image, not a per-pixel factor:
+    algorithms that draw tone in steps (Hatch) would otherwise push pixels
+    near a step across it and break the tone order of a gradient. A curve
+    that only rises keeps darker areas at least as dark as lighter ones.
 
     ``target`` sets the tone to reach when it differs from the image the
     drawing starts from: the ``--max-coverage`` calibration scales the whole
     image lighter so black stays under the cap, but mid tones should keep
-    their real darkness. Starting from the scaled image and aiming at the
-    unscaled one keeps the light structure of the calibration and still
-    brings mid tones back; the final safety pass still trims ink over the cap.
+    their real darkness. The curve starts from the calibrated image and aims
+    at the unscaled one; the final safety pass still trims ink over the cap.
 
     Parameters
     ----------
@@ -404,26 +413,53 @@ def tone_feedback(
 
     shape = (gray.height, gray.width)
     sigma = max(0.5, blur_mm * pixels_per_mm)
-    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    start = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
     if target is not None:
         if target.size != gray.size:
             raise ValueError("target must have the same size as image")
         goal = 1.0 - np.asarray(target.convert("L"), dtype=np.float64) / 255.0
     else:
-        goal = darkness
-    wanted = np.asarray(gaussian(goal, sigma=sigma), dtype=np.float64)  # type: ignore[no-untyped-call]
-    current = darkness
-    for index in range(passes):
-        lines = draw(
-            Image.fromarray(np.clip(np.rint((1.0 - current) * 255.0), 0, 255).astype(np.uint8))
-        )
+        goal = start
+
+    def blurred(values: NDArray[np.float64]) -> NDArray[np.float64]:
+        return np.asarray(gaussian(values, sigma=sigma), dtype=np.float64)  # type: ignore[no-untyped-call]
+
+    wanted = blurred(goal)
+    levels = np.linspace(0.0, 1.0, _FEEDBACK_LEVELS + 1)
+    centres = (levels[:-1] + levels[1:]) / 2.0
+    index = np.clip(np.digitize(wanted, levels) - 1, 0, _FEEDBACK_LEVELS - 1).ravel()
+    counts = np.bincount(index, minlength=_FEEDBACK_LEVELS)
+    used = counts >= _FEEDBACK_MIN_PIXELS
+    if not used.any():
+        return gray
+
+    def level_means(values: NDArray[np.float64]) -> NDArray[np.float64]:
+        sums = np.bincount(index, weights=values.ravel(), minlength=_FEEDBACK_LEVELS)
+        means = sums / np.maximum(counts, 1)
+        # Levels with too few pixels follow their neighbours.
+        return np.asarray(np.interp(centres, centres[used], means[used]), dtype=np.float64)
+
+    def drawn(curve: NDArray[np.float64]) -> NDArray[np.float64]:
+        return np.clip(np.interp(goal, centres, curve), 0.0, 1.0)
+
+    target_levels = level_means(wanted)
+    # Start from what the image already asks for at each level (the
+    # calibrated darkness when a target is given, else the identity).
+    curve = np.maximum.accumulate(level_means(blurred(start)))
+    for pass_index in range(passes):
+        lines = draw(_darkness_image(drawn(curve)))
         ink, _ = coverage_map(lines, shape, pixels_per_mm, pen_width_mm)
         small = resize(ink.astype(np.float64), shape, anti_aliasing=True)  # type: ignore[no-untyped-call]
-        real = np.asarray(small, dtype=np.float64)
-        real = np.asarray(gaussian(real, sigma=sigma), dtype=np.float64)  # type: ignore[no-untyped-call]
-        ratio = np.clip((wanted + _FEEDBACK_EPS) / (real + _FEEDBACK_EPS), 0.5, 2.0)
-        current = np.clip(current * ratio ** (1.0 / (index + 1)), 0.0, 1.0)
-    return Image.fromarray(np.clip(np.rint((1.0 - current) * 255.0), 0, 255).astype(np.uint8))
+        real = level_means(blurred(np.asarray(small, dtype=np.float64)))
+        ratio = np.clip((target_levels + _FEEDBACK_EPS) / (real + _FEEDBACK_EPS), 0.5, 2.0) ** (
+            1.0 / (pass_index + 1)
+        )
+        curve = np.maximum.accumulate(np.clip(curve * ratio, 0.0, 1.0))
+    return _darkness_image(drawn(curve))
+
+
+def _darkness_image(darkness: NDArray[np.float64]) -> Image.Image:
+    return Image.fromarray(np.clip(np.rint((1.0 - darkness) * 255.0), 0, 255).astype(np.uint8))
 
 
 __all__ = [
