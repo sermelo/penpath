@@ -108,3 +108,24 @@ def test_depth_fade_is_a_registered_filter_with_typed_params(tmp_path: Path) -> 
     step = pipeline.steps[0]
     assert step.kwargs == {"depth": str(depth), "strength": 0.5}
     assert pipeline.apply(_grey()).size == (60, 60)
+
+
+def test_limit_slope_caps_a_jump() -> None:
+    from penpath.core.image.depth import limit_slope
+
+    step = np.zeros((40, 80))
+    step[:, 40:] = 1.0
+    limited = limit_slope(step, 0.05)
+    grad_y, grad_x = np.gradient(limited)
+    assert float(np.hypot(grad_x, grad_y).max()) <= 0.05 * 1.1
+    # Only the capped slope of the one-pixel jump remains.
+    assert 0.04 < limited[:, -1].mean() - limited[:, 0].mean() < 0.2
+
+
+def test_limit_slope_keeps_gentle_relief() -> None:
+    from penpath.core.image.depth import limit_slope
+
+    rows, cols = np.mgrid[0:60, 0:60]
+    bump = np.exp(-((rows - 30.0) ** 2 + (cols - 30.0) ** 2) / 200.0)  # slope < 0.05
+    limited = limit_slope(bump, 0.5)
+    assert np.allclose(limited - limited.min(), bump - bump.min(), atol=0.01)

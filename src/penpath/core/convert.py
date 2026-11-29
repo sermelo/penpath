@@ -271,8 +271,13 @@ def _draw_capped(
     pen_width_mm: float,
     calibrate: bool,
     feedback_passes: int = 0,
+    calibration_draw: Callable[[Image.Image], list[LineString]] | None = None,
 ) -> list[LineString]:
     """Draw ``image`` so black covers at most ``max_coverage`` of the paper.
+
+    ``calibration_draw`` draws the black test patch instead of ``draw`` when
+    the real drawing needs image-specific input (Engraving ``ridge`` reads a
+    depth map of the photo, which a test patch does not have).
 
     With ``feedback_passes`` the image is first corrected so the real ink
     follows its tone (:func:`penpath.core.coverage.tone_feedback`), after the
@@ -292,7 +297,9 @@ def _draw_capped(
         return draw(image)
     original = image
     if calibrate:
-        scale = calibrate_darkness_scale(draw, max_coverage, pixels_per_mm, pen_width_mm)
+        scale = calibrate_darkness_scale(
+            calibration_draw or draw, max_coverage, pixels_per_mm, pen_width_mm
+        )
         if scale < 1.0:
             image = scale_darkness(image, scale)
     if feedback_passes > 0:
@@ -558,6 +565,17 @@ def _draw_pen(
     draw_pen = partial(
         _draw_with, pfm_fn=plan.draw, settings=pen_settings, style=project.style, kwargs=pfm_kwargs
     )
+    calibration_draw = None
+    if isinstance(pen_settings, EngravingSettings) and pen_settings.layout == "ridge":
+        # Ridge lines keep the straight lines' spacing (the depth's slope is
+        # capped), so straight lines calibrate the cap on the test patch.
+        calibration_draw = partial(
+            _draw_with,
+            pfm_fn=plan.draw,
+            settings=pen_settings.model_copy(update={"layout": "straight"}),
+            style=project.style,
+            kwargs=pfm_kwargs,
+        )
     return _draw_capped(
         image,
         draw_pen,
@@ -566,6 +584,7 @@ def _draw_pen(
         pens[index].width_mm,
         isinstance(pen_settings, _CALIBRATED_SETTINGS),
         project.image.tone_feedback,
+        calibration_draw,
     )
 
 
