@@ -959,7 +959,9 @@ breaks ties. An unused pen gets no layer, so a twelve-pen palette may yield
 fewer than twelve layers. Without `--palette`, the single default pen draws the
 whole image and produces one layer, exactly as before, unless `--key-layer` is
 given, which appends the black edge layer as the last layer. `--pen` and
-`--palette` are mutually exclusive.
+`--palette` are mutually exclusive. `--outline-method fdog` traces that layer
+(and `--style outline`) with flow-based Difference-of-Gaussians edges, which
+find more inner lines on portraits ([comparison](docs/images/outline/outline_methods.png)).
 
 The built-in `stabilo_88` palette in drawing order (all 0.4 mm), also reported
 by `penpath info palettes`:

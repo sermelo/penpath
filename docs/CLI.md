@@ -95,6 +95,7 @@ unless `--quiet`.
 | `--pen SPEC` | — | `fine` | Pen preset name or inline `WIDTH[,COLOR[,TYPE]]` (see **Pens** below) |
 | `--palette NAME\|LIST` | — | — | Built-in palette name (`stabilo_88`) or inline `name=width,#hex;name2=width,#hex`. Mutually exclusive with `--pen`. |
 | `--key-layer` / `--no-key-layer` | — | mode-dependent | Trace a final black layer of edge strokes. On with `--palette`, off for a single pen; the flag overrides either mode. |
+| `--outline-method` | `canny`, `fdog` | `canny` | Edge detector for the key layer and `--style outline`. `fdog` (flow-based Difference of Gaussians, Kang et al. 2007) follows the image's edge flow and finds more connected inner lines (eyes, glasses, seams) on portraits; on busy landscapes Canny keeps long horizons better. [Comparison](images/outline/outline_methods.png) |
 | `--paper NAME` | — | `a4` | Paper preset name or `WIDTHxHEIGHT[,MARGINS]` (e.g., `a4`, `210x297,10`, `190x190,20,5,20,5`) |
 | `--margin MM` | — | paper value | Override the paper margin for one run: one value or four in top,right,bottom,left order |
 | `--fit [fit\|fill\|none]` | — | `fit` | Image placement on the paper: contain, cover and crop, or use the `--dpi` pixel size |
@@ -244,7 +245,10 @@ so colour-black strokes and key edges share one final layer. If the palette has
 no black pen, penpath appends `Pen(name="key", color="#000000")` at the smallest
 palette pen width as the last pen; a single pen with `--key-layer` gets that
 extra layer too. The key pass does not change the Sketch Lines, `outline` style
-or any other PFM.
+or any other PFM. `--outline-method fdog` switches the key layer (and the
+`outline` style) from Canny to flow-based DoG edges
+(`OutlineSettings(edge_method="fdog")`, tunable with `fdog_sigma`, `fdog_tau`
+and `fdog_flow` in the library).
 
 #### Output Options
 
@@ -1147,7 +1151,9 @@ The four `--background*` flags override the file for one run and
 `image.key_layer` is tri-state: `true`/`false` force the final black edge layer
 on/off, while `null` (or omitted) follows the mode (palette on, single pen off).
 Old files load as `null`; `save_yaml` writes `key_layer: true|false|null`.
-`--key-layer` / `--no-key-layer` override it for one run.
+`--key-layer` / `--no-key-layer` override it for one run. `image.outline_method`
+(`canny`, the default, or `fdog`) picks the edge detector; `--outline-method`
+overrides it.
 
 Paper keys are `width_mm`, `height_mm`, `margin_mm` and `fit`: a scalar margin
 covers all sides, a four-item list is `[top, right, bottom, left]`, and `fit`

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from PIL import Image
 from pydantic import BaseModel
@@ -258,9 +258,10 @@ def _draw_with(
     settings: object,
     style: object,
     kwargs: dict[str, object],
+    outline_method: Literal["canny", "fdog"] = "canny",
 ) -> list[LineString]:
     """Run one PFM (with its style) on ``image``; used as a bound draw function."""
-    return draw_styled_lines(image, pfm_fn, settings, style, kwargs)  # type: ignore[arg-type]
+    return draw_styled_lines(image, pfm_fn, settings, style, kwargs, outline_method)  # type: ignore[arg-type]
 
 
 def _draw_capped(
@@ -487,7 +488,7 @@ def _apply_passes(
     key_lines: list[LineString] = []
     if flags.use_key_layer:
         report.start("Tracing key edges")
-        key_lines = key_layer_strokes(working_image)
+        key_lines = key_layer_strokes(working_image, project.image.outline_method)
         report.finish()
     return working_image, key_lines
 
@@ -602,7 +603,12 @@ def _draw_pen(
     if project.image.equalize_levels:
         image = apply_tone_levels(image, pfm_tone_targets(pen_settings, pens[index].width_mm))
     draw_pen = partial(
-        _draw_with, pfm_fn=plan.draw, settings=pen_settings, style=project.style, kwargs=pfm_kwargs
+        _draw_with,
+        pfm_fn=plan.draw,
+        settings=pen_settings,
+        style=project.style,
+        kwargs=pfm_kwargs,
+        outline_method=project.image.outline_method,
     )
     calibration_draw = None
     if isinstance(pen_settings, EngravingSettings) and pen_settings.layout == "ridge":
