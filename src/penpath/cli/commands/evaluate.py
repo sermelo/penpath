@@ -143,8 +143,11 @@ def evaluate_cmd(
     rewards agreeing
     with mostly-white paper; ink-only SSIM averages the same SSIM map over the
     source ink pixels instead. Edge SSIM compares Sobel edge maps and penalises
-    spurious structure. Machine cost, ink coverage and the pen name from the
-    SVG layer are reported per pen layer and in total; a layer covering most of
+    spurious structure. Tone compares the grey of both images after a 2 mm
+    blur: SSIM ignores whether an area is as dark as the original, so a plot
+    that leaves light tones blank can still score well there. Machine cost,
+    ink coverage and the pen name from the SVG layer are reported per pen
+    layer and in total; a layer covering most of
     the page warns on stderr. With --json, only a JSON object is written to
     stdout.
     """
@@ -180,6 +183,7 @@ def evaluate_cmd(
     table.add_row("SSIM (whole page)", f"{result.likeness:.4f}")
     table.add_row("SSIM (ink only)", f"{result.masked_likeness:.4f}")
     table.add_row("Edge SSIM", f"{result.edge_likeness:.4f}")
+    table.add_row("Tone", f"{result.tone_likeness:.4f}")
     console.print(table)
     console.print()
     console.print(_cost_table(result.machine_cost))

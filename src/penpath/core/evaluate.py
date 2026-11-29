@@ -25,6 +25,7 @@ from penpath.core.likeness import (
     compute_edge_likeness,
     compute_likeness,
     compute_masked_likeness,
+    compute_tone_likeness,
 )
 from penpath.core.simulation import (
     CoverageResult,
@@ -76,6 +77,9 @@ class EvaluationResult:
         Mean SSIM over the source image's ink pixels.
     edge_likeness : float
         SSIM of the two Sobel edge maps.
+    tone_likeness : float
+        ``1 - mean |plot - original|`` of the grey values after a 2 mm blur:
+        whether each area is as dark as in the original.
     machine_cost : MachineCostResult
         Per-layer and total cost, with ``ink_coverage_pct`` and ``pen`` added.
     coverage : CoverageResult
@@ -85,6 +89,7 @@ class EvaluationResult:
     likeness: float
     masked_likeness: float
     edge_likeness: float
+    tone_likeness: float
     machine_cost: MachineCostResult
     coverage: CoverageResult
 
@@ -94,6 +99,7 @@ class EvaluationResult:
             "likeness": self.likeness,
             "masked_likeness": self.masked_likeness,
             "edge_likeness": self.edge_likeness,
+            "tone_likeness": self.tone_likeness,
             "machine_cost": self.machine_cost,
         }
 
@@ -186,6 +192,9 @@ def _evaluate_svg(
     edge_likeness = compute_edge_likeness(
         simulated, original, placement_rect, dpi_px_per_mm=px_per_mm
     )
+    tone_likeness = compute_tone_likeness(
+        simulated, original, placement_rect, dpi_px_per_mm=px_per_mm
+    )
     cost = compute_machine_cost(strokes)
     coverage = compute_layer_coverage(strokes, width_mm, height_mm, dpi_px_per_mm=px_per_mm)
 
@@ -210,6 +219,7 @@ def _evaluate_svg(
         likeness=likeness,
         masked_likeness=masked_likeness,
         edge_likeness=edge_likeness,
+        tone_likeness=tone_likeness,
         machine_cost=cost,
         coverage=coverage,
     )
@@ -230,7 +240,8 @@ def evaluate(
 
     The SVG is simulated at the chosen resolution, cropped to the recorded image
     placement and scored with greyscale SSIM over the whole page, greyscale SSIM
-    over the source image's ink only, and Sobel edge SSIM. Machine cost, ink
+    over the source image's ink only, Sobel edge SSIM, and a tone score (grey
+    difference after a 2 mm blur). Machine cost, ink
     coverage and each layer's pen name are attached to ``machine_cost``; a layer
     above ``coverage_warn_pct`` writes one warning to stderr.
 
@@ -261,7 +272,7 @@ def evaluate(
     Returns
     -------
     EvaluationResult
-        The three scores, machine cost with coverage and pen names, and the
+        The four scores, machine cost with coverage and pen names, and the
         coverage summary. Use ``to_dict()`` or ``to_json()`` for the CLI shape.
 
     Raises

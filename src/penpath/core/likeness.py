@@ -1,7 +1,8 @@
 """Likeness scoring for penpath.
 
 Compares a simulated plot with the original image using SSIM after
-greyscale conversion, downscaling, and Gaussian blur.
+greyscale conversion, downscaling, and Gaussian blur, and with a tone score
+(mean grey difference after a blur of about 2 mm on the page).
 """
 
 from __future__ import annotations
@@ -266,9 +267,75 @@ def compute_edge_likeness(
     return float(np.clip(score, 0.0, 1.0))
 
 
+TONE_BLUR_MM = 2.0
+"""Blur of the tone comparison in millimetres on the page: about how far apart
+the eye stops seeing single hatch lines and sees a grey."""
+
+_TONE_MAX_SIDE_PX = 1024
+
+
+def compute_tone_likeness(
+    simulated: Image.Image,
+    original: Image.Image,
+    placement_rect: tuple[float, float, float, float],
+    dpi_px_per_mm: float = 96 / 25.4,
+    blur_mm: float = TONE_BLUR_MM,
+) -> float:
+    """Compare how dark the plot is with how dark the original is, area by area.
+
+    Both images are cropped and resized to the placement, turned to greyscale
+    and blurred with a Gaussian of ``blur_mm`` millimetres on the page, so
+    hatch lines merge into the grey they read as from a normal viewing
+    distance. The score is ``1 - mean |plot - original|`` of the blurred grey
+    values in 0 - 1.
+
+    SSIM (:func:`compute_likeness`) normalises out the local brightness and
+    contrast, so a plot that leaves light tones as blank paper or draws mid
+    tones much too dark can still score well. This score answers only "is the
+    tone right?" and is blind to structure; read the two together.
+
+    Parameters
+    ----------
+    simulated : PIL.Image.Image
+        Simulated plot image (rendered at ``dpi_px_per_mm`` pixels per millimetre).
+    original : PIL.Image.Image
+        Original reference image.
+    placement_rect : tuple[float, float, float, float]
+        Placement rectangle as (x_mm, y_mm, width_mm, height_mm) in millimetres.
+    dpi_px_per_mm : float, optional
+        Pixels per millimetre of the simulated image. Default is 96/25.4 ≈ 3.7795 px/mm.
+    blur_mm : float, optional
+        Gaussian sigma in millimetres on the page. Default :data:`TONE_BLUR_MM`.
+
+    Returns
+    -------
+    float
+        Tone score in [0, 1], where 1 means the same grey everywhere.
+    """
+    x_mm, y_mm, w_mm, h_mm = placement_rect
+    sim_w, sim_h = simulated.size
+    x_px = max(0, min(round(x_mm * dpi_px_per_mm), sim_w - 1))
+    y_px = max(0, min(round(y_mm * dpi_px_per_mm), sim_h - 1))
+    w_px = max(1, min(round(w_mm * dpi_px_per_mm), sim_w - x_px))
+    h_px = max(1, min(round(h_mm * dpi_px_per_mm), sim_h - y_px))
+    cropped = simulated.crop((x_px, y_px, x_px + w_px, y_px + h_px))
+
+    # Work at the simulation's resolution, but never above _TONE_MAX_SIDE_PX
+    # on the long side: a 2 mm blur needs far less detail than that.
+    scale = min(1.0, _TONE_MAX_SIDE_PX / max(w_px, h_px))
+    size = (max(1, round(w_px * scale)), max(1, round(h_px * scale)))
+    sigma = max(0.0, blur_mm) * dpi_px_per_mm * scale
+    sim_prepared = prepare_for_comparison(cropped, size, sigma)
+    orig_prepared = prepare_for_comparison(original, size, sigma)
+    error = float(np.abs(sim_prepared - orig_prepared).mean())
+    return float(np.clip(1.0 - error, 0.0, 1.0))
+
+
 __all__ = [
+    "TONE_BLUR_MM",
     "compute_edge_likeness",
     "compute_likeness",
     "compute_masked_likeness",
+    "compute_tone_likeness",
     "prepare_for_comparison",
 ]

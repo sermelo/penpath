@@ -114,6 +114,7 @@ from penpath.core.likeness import (
     compute_edge_likeness,
     compute_likeness,
     compute_masked_likeness,
+    compute_tone_likeness,
     prepare_for_comparison,
 )
 from penpath.core.models import (
@@ -345,6 +346,7 @@ __all__ = [
     "compute_likeness",
     "compute_machine_cost",
     "compute_masked_likeness",
+    "compute_tone_likeness",
     "contour_strokes",
     "contrast",
     "detect_paper_color",

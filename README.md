@@ -431,7 +431,7 @@ penpath convert photo.jpg -f grayscale -f threshold --no-vpype -o debug.svg
 penpath convert photo.jpg -o plot.svg
 # Render a preview at 10 px/mm on cream paper
 penpath preview plot.svg -o preview.png --px-per-mm 10 --paper-color "#FFFDD0"
-# Check likeness against the original (whole-page, ink-only and edge SSIM + machine cost)
+# Check likeness against the original (whole-page, ink-only and edge SSIM, tone + machine cost)
 penpath evaluate photo.jpg plot.svg
 # Machine-readable output for scripts and agents
 penpath evaluate photo.jpg plot.svg --json | jq '{likeness, masked_likeness, total: .machine_cost.total}'
@@ -449,6 +449,11 @@ Warnings never change the exit code or the JSON on stdout.
 image's ink pixels, using the paper colour detected from that source. It stays
 low for a near-blank plot on a mostly-white page where whole-page SSIM stays
 high; ink the plot adds outside the source mask is reported by coverage instead.
+
+`Tone` (`tone_likeness` in JSON) compares how dark each area of the plot is
+with the original after a 2 mm blur (1 = same grey everywhere). SSIM ignores
+absolute darkness, so check both: a plot can win on SSIM by leaving light
+tones blank.
 
 ## Examples
 

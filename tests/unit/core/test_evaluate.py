@@ -78,17 +78,24 @@ def svg(tmp_path: Path) -> Path:
 
 
 def test_result_serialisation_matches_cli_json_shape() -> None:
-    """to_dict/to_json expose only the four keys the CLI prints."""
+    """to_dict/to_json expose only the five keys the CLI prints."""
     result = EvaluationResult(
         likeness=0.5,
         masked_likeness=0.25,
         edge_likeness=0.75,
+        tone_likeness=0.9,
         machine_cost={"per_layer": {}, "total": {}},
         coverage=CoverageResult({}, 0.0),
     )
 
     payload = result.to_dict()
-    assert list(payload) == ["likeness", "masked_likeness", "edge_likeness", "machine_cost"]
+    assert list(payload) == [
+        "likeness",
+        "masked_likeness",
+        "edge_likeness",
+        "tone_likeness",
+        "machine_cost",
+    ]
     assert json.loads(result.to_json()) == payload
     assert result.to_json().startswith('{\n  "likeness": 0.5,')
 
@@ -98,7 +105,12 @@ def test_evaluate_returns_scores_and_cost_for_svg(source: Path, svg: Path) -> No
     result = evaluate(source, svg)
 
     assert isinstance(result, EvaluationResult)
-    for score in (result.likeness, result.masked_likeness, result.edge_likeness):
+    for score in (
+        result.likeness,
+        result.masked_likeness,
+        result.edge_likeness,
+        result.tone_likeness,
+    ):
         assert isinstance(score, float)
         assert 0.0 <= score <= 1.0
     total = cast(LayerMetrics, result.machine_cost["total"])
