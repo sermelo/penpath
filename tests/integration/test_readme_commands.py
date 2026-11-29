@@ -201,8 +201,12 @@ def _seed_workspace(work: Path) -> None:
             pixels[x, y] = (value, value, value)
     source = work / "seed.jpg"
     image.save(source, format="JPEG")
-    for name in ("photo.jpg", "input.jpg"):
+    for name in ("photo.jpg", "input.jpg", "face.jpg"):
         shutil.copyfile(source, work / name)
+    # Depth map for the depth examples: the dark square is the near subject.
+    depth = Image.new("L", (120, 90), 0)
+    depth.paste(255, (30, 20, 90, 70))
+    depth.save(work / "face_depth.png")
     reference = work / "tests" / "fixtures" / "images" / "reference"
     reference.mkdir(parents=True)
     for name in ("photo.jpg", "santa.jpg"):

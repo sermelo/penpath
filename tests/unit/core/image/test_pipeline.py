@@ -23,6 +23,7 @@ class TestFilterRegistry:
             "brightness",
             "clahe",
             "contrast",
+            "depth_fade",
             "equalize",
             "gamma",
             "gaussian_blur",

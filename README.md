@@ -1007,6 +1007,19 @@ rejected. On `190x190` the default 10 mm margin leaves a 170 × 170 mm drawing.
 | `invert` | (none) | Invert colors (negative) |
 | `equalize` | (none) | Global histogram equalisation of the luminance (colour kept) |
 | `clahe` | `clip_limit=float (0,1]`, `tiles=int 2-64` | Local contrast equalisation (CLAHE): evens out contrast region by region; defaults 0.01 and 8 |
+| `depth_fade` | `depth=PATH`, `strength=float 0-1` | Lightens the background so the subject stands out; needs a depth map of the same image (near = white). See below |
+
+The full list, with `bilateral`, `tone_range` and `indication`, is in [docs/CLI.md](docs/CLI.md).
+
+#### Depth fade (optional depth map)
+
+A depth map is a greyscale image of the same photo where near is white and far is black. penpath does not make it: use any monocular depth tool (for example Depth Anything V2 Small, Apache-2.0). With one, `depth_fade` splits subject from background and lightens the background for any PFM:
+
+```bash
+penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=face_depth.png,strength=0.6"
+```
+
+![Original, depth map, and flow_hatch / sketch_lines without and with depth_fade](docs/images/depth-fade/face_depth_fade.png)
 
 ---
 
