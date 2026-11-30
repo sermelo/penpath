@@ -241,6 +241,7 @@ class TestInfoPFMs:
             "squiggle",
             "engraving",
             "flow_hatch",
+            "property_hatch",
         }
         assert rows["sketch_lines"]["settings_model"] == "SketchLinesSettings"
         assert rows["sketch_lines"]["presets"]  # legacy bare names still listed
