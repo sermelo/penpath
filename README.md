@@ -82,7 +82,7 @@ writes the final SVG: vpype contributes geometry only.
 
 | Concept | Description |
 |---------|-------------|
-| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line) `squiggle` (rows of waves that grow with darkness), `engraving` (lines that swell where the image is darker), `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading) and `property_hatch` (per-pixel density, direction and length from tone and depth). Run `penpath info pfms` for the full list. |
+| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line) `squiggle` (rows of waves that grow with darkness), `engraving` (lines that swell where the image is darker), `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading) `property_hatch` (per-pixel density, direction and length from tone and depth) and `depth_blend_hatch` (photo tone blended with a contrast-stretched inverse depth map before hatching). Run `penpath info pfms` for the full list. |
 | **Palette** | An ordered set of pens. Each pixel is drawn by its nearest palette colour; each used pen becomes one SVG layer. |
 | **Filters** | Image preprocessing: grayscale, threshold, blur, contrast, etc. Applied in order before PFM. |
 | **Geometry optimization** | Simplify (RDP), merge (collinear join), sort (greedy NN + 2-opt) — runs automatically. |
@@ -137,6 +137,10 @@ penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
 
 # Property Hatch: per-pixel density, direction and length, with optional depth
 penpath convert face.jpg --pfm property_hatch:depth -s depth=face_depth.png -o depth-look.svg
+
+# Depth Blend Hatch: blend the photo with an inverted, contrast-stretched depth map
+penpath convert face.jpg --pfm depth_blend_hatch:default -s depth=face_depth.png -o depth-blend.svg
+penpath convert face.jpg --pfm depth_blend_hatch:crosshatch -s depth=face_depth.png -o depth-cross.svg
 
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
 penpath convert photo.jpg --pfm hatch:crosshatch --equalize-levels
@@ -868,6 +872,7 @@ lists every PFM with its description and canonical preset ids. Run
 | `tsp` | `tsp:default`, `tsp:fine` | One continuous line through dots placed by darkness: about 0.8 mm apart in black areas for `default`, 0.55 mm for `fine` (more detail, longer plot). One pen lift. |
 | `hatch` | `hatch:default`, `hatch:crosshatch`, `hatch:fine`, `hatch:single` | Straight parallel lines: two joined directions for `default` (`min_gap=0.5`, `join_runs=true`), four unjoined directions for `crosshatch`, 0.6 mm spacing for `fine`, or progressively tighter same-direction bands for `single`. |
 | `property_hatch` | `property_hatch:default`, `property_hatch:depth` | Per-pixel hatch properties instead of one global rule: darkness sets density, image edges set direction, and detail sets stroke length. `depth` adds a depth map (`-s depth=PATH`) to fade the background, stop strokes at silhouettes, darken the near subject and use the depth slope as a fallback direction. |
+| `depth_blend_hatch` | `depth_blend_hatch:default`, `depth_blend_hatch:crosshatch`, `depth_blend_hatch:contrast2` | Combine a depth map with the photo before hatching: `-s depth=PATH` applies local contrast, inversion and a global contrast stretch, then blends the result into the photo's darkness. `default` uses property hatch, `crosshatch` uses straight crossed lines, `contrast2` uses the stronger 2.0 stretch. Tune with `-s depth_blend=0.3 -s depth_contrast=1.5 -s depth_clahe=0.03`. |
 
 Simulated plot previews on the free Santa portrait:
 [sketch_squares:fine](docs/images/sketch-squares/sketch_squares_plot.png) ·

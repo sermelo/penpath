@@ -26,6 +26,10 @@ from penpath.core.coverage import (
     tone_feedback,
 )
 from penpath.core.drawing.key_layer import key_layer_strokes
+from penpath.core.drawing.pfm_depth_blend import (
+    DepthBlendSettings,
+    depth_blend_with_angle_offset,
+)
 from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_flow_hatch import with_angle_offset as flow_with_angle_offset
@@ -581,8 +585,8 @@ def _draw_pen(
     """Draw one pen's filtered image with its own settings and coverage cap."""
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
-    # Hatch, Patch Hatch, TSP, Squiggle, Engraving, Flow Hatch and Property Hatch
-    # need the physical scale,
+    # Hatch, Patch Hatch, TSP, Squiggle, Engraving, Flow Hatch, Property Hatch
+    # and Depth Blend Hatch need the physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
     # single pen keeps the original angles.
@@ -596,6 +600,7 @@ def _draw_pen(
             EngravingSettings,
             FlowHatchSettings,
             PropertyHatchSettings,
+            DepthBlendSettings,
         ),
     ):
         if use_palette and isinstance(pen_settings, HatchSettings):
@@ -606,6 +611,8 @@ def _draw_pen(
             pen_settings = flow_with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
         elif use_palette and isinstance(pen_settings, PropertyHatchSettings):
             pen_settings = property_with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
+        elif use_palette and isinstance(pen_settings, DepthBlendSettings):
+            pen_settings = depth_blend_with_angle_offset(pen_settings, index)
         pfm_kwargs = {
             "pixels_per_mm": pixels_per_mm,
             "pen_width_mm": pens[index].width_mm,

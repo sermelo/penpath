@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from penpath.core.contact_sheet import ContactSheetEntry
 from penpath.core.drawing.pfm_contour import ContourSettings
+from penpath.core.drawing.pfm_depth_blend import DepthBlendSettings
 from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
@@ -214,6 +215,12 @@ FLOW_HATCH_PRESETS: dict[str, FlowHatchSettings] = {
     "dense": FlowHatchSettings(family_angles=(0.0, 90.0, 45.0, 135.0)),
 }
 
+DEPTH_BLEND_PRESETS: dict[str, DepthBlendSettings] = {
+    "default": DepthBlendSettings(),
+    "crosshatch": DepthBlendSettings(engine="hatch", style="hatch:crosshatch"),
+    "contrast2": DepthBlendSettings(depth_contrast=2.0),
+}
+
 PROPERTY_HATCH_PRESETS: dict[str, PropertyHatchSettings] = {
     "default": PropertyHatchSettings(),
     "depth": PropertyHatchSettings(
@@ -323,6 +330,9 @@ for _patch_name, _patch_settings in PATCH_HATCH_PRESETS.items():
 
 for _property_name, _property_settings in PROPERTY_HATCH_PRESETS.items():
     register_pfm_preset(f"property_hatch:{_property_name}", "property_hatch", _property_settings)
+
+for _blend_name, _blend_settings in DEPTH_BLEND_PRESETS.items():
+    register_pfm_preset(f"depth_blend_hatch:{_blend_name}", "depth_blend_hatch", _blend_settings)
 
 PFM_PRESET_TYPES: dict[str, str] = {
     **{_canonical_preset_id(owner, name): owner for name, owner in PFM_PRESET_OWNERS.items()},
@@ -500,6 +510,7 @@ def get_pfm_preset_by_id(preset_id: str) -> tuple[str, BaseModel]:
 
 __all__ = [
     "DEFAULT_PFM",
+    "DEPTH_BLEND_PRESETS",
     "ENGRAVING_PRESETS",
     "FLOW_HATCH_PRESETS",
     "HATCH_PRESETS",

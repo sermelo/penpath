@@ -362,7 +362,7 @@ document if `penpath info pfm NAME` does not report it.
 
 `--pfm` accepts a registered algorithm name (`sketch_lines`, `sketch_squares`,
 `contour`, `stipple`, `spiral_sawtooth`, `hatch`, `squiggle`, `engraving`, `tsp`,
-`patch_hatch`, `flow_hatch`, `property_hatch`), a legacy bare preset name, or a
+`patch_hatch`, `flow_hatch`, `property_hatch`, `depth_blend_hatch`), a legacy bare preset name, or a
 qualified `PFM:PRESET` id. A
 preset supplies a bundle of that PFM's settings and `-s` overrides individual
 values on top.
@@ -416,6 +416,7 @@ penpath convert photo.jpg -o crosshatch.svg --pfm hatch:crosshatch -s seed=42
 penpath convert photo.jpg -o patches.svg --pfm patch_hatch -s seed=42
 penpath convert photo.jpg -o flow.svg --pfm flow_hatch -s seed=42
 penpath convert face.jpg -o depth.svg --pfm property_hatch:depth -s depth=face_depth.png
+penpath convert face.jpg -o depth-blend.svg --pfm depth_blend_hatch:default -s depth=face_depth.png
 
 # Saved looks: sketch (the default), hatch, outline
 penpath convert photo.jpg --style outline -o outline.svg
