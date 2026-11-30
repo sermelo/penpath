@@ -82,7 +82,7 @@ writes the final SVG: vpype contributes geometry only.
 
 | Concept | Description |
 |---------|-------------|
-| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line) `squiggle` (rows of waves that grow with darkness), `engraving` (lines that swell where the image is darker), `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading) and `property_hatch` (per-pixel density, direction and length from tone and depth). Run `penpath info pfms` for the full list. |
+| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line), `squiggle` (rows of waves that grow with darkness), `engraving` (lines that swell where the image is darker), `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading), `property_hatch` (per-pixel density, direction and length from tone and depth) and `depth_blend_hatch` (photo tone blended with a contrast-stretched inverse depth map before hatching). Run `penpath info pfms` for the full list. |
 | **Palette** | An ordered set of pens. Each pixel is drawn by its nearest palette colour; each used pen becomes one SVG layer. |
 | **Filters** | Image preprocessing: grayscale, threshold, blur, contrast, etc. Applied in order before PFM. |
 | **Geometry optimization** | Simplify (RDP), merge (collinear join), sort (greedy NN + 2-opt) — runs automatically. |
@@ -137,6 +137,10 @@ penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
 
 # Property Hatch: per-pixel density, direction and length, with optional depth
 penpath convert face.jpg --pfm property_hatch:depth -s depth=face_depth.png -o depth-look.svg
+
+# Depth Blend Hatch: blend the photo with an inverted, contrast-stretched depth map
+penpath convert face.jpg --pfm depth_blend_hatch:default -s depth=face_depth.png -o depth-blend.svg
+penpath convert face.jpg --pfm depth_blend_hatch:crosshatch -s depth=face_depth.png -o depth-cross.svg
 
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
 penpath convert photo.jpg --pfm hatch:crosshatch --equalize-levels
@@ -838,17 +842,20 @@ penpath convert photo.jpg --pen "0.4,#000000,fineliner"
 
 ### PFM presets
 
-`--pfm` selects one of ten registered algorithms: `sketch_lines` (the default
-hatching), `sketch_squares` (grid hatching), `contour` (scikit-image + Shapely
-outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (one
-continuous sawtooth line), `hatch` (straight / cross-hatched lines, optionally
-joined into continuous zig-zag strokes with `-s join_runs=true`, which requires
-`serpentine=true`), `patch_hatch` (hand-drawn style cross-hatching in small
-patches whose lines follow the image's edges), `tsp` (one continuous line
-through darkness-weighted dots), `squiggle` (one wavy line per row, waves
-taller and tighter where the image is darker) or `engraving` (lines that
-swell where the image is darker). Each PFM accepts its own
-`-s KEY=VALUE` settings.
+`--pfm` selects one of thirteen registered algorithms: `sketch_lines` (the
+default hatching), `sketch_squares` (grid hatching), `contour` (scikit-image +
+Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth`
+(one continuous sawtooth line), `hatch` (straight / cross-hatched lines,
+optionally joined into continuous zig-zag strokes with `-s join_runs=true`,
+which requires `serpentine=true`), `patch_hatch` (hand-drawn style
+cross-hatching in small patches whose lines follow the image's edges), `tsp`
+(one continuous line through darkness-weighted dots), `squiggle` (one wavy line
+per row, waves taller and tighter where the image is darker), `engraving`
+(lines that swell where the image is darker), `flow_hatch` (curved hatching
+that follows the image's edges and shading), `property_hatch` (per-pixel
+density, direction and length from tone and depth) or `depth_blend_hatch`
+(photo tone blended with a contrast-stretched inverse depth map before
+hatching). Each PFM accepts its own `-s KEY=VALUE` settings.
 `--pfm hatch` is different from `--style hatch`, which is a Sketch Lines look.
 Use a qualified `PFM:PRESET` id below; bare names are the legacy Sketch Lines,
 Contour and Stipple preset names. `penpath info pfms` is the source of truth: it
@@ -867,7 +874,9 @@ lists every PFM with its description and canonical preset ids. Run
 | `engraving` | `engraving:default`, `engraving:fine`, `engraving:swirl`, `engraving:contour` | Lines whose width follows darkness, drawn as up to N strokes one pen width apart: 1.5 mm straight 45° lines for `default`, 0.9 mm for `fine`, lines twisted around the centre for `swirl`, or parallel to the main edges for `contour`. `-s layout=ridge -s depth=PATH` bends the lines over a depth map. |
 | `tsp` | `tsp:default`, `tsp:fine` | One continuous line through dots placed by darkness: about 0.8 mm apart in black areas for `default`, 0.55 mm for `fine` (more detail, longer plot). One pen lift. |
 | `hatch` | `hatch:default`, `hatch:crosshatch`, `hatch:fine`, `hatch:single` | Straight parallel lines: two joined directions for `default` (`min_gap=0.5`, `join_runs=true`), four unjoined directions for `crosshatch`, 0.6 mm spacing for `fine`, or progressively tighter same-direction bands for `single`. |
+| `flow_hatch` | `flow_hatch:default`, `flow_hatch:fine`, `flow_hatch:bold`, `flow_hatch:single`, `flow_hatch:light`, `flow_hatch:dense` | Curved cross-hatching whose lines follow the image's structure tensor; presets vary spacing, number of crossing families and whether light tones are drawn. |
 | `property_hatch` | `property_hatch:default`, `property_hatch:depth` | Per-pixel hatch properties instead of one global rule: darkness sets density, image edges set direction, and detail sets stroke length. `depth` adds a depth map (`-s depth=PATH`) to fade the background, stop strokes at silhouettes, darken the near subject and use the depth slope as a fallback direction. |
+| `depth_blend_hatch` | `depth_blend_hatch:default`, `depth_blend_hatch:crosshatch`, `depth_blend_hatch:contrast2` | Combine a depth map with the photo before hatching: `-s depth=PATH` applies local contrast, inversion and a global contrast stretch, then blends the result into the photo's darkness. `default` uses property hatch, `crosshatch` uses straight crossed lines, `contrast2` uses the stronger 2.0 stretch. Tune with `-s depth_blend=0.3 -s depth_contrast=1.5 -s depth_clahe=0.03`. |
 
 Simulated plot previews on the free Santa portrait:
 [sketch_squares:fine](docs/images/sketch-squares/sketch_squares_plot.png) ·

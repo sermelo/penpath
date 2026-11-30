@@ -3,6 +3,12 @@
 from penpath.core.drawing.key_layer import key_layer_strokes
 from penpath.core.drawing.outline import OutlineSettings, outline_strokes
 from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
+from penpath.core.drawing.pfm_depth_blend import (
+    DepthBlendSettings,
+    depth_blend_hatch_strokes,
+    depth_blend_with_angle_offset,
+    merged_darkness,
+)
 from penpath.core.drawing.pfm_engraving import EngravingSettings, engraving_strokes
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import (
@@ -40,6 +46,7 @@ __all__ = [
     "PALETTE_ANGLE_STEP_DEG",
     "PIXEL_SETTING_FIELDS",
     "ContourSettings",
+    "DepthBlendSettings",
     "EngravingSettings",
     "FlowHatchSettings",
     "HatchSettings",
@@ -53,6 +60,8 @@ __all__ = [
     "StippleSettings",
     "TSPSettings",
     "contour_strokes",
+    "depth_blend_hatch_strokes",
+    "depth_blend_with_angle_offset",
     "engraving_strokes",
     "field_help",
     "flow_hatch_strokes",
@@ -62,6 +71,7 @@ __all__ = [
     "hatch_strokes",
     "key_layer_strokes",
     "list_pfms",
+    "merged_darkness",
     "outline_strokes",
     "patch_hatch_strokes",
     "property_hatch_strokes",

@@ -9,6 +9,7 @@ from math import ceil
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
 
+from penpath.core.drawing.pfm_depth_blend import DepthBlendSettings
 from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
@@ -252,6 +253,7 @@ def render_contact_sheet(
                     EngravingSettings,
                     FlowHatchSettings,
                     PropertyHatchSettings,
+                    DepthBlendSettings,
                 ),
             ):
                 pfm_kwargs = {

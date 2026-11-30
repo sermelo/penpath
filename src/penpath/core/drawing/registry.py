@@ -11,6 +11,10 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 
 from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
+from penpath.core.drawing.pfm_depth_blend import (
+    DepthBlendSettings,
+    depth_blend_hatch_strokes,
+)
 from penpath.core.drawing.pfm_engraving import EngravingSettings, engraving_strokes
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
@@ -245,6 +249,12 @@ register_pfm(
     property_hatch_strokes,
     PropertyHatchSettings,
     "Per-pixel hatching density, direction and length from tone and depth",
+)
+register_pfm(
+    "depth_blend_hatch",
+    depth_blend_hatch_strokes,
+    DepthBlendSettings,
+    "Hatch a photo blended with a contrast-stretched inverse depth map",
 )
 
 __all__ = [
