@@ -178,6 +178,8 @@ penpath convert photo.jpg -s max_tone_ink=0.85 -o hatched-dark.svg
 # Grid hatching bends short strokes into a structured, graphic page; presets set the look
 penpath convert photo.jpg --pfm sketch_squares -s seed=42
 penpath convert photo.jpg --pfm sketch_squares:crosshatch-grid -s seed=42
+# clean: no strokes across light areas, so eyes and mouths are drawn as islands
+penpath convert photo.jpg --pfm sketch_squares:clean -s seed=42
 
 # Keep each stroke in the dark area it starts in: no lines across lighter skin
 # or mid grey to reach eyes and mouths (sketch_lines and sketch_squares; 1.0 = off)
@@ -869,7 +871,7 @@ lists every PFM with its description and canonical preset ids. Run
 | PFM | Preset ids | Character |
 |-----|------------|-----------|
 | `sketch_lines` | `sketch_lines:default`, `sketch_lines:fine`, `sketch_lines:bold`, `sketch_lines:shaded`, `sketch_lines:squiggly`, `sketch_lines:crosshatch`, `sketch_lines:hatch_horizontal`, `sketch_lines:hatch_vertical` | Free-angle hatching. The shipped `default` is calibrated for likeness; `fine` and `bold` change stroke length and density, the rest are directional or shaded looks. |
-| `sketch_squares` | `sketch_squares:coarse`, `sketch_squares:fine`, `sketch_squares:crosshatch-grid` | Short grid-aligned strokes: open, dense, or a rotated crosshatch grid. |
+| `sketch_squares` | `sketch_squares:coarse`, `sketch_squares:fine`, `sketch_squares:crosshatch-grid`, `sketch_squares:clean` | Short grid-aligned strokes: open, dense, or a rotated crosshatch grid. `clean` is `crosshatch-grid` with `white_threshold=0.5`: strokes stop at light areas such as skin instead of drawing lines across them to reach eyes and mouths. |
 | `contour` | `contour:portrait`, `contour:silhouette` | Four threshold levels for internal detail on a face; one level and a larger minimum speck size for a few bold outlines. |
 | `stipple` | `stipple:default`, `stipple:fine`, `stipple:bold` | 1–3 px dots for balanced tone and cost; finer denser texture, or fewer coarser marks. `-s dot_shape=circle\|tap` switches dots from the default `dash` to closed rings or in-place pen taps. |
 | `spiral_sawtooth` | `spiral_sawtooth:fine`, `spiral_sawtooth:bold`, `spiral_sawtooth:parabolic` | One continuous line with round rings by default (`-s shape=circle`); `-s shape=cover` grows them into all four corners, and `-s shape=ellipse` keeps the old stretched look. Presets: tight rings for fine detail, wide teeth for bold, or two opposed parabolic branches. |
