@@ -151,6 +151,17 @@ SKETCH_SQUARES_PRESETS: dict[str, SketchSquaresSettings] = {
         max_length=60.0,
         max_fill=80.0,
     ),
+    # crosshatch-grid with a low white_threshold: strokes stop at light areas
+    # such as skin instead of drawing lines across them to reach isolated dark
+    # parts (eyes, mouth), so those parts are drawn as separate islands.
+    "clean": SketchSquaresSettings(
+        grid_angle=0.0,
+        line_density=0.75,
+        min_length=4.0,
+        max_length=60.0,
+        max_fill=80.0,
+        white_threshold=0.5,
+    ),
 }
 
 SPIRAL_PRESETS: dict[str, SpiralSettings] = {

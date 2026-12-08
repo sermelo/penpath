@@ -250,6 +250,7 @@ class TestInfoPFMs:
         assert squares["settings_model"] == "SketchSquaresSettings"
         assert squares["default_settings"]["grid_angle"] == 45.0
         assert squares["preset_ids"] == [
+            "sketch_squares:clean",
             "sketch_squares:coarse",
             "sketch_squares:crosshatch-grid",
             "sketch_squares:fine",

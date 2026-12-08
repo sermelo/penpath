@@ -43,7 +43,10 @@ class SketchSquaresSettings(BaseModel):
         Lines.
     white_threshold : float
         Luminance fraction (0 - 1) above which source pixels are blank paper;
-        forwarded to the shared engine like ``max_fill``. 1.0 restores the old
+        forwarded to the shared engine like ``max_fill``. A stroke never
+        crosses a run of at least eight such pixels, so lowering it (for
+        example to 0.5) also keeps strokes off light areas such as skin and
+        stops them bridging between isolated dark parts. 1.0 restores the old
         behaviour with no forced stop.
     seed : int | None
         Random seed for segment lengths and darkest-pixel sampling. None = non-
