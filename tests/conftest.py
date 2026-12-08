@@ -2,6 +2,7 @@
 
 import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -26,3 +27,27 @@ def update_golden(pytestconfig: pytest.Config) -> bool:
         pytestconfig.getoption("--update-golden")
         or os.environ.get("PENPATH_UPDATE_GOLDEN", "") not in ("", "0", "false")
     )
+
+
+@pytest.fixture(autouse=True)
+def _restore_pfm_registries() -> Iterator[None]:
+    """Undo PFMs and presets that a test registers in the global registries.
+
+    Some tests register spy PFMs; without this they leak into later tests in
+    the same process (the nightly runs unit and integration tests together),
+    and tests that list every PFM or preset id then see the extra entries.
+    """
+    from penpath.core.drawing import registry as registry_module
+    from penpath.presets import pfms as presets_module
+
+    registry = registry_module.get_registry()
+    pfms = dict(registry._pfms)
+    descriptions = dict(registry._descriptions)
+    extra_presets = dict(presets_module._EXTRA_PFM_PRESETS)
+    yield
+    registry._pfms.clear()
+    registry._pfms.update(pfms)
+    registry._descriptions.clear()
+    registry._descriptions.update(descriptions)
+    presets_module._EXTRA_PFM_PRESETS.clear()
+    presets_module._EXTRA_PFM_PRESETS.update(extra_presets)
