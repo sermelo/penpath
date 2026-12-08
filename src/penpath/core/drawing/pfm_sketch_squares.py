@@ -48,6 +48,15 @@ class SketchSquaresSettings(BaseModel):
         example to 0.5) also keeps strokes off light areas such as skin and
         stops them bridging between isolated dark parts. 1.0 restores the old
         behaviour with no forced stop.
+    bridge_contrast : float
+        Largest step in lightness (0 - 1, a fraction of white) a stroke may
+        cross, measured from the source tone of the pixel where the stroke
+        starts. Rays stop before a run of at least eight source pixels
+        that much lighter, so a stroke stays in the dark area it started in
+        instead of drawing a line across lighter skin or mid grey to reach
+        another dark part (eyes, mouth). Works alongside ``white_threshold``,
+        which uses a fixed level. 1.0 (the default) turns it off; 0.25 - 0.4
+        suits portraits. More strokes start, so pen lifts go up.
     seed : int | None
         Random seed for segment lengths and darkest-pixel sampling. None = non-
         deterministic.
@@ -62,6 +71,7 @@ class SketchSquaresSettings(BaseModel):
     max_length: float = Field(default=40.0, ge=1.0, le=5000.0)
     max_fill: float = Field(default=80.0, ge=1.0, le=100.0)
     white_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
+    bridge_contrast: float = Field(default=1.0, ge=0.0, le=1.0)
     seed: int | None = None
     max_strokes: int | None = Field(default=None, ge=1)
 
@@ -96,6 +106,7 @@ def sketch_squares(image: Image.Image, settings: SketchSquaresSettings) -> list[
         line_density=settings.line_density,
         max_fill=settings.max_fill,
         white_threshold=settings.white_threshold,
+        bridge_contrast=settings.bridge_contrast,
         min_length=settings.min_length,
         max_length=settings.max_length,
         seed=settings.seed,
