@@ -411,6 +411,8 @@ penpath convert photo.jpg -o art.svg -f grayscale -f "posterize:levels=6,dither=
 
 # Other PFMs: structured grid, continuous spiral, measured hatch, patch hatch
 penpath convert photo.jpg -o grid.svg --pfm sketch_squares:crosshatch-grid -s seed=42
+# No strokes across light areas: eyes and mouths stay separate islands
+penpath convert photo.jpg -o grid-clean.svg --pfm sketch_squares:clean -s seed=42
 penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth -s seed=42
 penpath convert photo.jpg -o crosshatch.svg --pfm hatch:crosshatch -s seed=42
 penpath convert photo.jpg -o patches.svg --pfm patch_hatch -s seed=42
