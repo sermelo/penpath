@@ -67,6 +67,15 @@ class SketchLinesSettings(BaseModel):
         eight such pixels, using the original grayscale source rather than the
         erasing working image. The default 0.92 is about 235/255; 1.0 opts out
         of the rule.
+    bridge_contrast : float
+        Largest step in lightness (0 - 1, a fraction of white) a stroke may
+        cross, measured from the source tone of the pixel where the stroke
+        starts. Rays stop before a run of at least eight source pixels
+        that much lighter, so a stroke stays in the dark area it started in
+        instead of drawing a line across lighter skin or mid grey to reach
+        another dark part (eyes, mouth). Works alongside ``white_threshold``,
+        which uses a fixed level. 1.0 (the default) turns it off; 0.25 - 0.4
+        suits portraits. More strokes start, so pen lifts go up.
     tone_coverage : float
         Fraction of each pixel's distance to white that may be spent on ink
         (0 - 1). 1 keeps the legacy rule where a pixel is drawn until it is
@@ -142,6 +151,7 @@ class SketchLinesSettings(BaseModel):
     line_density: float = Field(default=0.97, ge=0.01, le=10.0)
     max_fill: float = Field(default=90.0, ge=1.0, le=100.0)
     white_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
+    bridge_contrast: float = Field(default=1.0, ge=0.0, le=1.0)
     tone_coverage: float = Field(default=0.5, ge=0.0, le=1.0)
     tone_exponent: float = Field(default=0.55, ge=0.0, le=2.0)
     texture_limit: float = Field(default=0.8, ge=0.0, le=1.0)
@@ -515,6 +525,7 @@ class _SketchEngineSettings(Protocol):
     line_density: float
     max_fill: float
     white_threshold: float
+    bridge_contrast: float
     min_length: float
     max_length: float
     erase_enabled: bool
@@ -582,6 +593,7 @@ class _EngineState:
     num_tests: int
     line_density: float
     white_cutoff: float | None
+    bridge_delta: float | None
     initial_avg: float
     max_strokes: int
     shading_enabled: bool
@@ -704,6 +716,7 @@ def _create_engine_state(
     line_density = max(0.01, _clamp_working_image(settings, working, tone.tone_rule))
 
     white_cutoff = settings.white_threshold * _WHITE if settings.white_threshold < 1.0 else None
+    bridge_delta = settings.bridge_contrast * _WHITE if settings.bridge_contrast < 1.0 else None
     min_len = int(max(1, settings.min_length))
     max_len = int(max(min_len, settings.max_length))
     num_tests = max(1, round(360.0 / settings.search_angle_step))
@@ -764,6 +777,7 @@ def _create_engine_state(
         num_tests=num_tests,
         line_density=line_density,
         white_cutoff=white_cutoff,
+        bridge_delta=bridge_delta,
         initial_avg=initial_avg,
         max_strokes=max_strokes,
         shading_enabled=shading_enabled,
@@ -800,6 +814,23 @@ def _stroke_progress(state: _EngineState) -> tuple[bool, float, float]:
     return lum_progress >= 1.0, lum_progress, canvas_avg
 
 
+def _stroke_cutoff(state: _EngineState, start_x: int, start_y: int) -> float | None:
+    """Return the source level at which a stroke starting here stops its rays.
+
+    Without ``bridge_contrast`` this is the fixed ``white_threshold`` level. With
+    it, the level is also capped at the source tone of the start pixel plus the
+    allowed contrast, so the stroke cannot cross much lighter areas. The start
+    pixel itself is used, not a local mean: strokes often start at the edge of
+    a dark area, where a mean would mix in the lighter tone around it.
+    """
+    if state.bridge_delta is None:
+        return state.white_cutoff
+    relative = float(state.source[start_y, start_x]) + state.bridge_delta
+    if state.white_cutoff is None:
+        return relative
+    return min(state.white_cutoff, relative)
+
+
 def _segment_allowed(
     state: _EngineState, step: int, avg_lum: float, allowable: float, canvas_avg: float
 ) -> bool:
@@ -831,6 +862,7 @@ def _trace_squiggle(
     current_x, current_y = start_x, start_y
     points: list[tuple[float, float]] = [(float(start_x), float(start_y))]
     shading = bool(state.shading_enabled and lum_progress > state.shading_threshold)
+    cutoff = _stroke_cutoff(state, start_x, start_y)
     inked_dark = state.inked_dark
     for step in range(settings.squiggle_max_length):
         line_len = state.rng.randint(state.min_len, state.max_len)
@@ -846,7 +878,7 @@ def _trace_squiggle(
             state.num_tests,
             180.0,
             state.source,
-            state.white_cutoff,
+            cutoff,
         )
         if (next_x, next_y) == (current_x, current_y):
             break

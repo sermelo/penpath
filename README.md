@@ -179,6 +179,10 @@ penpath convert photo.jpg -s max_tone_ink=0.85 -o hatched-dark.svg
 penpath convert photo.jpg --pfm sketch_squares -s seed=42
 penpath convert photo.jpg --pfm sketch_squares:crosshatch-grid -s seed=42
 
+# Keep each stroke in the dark area it starts in: no lines across lighter skin
+# or mid grey to reach eyes and mouths (sketch_lines and sketch_squares; 1.0 = off)
+penpath convert photo.jpg --pfm sketch_squares -s bridge_contrast=0.3 -o no-bridges.svg
+
 # Spiral Sawtooth draws one continuous line; rings are round by default (shape=circle)
 penpath convert photo.jpg --pfm spiral_sawtooth:fine -s ring_spacing=4 -o spiral.svg
 # cover grows the round rings into all four corners; ellipse keeps the old stretched look
