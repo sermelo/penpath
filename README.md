@@ -515,6 +515,48 @@ plot (SSIM 0.4917, only 41% of the placement width covered). Compare the
 [before preview](docs/images/sketch-lines/photo_before.png) and the enforced floors in
 the [gate table](docs/TESTING.md#enforced-gates).
 
+### Best results: let an image model draw the engraving first
+
+What has worked best on real portraits is to prepare the input before penpath
+sees it: remove the background, then ask an image model (for example Gemini)
+to redraw the photo as a black-and-white pen-and-ink engraving with
+cross-hatching. The model does the artistic part (which lines describe the
+face, where the shading goes, what to leave white), and penpath only has to
+follow lines that are already there.
+
+1. **Remove the background.** Any tool works (the image model itself, an image
+   editor or a background-removal service). A plain white background plots as
+   paper; a busy or dark one gets hatched.
+2. **Ask for an engraving.** A prompt along these lines: *"Redraw this photo as
+   a black-and-white pen-and-ink engraving with fine cross-hatching, white
+   background, no grey wash, keep the face exactly as in the photo."* Check
+   the face: image models can drift from the real likeness, so regenerate
+   until it is right.
+3. **Flatten transparency onto white.** penpath reads transparent pixels as
+   black, so a cut-out PNG with an alpha channel turns its background into
+   solid hatching. Flatten it first, for example
+   `magick engraving_cutout.png -background white -flatten engraving.png`.
+4. **Convert with a preset that keeps strokes off the white areas**, so
+   isolated details (eyes, glasses, mouth) are drawn as separate islands with
+   no lines across the skin:
+
+```bash
+penpath convert engraving.png -o santa.svg --pfm sketch_squares:clean -s bridge_contrast=0.3 -s seed=42
+```
+
+The same settings on the original photo and on the image-model engraving of
+it (the engraving is committed at
+[docs/images/llm-input/santa_engraving.jpg](docs/images/llm-input/santa_engraving.jpg),
+made with Gemini from the free Santa fixture):
+
+| Original photo | Photo converted directly | Image-model engraving | Engraving converted |
+|:--------------:|:------------------------:|:---------------------:|:-------------------:|
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![Photo converted directly](docs/images/llm-input/santa_photo_direct_plot.png) | ![Gemini engraving of the Santa photo](docs/images/llm-input/santa_engraving.jpg) | ![Engraving converted with sketch_squares:clean](docs/images/llm-input/santa_engraving_plot.png) |
+| The source photo, dark background. | The dark background and coat become dense hatching and the face loses its lines. | Background removed and flattened on white; lines and cross-hatching drawn by the model. | Glasses, eyes, smile and beard read clearly; the white areas stay paper. |
+
+Make sure you may use the photo and the generated image (the people in it and
+the image model's terms).
+
 ### One example per algorithm
 
 All nine use the free [Santa portrait](tests/fixtures/images/reference/santa.jpg)

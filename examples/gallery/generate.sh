@@ -57,3 +57,11 @@ penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style
 penpath preview build/gallery/style_hatch.svg -o docs/images/styles/style_hatch_plot.png --px-per-mm 2.86
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_outline.svg --paper a4 --max-resolution 800 -s seed=42 -q --style outline
 penpath preview build/gallery/style_outline.svg -o docs/images/styles/style_outline_plot.png --px-per-mm 2.86
+
+# Image-model input: the Santa photo redrawn as a pen-and-ink engraving (background
+# removed, flattened on white), compared with converting the photo directly.
+mkdir -p docs/images/llm-input
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/llm_photo_direct.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:clean -s bridge_contrast=0.3
+penpath preview build/gallery/llm_photo_direct.svg -o docs/images/llm-input/santa_photo_direct_plot.png --px-per-mm 2.86
+penpath convert docs/images/llm-input/santa_engraving.jpg -o build/gallery/llm_engraving.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:clean -s bridge_contrast=0.3
+penpath preview build/gallery/llm_engraving.svg -o docs/images/llm-input/santa_engraving_plot.png --px-per-mm 2.86

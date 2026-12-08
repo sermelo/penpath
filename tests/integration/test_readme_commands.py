@@ -205,7 +205,7 @@ def _seed_workspace(work: Path) -> None:
             pixels[x, y] = (value, value, value)
     source = work / "seed.jpg"
     image.save(source, format="JPEG")
-    for name in ("photo.jpg", "input.jpg", "face.jpg"):
+    for name in ("photo.jpg", "input.jpg", "face.jpg", "engraving.png"):
         shutil.copyfile(source, work / name)
     # Depth map for the depth examples: the dark square is the near subject.
     depth = Image.new("L", (120, 90), 0)
