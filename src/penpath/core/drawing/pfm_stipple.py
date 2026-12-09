@@ -14,9 +14,10 @@ import random
 from typing import TYPE_CHECKING, Final, Literal
 
 import numpy as np
-from numpy.typing import NDArray
 from pydantic import BaseModel, Field
 from shapely import LineString
+
+from penpath.core.drawing.common import darkness_map
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -68,12 +69,6 @@ class StippleSettings(BaseModel):
 
 
 _CIRCLE_POINTS: Final = 12
-
-
-def _darkness_map(image: Image.Image) -> NDArray[np.float64]:
-    """Return ``1 - L/255`` for an image of any mode."""
-    gray = image.convert("L") if image.mode != "L" else image
-    return 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
 
 
 def _dot_radius(darkness: float, min_radius: float, max_radius: float) -> float:
@@ -151,7 +146,7 @@ def stipple(image: Image.Image, settings: StippleSettings) -> list[LineString]:
         One stroke per accepted dot, in image pixel coordinates: a two-point
         dash, a closed 12-point ring, or a zero-length tap.
     """
-    darkness = _darkness_map(image)
+    darkness = darkness_map(image)
     h, w = darkness.shape
     if h == 0 or w == 0 or not np.any(darkness > 0.0):
         return []

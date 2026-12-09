@@ -42,6 +42,7 @@ dev = [
     "pre-commit",
     "hatch",
     "vulture>=2.14,<3",
+    "pylint>=4,<5",
 ]
 test = [
     "vpype>=1.15",
@@ -137,6 +138,18 @@ ignore_names = [
     "up_code",
     "validate_*",
 ]
+
+# Only pylint's duplicate-code check is used (ruff covers the rest): CI fails on
+# a copied block of 15 or more lines in src.
+[tool.pylint.main]
+disable = ["all"]
+enable = ["duplicate-code"]
+
+[tool.pylint.similarities]
+min-similarity-lines = 15
+ignore-comments = true
+ignore-docstrings = true
+ignore-imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
