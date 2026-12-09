@@ -1,4 +1,4 @@
-"""Unit tests for the built-in Aquila profile against sergio's reference script.
+"""Unit tests for the built-in Aquila profile against the reference script.
 
 Source: sermelo/penpath, branch aquila-gcode-reference,
 ``reference/aquila_gcode/aquila_plot.py``. The numbers and verbatim blocks below
