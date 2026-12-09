@@ -29,7 +29,7 @@ PAYLOAD = b"not really a model"
 
 
 @pytest.fixture(autouse=True)
-def _cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def model_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PENPATH_CACHE_DIR", str(tmp_path / "cache"))
     return tmp_path / "cache"
 
@@ -68,8 +68,8 @@ def _use_fake_session(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(depth_model, "_session", lambda _path: _FakeSession())
 
 
-def test_cache_dir_prefers_penpath_cache_dir(_cache: Path) -> None:
-    assert cache_dir() == _cache
+def test_cache_dir_prefers_penpath_cache_dir(model_cache: Path) -> None:
+    assert cache_dir() == model_cache
 
 
 def test_cache_dir_falls_back_to_xdg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -89,11 +89,13 @@ def test_model_path_downloads_and_checks(monkeypatch: pytest.MonkeyPatch) -> Non
     assert model_path(_fake_model()) == path
 
 
-def test_model_path_rejects_a_bad_checksum(monkeypatch: pytest.MonkeyPatch, _cache: Path) -> None:
+def test_model_path_rejects_a_bad_checksum(
+    monkeypatch: pytest.MonkeyPatch, model_cache: Path
+) -> None:
     monkeypatch.setattr(depth_model.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(PAYLOAD))
     with pytest.raises(DepthModelError, match="checksum mismatch"):
         model_path(_fake_model(sha="0" * 64))
-    assert not list((_cache / "models").iterdir())
+    assert not list((model_cache / "models").iterdir())
 
 
 def test_model_path_reports_a_failed_download(monkeypatch: pytest.MonkeyPatch) -> None:

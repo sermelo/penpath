@@ -76,6 +76,7 @@ class SketchSquaresSettings(BaseModel):
     max_strokes: int | None = Field(default=None, ge=1)
 
     def model_post_init(self, __context: object) -> None:
+        """Reject settings whose paired limits are in the wrong order."""
         if self.min_length > self.max_length:
             raise ValueError("min_length must be <= max_length")
 

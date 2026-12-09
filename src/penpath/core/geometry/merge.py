@@ -66,8 +66,7 @@ def _angle_between_lines(line1: LineString, line2: LineString) -> float:
     dot = dx1 * dx2 + dy1 * dy2
     dot = max(-1.0, min(1.0, dot))  # Clamp for numerical stability
 
-    angle = math.degrees(math.acos(dot))
-    return angle
+    return math.degrees(math.acos(dot))
 
 
 def _distance_between_lines(line1: LineString, line2: LineString) -> float:
@@ -221,7 +220,7 @@ def merge_lines(
         else:
             # Fallback: treat as individual lines
             linemerged_lines = drawable_lines
-    except Exception:
+    except Exception:  # ruff: ignore[blind-except]  # GEOS errors vary; unmerged lines still plot
         # If linemerge fails, fall back to original lines
         linemerged_lines = drawable_lines
 

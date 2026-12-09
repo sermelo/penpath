@@ -430,14 +430,16 @@ def format_measurement_table(reports: Sequence[MultiPenGateReport]) -> str:
     ]
     for report in reports:
         union = report.union
-        rows.append(
-            f"  union {'':<18} {union.ssim:>7.4f} {union.coverage_width:>7.3f} "
-            f"{union.coverage_height:>7.3f} {union.coverage_area:>7.3f} "
-            f"{union.ink_spread_min:>7.4f} {union.tone_ratio:>7.2f}"
+        rows.extend(
+            (
+                f"  union {'':<18} {union.ssim:>7.4f} {union.coverage_width:>7.3f} "
+                f"{union.coverage_height:>7.3f} {union.coverage_area:>7.3f} "
+                f"{union.ink_spread_min:>7.4f} {union.tone_ratio:>7.2f}",
+                "-" * len(header),
+                header,
+                "-" * len(header),
+            )
         )
-        rows.append("-" * len(header))
-        rows.append(header)
-        rows.append("-" * len(header))
         for layer in report.layers:
             for mode, measures in (
                 ("algorithm", layer.algorithm),

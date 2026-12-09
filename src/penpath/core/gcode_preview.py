@@ -158,7 +158,7 @@ def _to_page(
     return (x, y)
 
 
-def gcode_to_strokes(
+def gcode_to_strokes(  # ruff: ignore[complex-structure]  # existing; split when next changed
     text: str,
     paper_size_mm: tuple[float, float],
     profile: MachineProfile | None = None,

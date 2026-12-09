@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from itertools import starmap
 from pathlib import Path
 
 import numpy as np
@@ -270,7 +271,7 @@ class TestSpiralStrokes:
             lambda x, y: x < image.width * 0.125 and y > image.height * 0.85,
             lambda x, y: x > image.width * 0.875 and y > image.height * 0.85,
         ):
-            assert any(near_corner(x, y) for x, y in points)
+            assert any(starmap(near_corner, points))
 
     @pytest.mark.parametrize("shape", ["circle", "ellipse", "cover"])
     def test_all_shapes_stay_inside_image_without_zero_segments(self, shape: str):

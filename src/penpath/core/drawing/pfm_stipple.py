@@ -64,6 +64,7 @@ class StippleSettings(BaseModel):
     max_strokes: int = Field(default=10000, ge=1)
 
     def model_post_init(self, __context: object) -> None:
+        """Reject settings whose paired limits are in the wrong order."""
         if self.min_radius > self.max_radius:
             raise ValueError("min_radius must be <= max_radius")
 
@@ -108,7 +109,6 @@ def _too_close(
     y: float,
     exclusion: float,
     cell: tuple[int, int],
-    cell_size: int,
     cells: dict[tuple[int, int], list[tuple[float, float, float]]],
 ) -> bool:
     """Check the accepted dots in the neighbouring grid cells."""
@@ -184,7 +184,7 @@ def stipple(image: Image.Image, settings: StippleSettings) -> list[LineString]:
             center_y = min(max(float(y) + rng.uniform(-0.5, 0.5), radius), float(h - 1) - radius)
             exclusion = _exclusion_radius(darkness_here, settings.max_radius)
             cell = (int(center_x // cell_size), int(center_y // cell_size))
-            if _too_close(center_x, center_y, exclusion, cell, cell_size, cells):
+            if _too_close(center_x, center_y, exclusion, cell, cells):
                 continue
 
             if settings.dot_shape == "dash":

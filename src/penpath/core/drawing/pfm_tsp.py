@@ -145,7 +145,7 @@ def _nearest_neighbour_tour(points: NDArray[np.float64]) -> NDArray[np.int64]:
     return order
 
 
-def _two_opt(
+def _two_opt(  # ruff: ignore[complex-structure]  # existing; split when next changed
     points: NDArray[np.float64], order: NDArray[np.int64], passes: int, neighbours: int = 8
 ) -> NDArray[np.int64]:
     """Improve a closed tour with 2-opt moves between each dot's near neighbours."""

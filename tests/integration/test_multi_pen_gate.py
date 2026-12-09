@@ -146,8 +146,8 @@ def test_region_measures_reward_ink_inside_the_region_and_punish_stray_ink() -> 
     assert inside_measures.cell_recall == pytest.approx(1.0)
 
     stray = Image.new("RGB", plot_size, "white")
-    for row in range(0, 3):
-        for column in range(0, 20):
+    for row in range(3):
+        for column in range(20):
             stray.putpixel((column, row), (0, 0, 0))
     stray_measures = measure_region(stray, channel, placement, 0.4)
     assert stray_measures.precision == 0.0

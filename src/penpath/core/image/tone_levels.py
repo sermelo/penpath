@@ -56,10 +56,11 @@ def equalized_thresholds(darkness: NDArray[np.float64], levels: int) -> tuple[fl
         return tuple(k / levels for k in range(1, levels))
     quantiles = np.quantile(inked, [k / levels for k in range(1, levels)])
     thresholds: list[float] = []
-    for value in quantiles.tolist():
+    for quantile in quantiles.tolist():
+        value = float(quantile)
         if thresholds and value <= thresholds[-1]:
             value = thresholds[-1] + 1e-6
-        thresholds.append(float(value))
+        thresholds.append(value)
     return tuple(thresholds)
 
 
