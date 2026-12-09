@@ -30,7 +30,7 @@
 | 15 | Spiral (sawtooth) | Continuous-line, single-pass plots | Spiral type (Archimedean/parabolic), centre, ring spacing, amplitude, velocity range, connected lines | `pfm/PFMSpiralBasic.java` | M | NumPy | **done** — LUC-138 ported the algorithm, registered `spiral_sawtooth` with presets and CLI support, and shipped the previews [default](images/spiral-sawtooth/santa_spiral_default.png), [fine](images/spiral-sawtooth/santa_spiral_fine.png), [bold](images/spiral-sawtooth/santa_spiral_bold.png), [parabolic](images/spiral-sawtooth/santa_spiral_parabolic.png) and the [gate](TESTING.md#enforced-gates); one continuous line is proven on the free Santa portrait |
 | 16 | Contour tracing (potrace-style) | Clean vector outlines from thresholded image | Turn policy, turd size, alpha max, opticurve | New (DrawingBotV3 Premium only) | L | scikit-image, Shapely | **done** — registered `contour` PFM with presets and `-s` settings (LUC-144/145); no DrawingBotV3 code ported. Previews: [portrait](images/contour/contour_portrait.png), [silhouette](images/contour/contour_silhouette.png); [gate](TESTING.md#enforced-gates) |
 | 17 | Stippling / pointillism | Dot-based shading | Dot density, min/max radius, jitter, seed, stroke cap | New | M | NumPy, Poisson disk | **MVP** — shipped in LUC-140; registered `stipple` PFM with three presets and `-s` settings (LUC-153/154). Previews: [default](images/stipple/stipple_default.png), [fine](images/stipple/stipple_fine.png), [bold](images/stipple/stipple_bold.png); [gate](TESTING.md#enforced-gates) |
-| 18 | Multi-pen / colour separation | CMYK, RGB, or custom palette splits | Separation mode (CMYK, RGB, threshold layers), per-layer PFM | `drawing/ColorSeparationHandler.java` (Default only in free) | L | — | **MVP** — sergio approved on 2026-11-24; the Christmas card needs it and the default path stays simple: one pen gives one layer, exactly as before |
+| 18 | Multi-pen / colour separation | CMYK, RGB, or custom palette splits | Separation mode (CMYK, RGB, threshold layers), per-layer PFM | `drawing/ColorSeparationHandler.java` (Default only in free) | L | — | **MVP** — approved on 2026-11-24 for multi-colour plots; the default path stays simple: one pen gives one layer, exactly as before |
 | **Pens & Colour** |||||||
 | 19 | Hatch / cross-hatch (PFM) | Engraving-style straight and woven lines | Spacing (mm), band angles and darkness thresholds, min length/gap, variable spacing, serpentine, join runs, jitter, seed | New | M | NumPy, Shapely | **implemented** — LUC-167 part 1 ported the algorithm with explicit millimetre scale arguments, part 2 registered `hatch` with four presets and `-s` settings, part 3 added the opt-in `join_runs` setting; previews [face default](images/hatch/face_hatch_default.png) / [face crosshatch](images/hatch/face_hatch_crosshatch.png) / [photo default](images/hatch/photo_hatch_default.png) / [photo crosshatch](images/hatch/photo_hatch_crosshatch.png) / [gradient](images/hatch/gradient_hatch_default.png) / [sphere](images/hatch/sphere_hatch_default.png) and the [gate](TESTING.md#enforced-gates); all acceptance lines met, including 5x fewer pen lifts on `photo.jpg` |
 | 34 | Patch hatch (PFM) | Hand-drawn pen-and-ink cross-hatching | Spacing (mm), patch size range, detail split, layer angles, thresholds (default from pen width), follow edges, angle and edge jitter, joining, seed | New | M | NumPy, Shapely, scikit-image | **implemented** — previews [Santa](images/patch-hatch/patch_hatch_plot.png) / [face](images/patch-hatch/face_patch_hatch.png) / [face close-up](images/patch-hatch/face_patch_hatch_detail.png) / [photo](images/patch-hatch/photo_patch_hatch.png) |
@@ -110,7 +110,7 @@ Sketch Lines defaults unchanged.
 | 8 | Invert | Light-on-dark workflows |
 | 9 | Crop/resize/rotate | Fit to paper, set DPI |
 | 13 | Sketch Lines | Most versatile free PFM; handles shading, texture, artistic control |
-| 18 | Multi-pen / colour separation | sergio approved on 2026-11-24; the Christmas card needs it and the default path stays simple: one pen gives one layer, exactly as before |
+| 18 | Multi-pen / colour separation | approved on 2026-11-24 for multi-colour plots; the default path stays simple: one pen gives one layer, exactly as before |
 | 19 | Pen library | Physical pen matching is core to plotting |
 | 21 | Virtual paper | Defines output bounds |
 | 22 | Line simplification | Raw PFM output is dense; RDP makes it plottable |
@@ -188,5 +188,5 @@ Sketch Lines defaults unchanged.
 
 1. Board reviews and marks each row **MVP / later / out**
 2. Architect writes `docs/PLAN.md`, `docs/CONVENTIONS.md`, `docs/TESTING.md`, `docs/CLI.md`
-3. PM (sergio) creates tickets from plan
+3. The maintainer creates tickets from the plan
 4. Build starts with shared core (image I/O, geometry, CLI scaffold)

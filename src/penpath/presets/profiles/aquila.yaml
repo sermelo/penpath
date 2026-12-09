@@ -1,4 +1,4 @@
-# Voxelab Aquila profile. Machine numbers and verbatim blocks come from sergio's
+# Voxelab Aquila profile. Machine numbers and verbatim blocks come from the
 # reference script: sermelo/penpath, branch aquila-gcode-reference,
 # reference/aquila_gcode/aquila_plot.py (constants and Plot.start/pen/end,
 # proven on the real machine in test 4, 2026-11-18). Only the numbers live here;

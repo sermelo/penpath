@@ -136,7 +136,7 @@ penpath gcode plot.svg --profile generic --dry-run > plot.gcode
 # one pen-change block before each layer that follows the first
 penpath convert photo.jpg -o palette_plot.svg --palette stabilo_88 -s seed=42
 penpath gcode palette_plot.svg --profile generic -o palette_plot.gcode
-# The built-in aquila profile drives sergio's Voxelab Aquila: it parks the page
+# The built-in aquila profile drives a Voxelab Aquila with a pen holder: it parks the page
 # against the usable corner, ramps each landing and pauses to set every pen.
 # Its 10 mm safety margin leaves about 177 x 171 mm of usable area, so lay the
 # card out on a 170x170 mm page:
