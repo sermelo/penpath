@@ -460,10 +460,9 @@ def gamma(image: Image.Image, gamma: float = 1.0) -> Image.Image:
 
     if image.mode == "L":
         return image.point(table)
-    elif image.mode in ("RGB", "RGBA"):
+    if image.mode in ("RGB", "RGBA"):
         return image.point(table * (3 if image.mode == "RGB" else 4))
-    else:
-        return image.convert("RGB").point(table * 3).convert(image.mode)
+    return image.convert("RGB").point(table * 3).convert(image.mode)
 
 
 def _on_luminance(
@@ -894,13 +893,12 @@ def invert(image: Image.Image) -> Image.Image:
         g = ImageOps.invert(g)
         b = ImageOps.invert(b)
         return Image.merge("RGBA", (r, g, b, a))
-    elif image.mode == "LA":
+    if image.mode == "LA":
         lightness, a = image.split()
         lightness = ImageOps.invert(lightness)
         return Image.merge("LA", (lightness, a))
-    elif image.mode == "RGB" or image.mode == "L":
+    if image.mode == "RGB" or image.mode == "L":
         return ImageOps.invert(image)
-    else:
-        rgb = image.convert("RGB")
-        inverted = ImageOps.invert(rgb)
-        return inverted.convert(image.mode)
+    rgb = image.convert("RGB")
+    inverted = ImageOps.invert(rgb)
+    return inverted.convert(image.mode)

@@ -147,7 +147,7 @@ def _resize_to(values: NDArray[np.float64], shape: tuple[int, int]) -> NDArray[n
 def strokes_per_line(
     level: NDArray[np.float64], per_line: int, max_width: float
 ) -> NDArray[np.float64]:
-    """Number of strokes (pen widths) a line holds for each tone ``level`` (0 - 1).
+    """Return how many strokes (pen widths) a line holds for each tone ``level`` (0 - 1).
 
     The line width is ``level * max_width * line_spacing``, i.e.
     ``level * max_width * per_line`` pen widths. :func:`engraving_strokes`
@@ -165,7 +165,7 @@ def _field(
     scale: float,
     shift_px: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
-    """The scalar field whose integer level lines are the strokes, in pen widths.
+    """Return the scalar field whose integer level lines are the strokes, in pen widths.
 
     ``shift_px`` (``ridge``) moves the straight lines across their direction by
     that many grid pixels.

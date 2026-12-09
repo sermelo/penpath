@@ -79,7 +79,7 @@ class TestGrayscale:
         img.putpixel((1, 1), (255, 255, 255))  # White
 
         result = grayscale(img, GrayscaleMethod.LUMINANCE)
-        # Luminance: 0.299*R + 0.587*G + 0.114*B
+        # Luminance weights: 0.299 red, 0.587 green, 0.114 blue
         assert result.getpixel((0, 0)) == round(0.299 * 255)  # 76
         assert result.getpixel((1, 0)) in (149, 150)  # 150 (may be 149 due to FP)
         assert result.getpixel((0, 1)) == round(0.114 * 255)  # 29

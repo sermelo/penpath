@@ -217,7 +217,7 @@ def family_spacing(
 def _hidden(
     a: tuple[float, float], b: tuple[float, float], count: NDArray[np.int64], needed: int
 ) -> bool:
-    """True when every point of segment ``a``-``b`` has at least ``needed`` families."""
+    """Return True when every point of segment ``a``-``b`` has ``needed`` families."""
     height, width = count.shape
     steps = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1])))
     for k in range(steps + 1):

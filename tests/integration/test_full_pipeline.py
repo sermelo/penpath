@@ -1,5 +1,6 @@
-"""Integration test for full pipeline: photo → filter → sketch lines → geometry
-optimize → vpype → penpath SVG.
+"""Integration test for the full pipeline.
+
+Photo -> filter -> sketch lines -> geometry optimize -> vpype -> penpath SVG.
 """
 
 from __future__ import annotations

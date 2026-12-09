@@ -122,7 +122,7 @@ def _apply_pen(project: Project, pen: Pen) -> None:
     project.palette_name = None
 
 
-def convert(
+def convert(  # ruff: ignore[complex-structure]  # existing; split when next changed
     image: str | Path,
     *,
     pfm: str | PFMSettings | None = None,

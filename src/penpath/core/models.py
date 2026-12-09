@@ -137,14 +137,14 @@ class Paper(BaseModel):
 
     @property
     def margins_mm(self) -> tuple[float, float, float, float]:
-        """Return the four margins in ``(top, right, bottom, left)`` order."""
+        """The four margins in ``(top, right, bottom, left)`` order."""
         if isinstance(self.margin_mm, tuple):
             return self.margin_mm
         return (self.margin_mm, self.margin_mm, self.margin_mm, self.margin_mm)
 
     @property
     def drawable_origin_mm(self) -> tuple[float, float]:
-        """Return the drawable area's top-left corner as (left, top) in paper millimetres."""
+        """The drawable area's top-left corner as (left, top) in paper millimetres."""
         top, _, _, left = self.margins_mm
         return (left, top)
 

@@ -222,7 +222,8 @@ class TestComputeLikeness:
             "empty_vs_white": compute_likeness(empty, white, placement_rect),
         }
 
-        # Ordering: identical > hatched_vs_square > hatched_vs_bar > empty_vs_white
+        # Expected order, best first: identical, hatched vs square, hatched vs bar,
+        # empty vs white
         assert scores["identical"] > scores["hatched_vs_square"]
         assert scores["hatched_vs_square"] > scores["hatched_vs_bar"]
         assert scores["hatched_vs_bar"] > scores["empty_vs_white"]

@@ -24,13 +24,9 @@ ORIENTATION_TRANSFORMS: Final[dict[int, list[Image.Transpose]]] = {
 class ImageLoadError(Exception):
     """Raised when an image cannot be loaded."""
 
-    pass
-
 
 class UnsupportedFormatError(ImageLoadError):
     """Raised when the image format is not supported."""
-
-    pass
 
 
 def load_image(path: str | Path, *, auto_orient: bool = True) -> Image.Image:
@@ -114,7 +110,7 @@ def _apply_exif_orientation(img: Image.Image) -> Image.Image:
     """
     try:
         exif = img.getexif()
-    except Exception:
+    except Exception:  # ruff: ignore[blind-except]  # damaged EXIF: keep the pixels as stored
         return img
 
     if exif is None:

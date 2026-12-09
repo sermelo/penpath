@@ -31,7 +31,7 @@ def _args(output: Path, *flags: str) -> list[str]:
 def test_compare_empty_catalog_is_a_clean_error(
     runner: CliRunner, source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(compare_module, "list_sheet_entries", lambda: [])
+    monkeypatch.setattr(compare_module, "list_sheet_entries", list)
     output = tmp_path / "sheet.png"
 
     result = runner.invoke(compare_cmd, [str(source), *_args(output)])

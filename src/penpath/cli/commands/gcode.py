@@ -202,7 +202,7 @@ def _print_warnings(result: GcodeResult) -> None:
     is_flag=True,
     help="Pause after the frame so the paper position can be checked. Needs --frame.",
 )
-def gcode_cmd(
+def gcode_cmd(  # ruff: ignore[complex-structure]  # existing; split when next changed
     drawing_svg: Path,
     profile_name: str | None,
     margin_mm: float | None,

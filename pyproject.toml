@@ -94,13 +94,40 @@ target-version = "py314"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "T20", "PTH", "SIM", "RUF"]
-ignore = ["D"]
+select = [
+    "E", "F", "I", "N", "W", "UP", "B", "C4", "T20", "PTH", "SIM", "RUF",
+    "D",    # docstrings (numpy convention)
+    "C90",  # function complexity
+    "ARG",  # unused arguments
+    "BLE",  # blind except
+    "ERA",  # commented-out code
+    "PIE", "RET", "RSE", "PERF", "FURB",
+    "PGH",  # blanket type: ignore / noqa
+    "ISC",  # implicit string concatenation
+    "PT",   # pytest style
+    "PLE", "PLW",  # pylint errors and warnings
+]
+ignore = [
+    "D413",     # blank line after the last docstring section: style only
+    "PLW1641",  # __eq__ without __hash__: pydantic models handle hashing
+    "PLW0717",  # statements in a try body: readability call, not a defect
+]
 preview = true
 
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
 [tool.ruff.lint.per-file-ignores]
-"tests/*.py" = ["float-equality-comparison"]
-"tests/**/*.py" = ["float-equality-comparison"]
+# Tests: names say what they check; fixtures are often requested only for
+# their side effects; pytest.raises(match=...) and split asserts are not
+# enforced yet.
+"tests/**/*.py" = [
+    "float-equality-comparison", "D1", "D401", "ARG", "PT011", "PT018", "ISC004",
+    "PERF401",  # explicit loops read better in report builders
+]
 "src/penpath/core/__init__.py" = ["non-empty-init-module"]
 
 [tool.ruff.format]

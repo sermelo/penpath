@@ -91,6 +91,7 @@ class OutlineSettings(BaseModel):
     seed: int | None = None
 
     def model_post_init(self, __context: object) -> None:
+        """Reject settings whose paired limits are in the wrong order."""
         if self.high_threshold <= self.low_threshold:
             raise ValueError("high_threshold must be greater than low_threshold")
 
@@ -276,15 +277,17 @@ def _trace_skeleton(skeleton: NDArray[np.bool_]) -> list[list[tuple[int, int]]]:
     degrees = {pixel: _degree(pixel, pixels) for pixel in pixels}
     paths: list[list[tuple[int, int]]] = []
 
-    for start in sorted(pixel for pixel, degree in degrees.items() if degree == 1):
+    # Trace from line ends first, then junctions, then whatever is left
+    # (closed loops). Each trace removes its pixels, so the membership check
+    # must run as the loop goes and these cannot be comprehensions.
+    starts = [
+        *sorted(pixel for pixel, degree in degrees.items() if degree == 1),
+        *sorted(pixel for pixel, degree in degrees.items() if degree >= 3),
+        *sorted(pixels),
+    ]
+    for start in starts:
         if start in pixels:
-            paths.append(_trace_path(start, pixels, degrees))
-    for start in sorted(pixel for pixel, degree in degrees.items() if degree >= 3):
-        if start in pixels:
-            paths.append(_trace_path(start, pixels, degrees))
-    for start in sorted(pixels):
-        if start in pixels:
-            paths.append(_trace_path(start, pixels, degrees))
+            paths.append(_trace_path(start, pixels, degrees))  # ruff: ignore[manual-list-comprehension]
 
     return paths
 

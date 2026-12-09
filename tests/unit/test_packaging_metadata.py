@@ -15,7 +15,7 @@ _GPL_CLASSIFIER = "License :: OSI Approved :: GNU General Public License v3 or l
 
 
 def test_project_license_is_gplv3_or_later() -> None:
-    """pyproject declares the same or-later grant that README documents."""
+    """Pyproject declares the same or-later grant that README documents."""
     pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
     assert pyproject["project"]["license"] == "GPL-3.0-or-later"

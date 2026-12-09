@@ -262,9 +262,9 @@ def _quadtree_cells(
         block = darkness[y0:y1, x0:x1]
         half = cell.size / 2.0
         if half >= min_px - _EPS and float(block.std()) > detail:
-            for dy in (0.0, half):
-                for dx in (0.0, half):
-                    stack.append(_Cell(cell.x0 + dx, cell.y0 + dy, half))
+            stack.extend(
+                _Cell(cell.x0 + dx, cell.y0 + dy, half) for dy in (0.0, half) for dx in (0.0, half)
+            )
         else:
             cells.append(cell)
     return cells

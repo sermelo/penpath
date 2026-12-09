@@ -179,6 +179,7 @@ class SketchLinesSettings(BaseModel):
     @field_validator("angle_range")
     @classmethod
     def validate_angle_range(cls, v: tuple[float, float]) -> tuple[float, float]:
+        """Check that the range has two ordered angles within +-360 degrees."""
         if len(v) != 2:
             raise ValueError("angle_range must be a tuple of 2 floats")
         min_angle, max_angle = v
@@ -189,6 +190,7 @@ class SketchLinesSettings(BaseModel):
         return v
 
     def model_post_init(self, __context: object) -> None:
+        """Reject settings whose paired limits are in the wrong order."""
         if self.min_length > self.max_length:
             raise ValueError("min_length must be <= max_length")
         if self.squiggle_min_length > self.squiggle_max_length:
@@ -238,19 +240,15 @@ def _box_mean(values: NDArray[np.float64], radius: int) -> NDArray[np.float64]:
     return total / (size * size)
 
 
-def _local_texture(
-    source: NDArray[np.float64],
-    radius: int,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return the local mean and standard deviation of the source luminance."""
+def _local_std(source: NDArray[np.float64], radius: int) -> NDArray[np.float64]:
+    """Return the local standard deviation of the source luminance."""
     mean = _box_mean(source, radius)
     variance = np.maximum(0.0, _box_mean(source * source, radius) - mean * mean)
-    return mean, np.sqrt(variance)
+    return np.sqrt(variance)
 
 
 def _tone_budgets(
     source: NDArray[np.float64],
-    mean: NDArray[np.float64],
     std: NDArray[np.float64],
     tone_coverage: float,
     tone_exponent: float,
@@ -647,7 +645,7 @@ def _tone_configuration(
     sample_step: int,
 ) -> _ToneConfiguration:
     """Decide whether the tone rule and the darkest-tone cap apply."""
-    _raw_mean, raw_std = _local_texture(working, max(2, sample_step))
+    raw_std = _local_std(working, max(2, sample_step))
     textured = bool(np.mean(raw_std >= 20.0) >= _TEXTURED_FRACTION)
     sparse_canvas = bool((working < _WHITE).any()) and bool(
         _NEARLY_BLANK_MEAN <= float(np.mean(working)) < _BLANK_CANVAS_MEAN
@@ -724,12 +722,11 @@ def _create_engine_state(
     canvas_avg = float(np.mean(working))
     ink_pixels = working < _WHITE
     sparse_canvas = bool(ink_pixels.any()) and _NEARLY_BLANK_MEAN <= canvas_avg < _BLANK_CANVAS_MEAN
-    local_mean, local_std = _local_texture(working, max(2, sample_step))
+    local_std = _local_std(working, max(2, sample_step))
     offsets = np.zeros_like(working)
     if tone.tone_rule:
         offsets = _tone_budgets(
             working,
-            local_mean,
             local_std,
             settings.tone_coverage,
             settings.tone_exponent,

@@ -240,12 +240,11 @@ def _keep_runs(
             merged[-1][1] = end
         else:
             merged.append([start, end])
-    kept = [
+    return [
         (start, end)
         for start, end in merged
         if start != end and (end - start) * sample_distance + _EPS >= min_length_px
     ]
-    return kept
 
 
 @dataclass
@@ -263,7 +262,7 @@ class _SerpentinePath:
     end: tuple[float, float]
 
 
-def hatch_strokes(
+def hatch_strokes(  # ruff: ignore[complex-structure]  # existing; split when next changed
     image: Image.Image,
     settings: HatchSettings,
     pixels_per_mm: float,

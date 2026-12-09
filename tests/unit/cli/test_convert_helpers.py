@@ -72,7 +72,8 @@ def _project(image: Path) -> Project:
 
 def _project_yaml(path: Path, image: Path, output: Path) -> None:
     path.write_text(
-        f"""version: 1
+        encoding="utf-8",
+        data=f"""version: 1
 image:
   path: "{image}"
   filters:
@@ -90,7 +91,7 @@ pfm:
   settings:
     seed: 42
 output_path: "{output}"
-"""
+""",
     )
 
 
