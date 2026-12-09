@@ -137,7 +137,8 @@ def estimate_plot_seconds(profile: MachineProfile, total: LayerMetrics) -> float
     """Estimate plot time from the profile's draw, travel and Z feeds.
 
     Z travel is one down and one up per stroke plus a final lift, over the
-    distance between ``z_up`` and ``z_down``.
+    distance between ``z_up`` and ``z_down``. A command-driven (servo) lift
+    adds no time, since its duration is not known.
 
     Parameters
     ----------
@@ -155,7 +156,10 @@ def estimate_plot_seconds(profile: MachineProfile, total: LayerMetrics) -> float
     travel_seconds = float(total["pen_up_travel_mm"]) / profile.feed.travel_mm_s
     stroke_count = int(total["num_strokes"])
     z_moves = 2 * stroke_count + 1 if stroke_count else 0
-    z_distance = z_moves * abs(profile.pen.z_up - profile.pen.z_down)
+    pen = profile.pen
+    if pen.uses_commands or pen.z_up is None or pen.z_down is None:
+        return draw_seconds + travel_seconds  # a servo lift's time is not known
+    z_distance = z_moves * abs(pen.z_up - pen.z_down)
     z_seconds = z_distance / profile.feed.effective_z_mm_s
     return draw_seconds + travel_seconds + z_seconds
 

@@ -18,6 +18,7 @@ HEADER_RE: Final = re.compile(r"penpath\s+gcode\s*(.*)", re.IGNORECASE)
 FIELD_RE: Final = re.compile(r"([a-z_]+)=(\S+)", re.IGNORECASE)
 LAYER_RE: Final = re.compile(r"\blayer\b.*\bpen=(.+)$", re.IGNORECASE)
 FRAME_RE: Final = re.compile(r"\bframe\b.*\bpen=(.+)$", re.IGNORECASE)
+PEN_STATE_RE: Final = re.compile(r"^\s*\S+\s*penpath pen (up|down)\b")
 COORDINATE_RE: Final = re.compile(r"^([XYZ])([-+]?(?:\d*\.\d+|\d+\.?))", re.IGNORECASE)
 PAGE_RE: Final = re.compile(
     r"^([-+]?(?:\d*\.\d+|\d+\.?))\s*x\s*([-+]?(?:\d*\.\d+|\d+\.?))$", re.IGNORECASE
@@ -49,6 +50,7 @@ class _Move:
     y: float | None = None
     z: float | None = None
     pen: str | None = None
+    down: bool | None = None
 
 
 def _number(text: str) -> float | None:
@@ -121,6 +123,10 @@ def _moves(text: str) -> list[_Move]:
         if frame is not None:
             moves.append(_Move(pen=frame.group(1).strip()))
             continue
+        state = PEN_STATE_RE.search(raw_line)
+        if state is not None:
+            moves.append(_Move(down=state.group(1) == "down"))
+            continue
         line = raw_line.split(";", 1)[0].strip()
         if not line:
             continue
@@ -192,7 +198,12 @@ def gcode_to_strokes(  # ruff: ignore[complex-structure]  # existing; split when
     else:
         origin = (0.0, 0.0)
     moves = _moves(text)
-    if header.z_touch is not None:
+    commands = any(move.down is not None for move in moves)
+    if commands:
+        # Command-driven lift: the pen markers set a virtual height, Z is ignored.
+        touch_z = 0.0
+        moves = [_Move(x=move.x, y=move.y, z=None, pen=move.pen, down=move.down) for move in moves]
+    elif header.z_touch is not None:
         touch_z = header.z_touch
     elif header.z_down is not None:
         touch_z = header.z_down
@@ -203,7 +214,7 @@ def gcode_to_strokes(  # ruff: ignore[complex-structure]  # existing; split when
     styles = pen_styles or {}
     strokes: list[PenStroke] = []
     position = (0.0, 0.0)
-    z = header.z_up if header.z_up is not None else touch_z
+    z = header.z_up if header.z_up is not None and not commands else touch_z + 1.0
     pen = "black"
     points: list[tuple[float, float]] = []
 
@@ -243,10 +254,15 @@ def gcode_to_strokes(  # ruff: ignore[complex-structure]  # existing; split when
         points.append(_to_page(last, page_size_mm, profile, origin))
 
     for move in moves:
+        if move.down is not None:
+            if not move.down:
+                finish()
+            z = touch_z if move.down else touch_z + 1.0
+            continue
         if move.pen is not None:
             finish()
             pen = move.pen
-            z = header.z_up if header.z_up is not None else touch_z + 1.0
+            z = header.z_up if header.z_up is not None and not commands else touch_z + 1.0
             continue
         if move.x is None and move.y is None:
             if move.z is not None:

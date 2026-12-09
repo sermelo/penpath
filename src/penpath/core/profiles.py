@@ -114,10 +114,16 @@ class FeedProfile(_ProfileModel):
 
 
 class PenProfile(_ProfileModel):
-    """Pen heights, optional ramp and optional command-driven up/down."""
+    """How the machine lifts and lowers the pen.
 
-    z_up: float
-    z_down: float
+    Either Z heights (``z_up``/``z_down``, the pen rides on a Z axis, as on a
+    3D printer with a pen holder) or commands (``up_code``/``down_code``, for
+    a servo or solenoid lift such as ``M3 S90``/``M5``). With commands, the Z
+    heights are optional and only used by pen-change steps that name them.
+    """
+
+    z_up: float | None = None
+    z_down: float | None = None
     z_touch: float | None = None
     z_hover: float | None = None
     ramp_mm: _MmNonNegative | None = None
@@ -125,8 +131,32 @@ class PenProfile(_ProfileModel):
     up_code: str | None = None
     down_code: str | None = None
 
+    @property
+    def uses_commands(self) -> bool:
+        """True when the pen moves with ``up_code``/``down_code``, not Z."""
+        return self.up_code is not None
+
+    @model_validator(mode="after")
+    def _check_lift(self) -> Self:
+        if (self.up_code is None) != (self.down_code is None):
+            raise ValueError("pen.up_code and pen.down_code must be set together")
+        if (self.z_up is None) != (self.z_down is None):
+            raise ValueError("pen.z_up and pen.z_down must be set together")
+        if self.up_code is None and self.z_up is None:
+            raise ValueError(
+                "pen needs z_up and z_down (Z-axis lift) or up_code and down_code "
+                "(servo or solenoid commands)"
+            )
+        if self.uses_commands and self.ramp_mm:
+            raise ValueError("pen.ramp_mm needs a Z-axis lift; remove it or the up/down codes")
+        return self
+
     @model_validator(mode="after")
     def _check_heights(self) -> Self:
+        if self.z_up is None or self.z_down is None:
+            if self.z_touch is not None or self.z_hover is not None:
+                raise ValueError("pen.z_touch and pen.z_hover need pen.z_up and pen.z_down")
+            return self
         if self.z_down >= self.z_up:
             raise ValueError("pen.z_down must be lower than pen.z_up")
         if self.z_touch is not None and not self.z_down <= self.z_touch <= self.z_up:

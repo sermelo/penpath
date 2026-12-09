@@ -1292,8 +1292,8 @@ pen:
   z_hover: 10.5                        # Z just above the paper before landing
   ramp_mm: 1.5                         # landing/lift distance (optional)
   touch_xy_mm: [190.0, 12.0]           # pen-space spot where the pen is set
-  up_code: null                        # machines needing a command, not a Z
-  down_code: null
+  up_code: null                        # servo/solenoid lift: command instead of z_up
+  down_code: null                      # ... and instead of z_down (set both or neither)
 
 gcode:
   comment_prefix: ";"
@@ -1336,11 +1336,11 @@ optional. `generic.yaml` is a smaller, complete profile.
 | `bed.invert_y` | `true` when machine Y grows up while SVG Y grows down. Defaults to `true`. |
 | `feed.travel_mm_s` / `feed.draw_mm_s` | G0 / G1 speed in mm per second; both must be positive. |
 | `feed.z_mm_s` | Z speed; falls back to `travel_mm_s` when omitted. |
-| `pen.z_up` / `pen.z_down` | Pen-up and pen-down Z; `z_down` must be lower than `z_up`. |
+| `pen.z_up` / `pen.z_down` | Pen-up and pen-down Z for a pen on a Z axis (a 3D printer with a pen holder, a Z-lift plotter); `z_down` must be lower than `z_up`. Not needed when `up_code`/`down_code` are set. |
 | `pen.z_touch` / `pen.z_hover` | Optional Z heights between down and up, used by the landing ramp and the pen change. |
 | `pen.ramp_mm` | Optional landing/lift distance; requires both `z_touch` and `z_hover`. |
 | `pen.touch_xy_mm` | Optional pen-space point where the pen is set during a pen change. |
-| `pen.up_code` / `pen.down_code` | Optional commands for machines that lift with a command instead of a Z move. |
+| `pen.up_code` / `pen.down_code` | Commands that raise and lower the pen on machines with a servo or solenoid lift (for example `M3 S30` / `M3 S90` on a GRBL plotter, or `M280 P0 S90` on Marlin), set together instead of the Z heights. Add a dwell such as `G4 P0.15` so the servo settles. Placeholders work. Every pen up and down, taps and pen-change steps `z: up` / `z: down` use them; the G-code writes a `; penpath pen up` / `down` comment before each so `penpath preview` can follow the pen. `ramp_mm` needs a Z lift. |
 | `gcode.comment_prefix` | Comment prefix, `";"` by default. |
 | `gcode.start` / `gcode.end` | Verbatim G-code written once at the top / bottom of the file. |
 | `gcode.layer_start` / `gcode.layer_end` | Verbatim G-code written before / after each layer's strokes. |
