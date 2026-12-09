@@ -5,6 +5,7 @@ image into clean, plot-ready SVG lines, lets you check the result on screen,
 and writes the G-code for your machine, all from one command line tool.
 It is free software (GPL-3.0-or-later).
 
+[![PyPI](https://img.shields.io/pypi/v/penpath.svg)](https://pypi.org/project/penpath/)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Build status](https://github.com/sermelo/penpath/workflows/CI/badge.svg)](https://github.com/sermelo/penpath/actions)
@@ -39,11 +40,10 @@ Every picture above is a simulated plot made by penpath from a photo; see
 
 ## Quickstart
 
-penpath needs Python 3.14 or newer. It is not on PyPI yet, so install it
-from GitHub:
+penpath needs Python 3.14 or newer:
 
 ```bash
-pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"
+pip install "penpath[vpype]"
 ```
 
 Then turn a photo into a drawing, look at it, and make the G-code:
@@ -136,16 +136,15 @@ the image model's terms).
 
 ## Installation
 
-### From GitHub
-
-penpath is not published on PyPI yet; install it straight from the repository:
+### From PyPI
 
 ```bash
-pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"
+pip install "penpath[vpype]"
 ```
 
-The `vpype` extra is optional: leave out `[vpype]` to install the core with no
-vpype dependency.
+The `vpype` extra is optional: `pip install penpath` installs the core with no
+vpype dependency. To try the latest unreleased code, install from GitHub
+instead: `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
 
 The `ml` extra (`penpath[ml]`, adds onnxruntime) is also optional:
 it lets `penpath depth` and `depth=auto` make depth maps with a small model
@@ -176,7 +175,7 @@ For best results (line merging, sorting, optimization), install the `vpype`
 extra, which pulls in [vpype](https://vpype.readthedocs.io/):
 
 ```bash
-pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"
+pip install "penpath[vpype]"
 ```
 
 Installing vpype directly with `pip install vpype` works too; the `test` extra
