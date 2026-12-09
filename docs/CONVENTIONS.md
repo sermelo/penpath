@@ -13,11 +13,13 @@
 | Package Manager | `uv` (preferred) or `pip` | `uv sync` for reproducible installs |
 | Build Backend | `hatchling` | `pyproject.toml` only, no `setup.py` |
 | Formatter | `ruff format` | 100-char line length |
-| Linter | `ruff check` | All rules enabled except `D` (docstrings) |
+| Linter | `ruff check` | Rule families in `pyproject.toml`, including numpy-style docstrings (`D`) for `src`, complexity (`C90`, max 15), unused arguments, blind `except`, commented-out code and pytest style |
 | Dead Code Detector | `vulture` | Min confidence 60 on `src/penpath`; only framework/API false positives whitelisted |
 | Type Checker | `mypy --strict` | No `ignore_errors`, no `Any` without comment |
 | Test Runner | `pytest` | Bare `pytest` runs the fast suite (`-m 'not slow'`); `pytest -m slow` runs the quality gates |
-| Pre-commit | `pre-commit` | `ruff format`, `ruff check`, `mypy`, `pytest` |
+| Duplicate code | `pylint` (duplicate-code only) | Fails on a copied block of 15+ lines in `src` |
+| Pre-commit | `pre-commit` | `.pre-commit-config.yaml`: `ruff format`, `ruff check`, `mypy`, `vulture` (tests run in CI) |
+| Package check | `twine check --strict` | Built wheel and sdist metadata render on PyPI |
 
 **CI Matrix**: Python 3.14 on Ubuntu latest
 

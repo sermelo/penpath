@@ -50,7 +50,7 @@ harder is not.
 - `docs/CONVENTIONS.md`: tooling, code style, typing, tests, versions.
 - `docs/TESTING.md`: how we prove features work, test data, tolerances.
 - `docs/CLI.md`: every command and option.
-- `BRANCH_PROTECTION_SETUP.md`: the branch protection ruleset on `main` and how to verify it.
+- `docs/BRANCH_PROTECTION.md`: the branch protection ruleset on `main` and how to verify it.
 - `src/penpath/core/`: the library (no CLI code). `src/penpath/cli/`: the command line, on top of `core`.
 
 ## Before you open a pull request
