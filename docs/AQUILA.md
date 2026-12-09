@@ -111,7 +111,7 @@ Taken from `reference/aquila_gcode/README.md` and `aquila_plot.py`
       against the usable area.
 - [ ] With `--frame`, the first pen-down stroke is the rectangle around the
       page. If `--frame-pause` is on, it stops with
-      `M0 Frame drawn: check paper position, press knob to plot`: check that all
+      `M0 Frame drawn: check paper position, then resume`: check that all
       four sides sit where you want the paper, then press the knob to plot the
       card. The summary's length, travel and time include the frame; its layer
       count does not.

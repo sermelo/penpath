@@ -183,6 +183,7 @@ from penpath.core.profiles import (
     list_profile_sources,
     list_profiles,
     load_profile,
+    profile_template,
     with_margin_mm,
 )
 from penpath.core.project import (
@@ -415,6 +416,7 @@ __all__ = [
     "posterize",
     "prepare_for_comparison",
     "preview",
+    "profile_template",
     "property_hatch_strokes",
     "remove_background",
     "render_contact_sheet",

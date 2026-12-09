@@ -744,7 +744,7 @@ to that corner (the overlap is clamped to the shorter side).
 
 Emission order: header/start block, the first layer's pen-change block when
 `mode: each`, the frame with the same ramp and Z heights, then
-`M0 Frame drawn: check paper position, press knob to plot` if `--frame-pause`
+`M0 Frame drawn: check paper position, then resume` if `--frame-pause`
 was given, then the real layers. No `M25` is emitted. By default the frame uses
 the first used pen with no extra change; `--frame-pen NAME` picks another, and
 `pen_change.mode` decides the changes (`each` changes before the frame and
@@ -985,6 +985,22 @@ PFMs.
 ```bash
 penpath info pfm sketch_lines
 penpath info pfm contour --format json
+```
+
+#### `penpath info profile NAME`
+
+```bash
+penpath info profile NAME [--as NEW_NAME]
+```
+
+Prints machine profile `NAME` (built-in or user) as a `profiles.yaml` entry
+named `NEW_NAME` (default `NAME`), ready to append to your profiles file and
+edit. Built-in profiles keep their file's comments; a user profile is written
+from its validated values. An unknown name is an error listing the available
+profiles. See [MACHINES.md](MACHINES.md).
+
+```bash
+penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
 ```
 
 #### `penpath info palette-match`
@@ -1248,16 +1264,20 @@ pen colours and pen widths stay in the reviewed SVG.
 ### Where profiles live
 
 - **Built-in**: one YAML file per machine in `src/penpath/presets/profiles/`;
-  the profile name is the file name. `generic` (plain Z-lifted plotter) and
-  `aquila` (pen offset, ramped landing, touch-spot pen change) ship today.
+  the profile name is the file name. `marlin_pen` (a 3D printer with a pen
+  holder: Z lift, landing ramp, a pause to set each pen), `servo` (servo or
+  solenoid lift with `up_code`/`down_code`), `generic` (plain Z-lift plotter)
+  and `aquila` (a tested `marlin_pen` with measured numbers) ship today. Set up
+  your own machine with [MACHINES.md](MACHINES.md).
 - **User**: `$XDG_CONFIG_HOME/penpath/profiles.yaml`, or
   `~/.config/penpath/profiles.yaml` when `XDG_CONFIG_HOME` is unset. One file
   holds several machines as a mapping; a user profile **overrides** a built-in
   of the same name.
 
 `penpath info profiles` lists both with their source, description, bed size and
-feeds; `penpath gcode` reads them through `--profile` and `--profiles`. Editing
-profiles is done by hand.
+feeds; `penpath gcode` reads them through `--profile` and `--profiles`.
+`penpath info profile NAME --as NEW_NAME` prints a profile as an entry to
+append to your profiles file and edit by hand; built-ins keep their comments.
 
 ### Complete example
 

@@ -188,7 +188,7 @@ def _positionals(argv: list[str]) -> list[str]:
 def _expected_output(parsed: ParsedCommand) -> str | None:
     """Return the file a command names, or None if it names no output file."""
     if parsed.stdout_to:
-        return parsed.stdout_to
+        return parsed.stdout_to.removeprefix("~/")
     for option in ("-o", "--output"):
         if option in parsed.argv:
             return parsed.argv[parsed.argv.index(option) + 1]
@@ -297,7 +297,10 @@ def test_readme_commands_run(workspace: Path) -> None:
         result = runner.invoke(main, parsed.argv)
         assert result.exit_code == 0, f"README command failed: {command}\n{result.output}"
         if parsed.stdout_to is not None:
-            (workspace / parsed.stdout_to).write_text(result.stdout, encoding="utf-8")
+            # "~/..." targets (a user's profiles file) land in the workspace too
+            target = workspace / parsed.stdout_to.removeprefix("~/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(result.stdout, encoding="utf-8")
         if parsed.stderr_to is not None:
             (workspace / parsed.stderr_to).write_text(result.stderr, encoding="utf-8")
         output = _expected_output(parsed)

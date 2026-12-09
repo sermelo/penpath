@@ -432,6 +432,51 @@ def load_profile(name: str, profiles_path: Path | None = None) -> MachineProfile
     raise UnknownProfileError(f"Unknown profile {name!r}. Available: {available}")
 
 
+def profile_template(
+    name: str, as_name: str | None = None, profiles_path: Path | None = None
+) -> str:
+    """Return a profile as a ``profiles.yaml`` entry, ready to append and edit.
+
+    A built-in profile keeps its file's comments, which explain each value. A
+    user profile is written out from its validated values.
+
+    Parameters
+    ----------
+    name : str
+        Profile to copy, built-in or user (a user profile wins).
+    as_name : str | None
+        Name for the copy; defaults to ``name``.
+    profiles_path : Path | None
+        Explicit user profiles file. Defaults to the XDG config location.
+
+    Returns
+    -------
+    str
+        YAML text: ``<as_name>:`` followed by the indented profile.
+
+    Raises
+    ------
+    UnknownProfileError
+        The name is not a built-in or a user profile.
+    InvalidProfileError
+        ``as_name`` is empty.
+    """
+    new_name = name if as_name is None else as_name
+    if not new_name.strip():
+        raise InvalidProfileError("The new profile name must not be empty")
+    path = profiles_path if profiles_path is not None else get_user_profiles_path()
+    profile = load_profile(name, path)  # raises for unknown or invalid profiles
+    builtin = _builtin_profiles().get(name)
+    if name not in _load_user_profiles(path) and builtin is not None:
+        lines = builtin.read_text(encoding="utf-8").splitlines()
+        body = [f"name: {new_name}" if line.startswith("name:") else line for line in lines]
+    else:
+        data = profile.model_dump(mode="json", exclude_none=True) | {"name": new_name}
+        body = yaml.safe_dump(data, sort_keys=False).splitlines()
+    indented = [f"  {line}" if line.strip() else "" for line in body]
+    return f"{new_name}:\n" + "\n".join(indented) + "\n"
+
+
 __all__ = [
     "PROFILE_FILE_VERSION",
     "BedProfile",
@@ -451,5 +496,6 @@ __all__ = [
     "list_profile_sources",
     "list_profiles",
     "load_profile",
+    "profile_template",
     "with_margin_mm",
 ]

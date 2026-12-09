@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Machine profiles can lift the pen with commands instead of Z moves: set `pen.up_code` and `pen.down_code` (for example a servo's `M3 S30` / `M3 S90`) and leave out the Z heights. `penpath gcode` writes them for every pen up and down, and `penpath preview` follows them. The fields existed but were ignored before.
+- Built-in machine templates `marlin_pen` (any Marlin 3D printer with a pen holder) and `servo` (servo or solenoid lift), next to `generic` and the tested `aquila`.
+- `penpath info profile NAME --as NEW_NAME` prints a profile, comments included, to copy into your profiles file.
+- `docs/MACHINES.md`: how to set up your own machine.
 
 ### Added
 

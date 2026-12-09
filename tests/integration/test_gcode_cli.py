@@ -740,7 +740,7 @@ def test_gcode_margin_help_names_the_option(runner: CliRunner) -> None:
 
     assert result.exit_code == 0
     assert "--margin" in result.stdout
-    assert "is allowed but not recommended on the Aquila" in " ".join(result.stdout.split())
+    assert "0 is allowed but leaves no room for clips" in " ".join(result.stdout.split())
 
 
 def test_gcode_margin_end_to_end_from_the_shell(tmp_path: Path) -> None:

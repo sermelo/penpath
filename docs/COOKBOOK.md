@@ -136,21 +136,23 @@ penpath gcode plot.svg --profile generic --dry-run > plot.gcode
 # one pen-change block before each layer that follows the first
 penpath convert photo.jpg -o palette_plot.svg --palette stabilo_88 -s seed=42
 penpath gcode palette_plot.svg --profile generic -o palette_plot.gcode
-# The built-in aquila profile drives a Voxelab Aquila with a pen holder: it parks the page
-# against the usable corner, ramps each landing and pauses to set every pen.
-# Its 10 mm safety margin leaves about 177 x 171 mm of usable area, so lay the
-# card out on a 170x170 mm page:
+# The marlin_pen template drives a 3D printer with a pen holder: it parks the
+# page against the usable corner, ramps each landing and pauses to set every
+# pen. Copy it under your own name and set your bed and pen offset first
+# (docs/MACHINES.md); aquila is the same idea with measured numbers.
 penpath convert photo.jpg -o card.svg --paper 170x170 -s seed=42
-penpath gcode card.svg --profile aquila -o card.gcode
+penpath gcode card.svg --profile marlin_pen -o card.gcode
+# A servo plotter uses up/down commands instead of Z moves
+penpath gcode card.svg --profile servo -o servo.gcode
 # A page slightly past the usable area is fitted by default, with a warning on
 # stderr; add --no-fit to keep the strict error instead
 penpath gcode card.svg --profile aquila
 # Place the page at a named spot or an exact pen-space lower-left corner; with
-# neither, the profile decides (Aquila: front-right, generic/ramped: origin)
-penpath gcode card.svg --profile aquila --place center -o centred.gcode
-penpath gcode card.svg --profile aquila --at 20,20 -o corner.gcode
+# neither, the profile's bed.page.placement decides
+penpath gcode card.svg --profile marlin_pen --place center -o centred.gcode
+penpath gcode card.svg --profile marlin_pen --at 20,20 -o corner.gcode
 # Plot a frame around the page first, then pause to check the paper position
-penpath gcode card.svg --profile aquila --place center --frame --frame-pause -o framed.gcode
+penpath gcode card.svg --profile marlin_pen --place center --frame --frame-pause -o framed.gcode
 penpath preview framed.gcode -o framed.png
 
 # Check the G-code without a machine: the PNG shows the bed, the page and the

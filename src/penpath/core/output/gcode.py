@@ -29,7 +29,7 @@ FIT_TOLERANCE_MM: Final = 0.05
 PLACEMENT_EPSILON_MM: Final = 1e-6
 DEFAULT_FRAME_MARGIN_MM: Final = 2.0
 FRAME_OVERLAP_MM: Final = 2.0
-FRAME_PAUSE_MESSAGE: Final = "Frame drawn: check paper position, press knob to plot"
+FRAME_PAUSE_MESSAGE: Final = "Frame drawn: check paper position, then resume"
 PEN_UP_MARK: Final = "penpath pen up"
 """Comment written before ``pen.up_code`` so a preview can follow a command-driven pen."""
 PEN_DOWN_MARK: Final = "penpath pen down"

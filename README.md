@@ -246,7 +246,7 @@ penpath preview plot.svg -o preview.png --travel
 penpath evaluate photo.jpg plot.svg
 
 # G-code: centre the page, draw a frame first and pause to check the paper
-penpath gcode card.svg --profile aquila --place center --frame --frame-pause -o framed.gcode
+penpath gcode card.svg --profile marlin_pen --place center --frame --frame-pause -o framed.gcode
 ```
 
 ---
@@ -1030,21 +1030,28 @@ penpath config edit      # Open in $EDITOR
 
 ### Machine profiles
 
-Machine profiles hold bed, feed and pen values for a plotter. Two built-ins
-ship: `generic` (a plain Z-lifted plotter) and `aquila` (the Voxelab Aquila with
-a pen offset, a ramped landing and a touch-spot pen change; its machine numbers
-come from a plotting script proven on the real machine, plus penpath's own 10 mm
-safety margin). The Aquila profile pauses for each pen with `M0`; never use
-`M25` to pause on this firmware. List the built-ins
-and your own machines with `penpath info profiles`, which shows each machine's
-safety margin; `penpath gcode --margin MM` overrides that margin for one run.
-The file format and an example are in
-[docs/CLI.md](docs/CLI.md#machine-profile-format).
+A machine profile holds everything about one machine: bed, reach, speeds, how
+the pen goes up and down (Z axis or servo commands) and what happens at a pen
+change. Templates ship for the common cases:
 
-For the full image → SVG → reviewed preview → G-code → SD card → plot operator
-path on the Aquila, including the machine checklist and the equivalence check
-against that reference script, see [docs/AQUILA.md](docs/AQUILA.md). A small
-runnable version is in [`examples/aquila/`](examples/aquila/).
+- `marlin_pen`: a Marlin 3D printer with a pen holder on the toolhead (Z lift,
+  landing ramp, a pause to set each pen).
+- `servo`: a pen plotter with a servo or solenoid lift (`up_code`/`down_code`).
+- `generic`: a plain Z-lift plotter.
+- `aquila`: a Voxelab Aquila with measured numbers, tested on the real machine.
+
+Copy one under your own name and edit it:
+
+```bash
+penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+penpath info profiles
+```
+
+[docs/MACHINES.md](docs/MACHINES.md) walks through setting up a machine (bed,
+pen offset, pen heights, a first test plot). The file format is in
+[docs/CLI.md](docs/CLI.md#machine-profile-format), and
+[docs/AQUILA.md](docs/AQUILA.md) is a full worked example on one printer, with
+a runnable version in [`examples/aquila/`](examples/aquila/).
 
 ---
 
