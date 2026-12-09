@@ -1,42 +1,153 @@
 # penpath
 
-Free software that takes you from an image to a finished pen plot: simple by default, customizable when needed. Use it as a Python library, from the command line, or through AI agents.
+**Turn any photo into a drawing a pen plotter can draw.** penpath converts an
+image into clean, plot-ready SVG lines, lets you check the result on screen,
+and writes the G-code for your machine, all from one command line tool.
+It is free software (GPL-3.0-or-later).
 
-[![Python versions](https://img.shields.io/pypi/pyversions/penpath.svg)](https://pypi.org/project/penpath/)
-[![License](https://img.shields.io/pypi/l/penpath.svg)](LICENSE)
+[![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Build status](https://github.com/sermelo/penpath/workflows/CI/badge.svg)](https://github.com/sermelo/penpath/actions)
 
----
+| Image-model engraving | `flow_hatch` | `spiral_sawtooth` | Multi-pen palette |
+|:---:|:---:|:---:|:---:|
+| ![Santa engraving drawn with sketch_squares](docs/images/llm-input/santa_engraving_plot.png) | ![Santa drawn with flow_hatch](docs/images/flow-hatch/flow_hatch_plot.png) | ![Santa drawn as one sawtooth spiral](docs/images/spiral-sawtooth/spiral_sawtooth_plot.png) | ![Christmas tree drawn with a Stabilo palette](docs/images/palette/palette_plot.png) |
+| `squiggle` | `engraving:swirl` | `tsp` (one line) | `patch_hatch` |
+| ![Santa drawn with squiggle](docs/images/squiggle/squiggle_plot.png) | ![Santa engraving with swirl layout](docs/images/engraving/santa_swirl.png) | ![Santa drawn as one continuous line](docs/images/tsp/tsp_plot.png) | ![Santa drawn with patch_hatch](docs/images/patch-hatch/patch_hatch_plot.png) |
+
+Every picture above is a simulated plot made by penpath from a photo; see
+[how each one was made](#one-example-per-algorithm).
+
+## Why penpath
+
+- **Thirteen drawing styles** (we call them PFMs): sketchy hatching, flowing
+  cross-hatching, engraving lines, stippling, spirals, squiggles, one
+  continuous line, and more. Each comes with ready-made presets.
+- **Simple by default, deep when you want it**: `penpath convert photo.jpg`
+  gives a good result; every setting can be tuned from the command line or a
+  YAML project file.
+- **Multi-colour plots**: split a colour photo across your real pens (for
+  example a Stabilo set), one SVG layer per pen.
+- **See it before you plot it**: render a preview, compare every style on one
+  contact sheet, and score how close the plot is to the photo.
+- **Straight to the machine**: turn the SVG into G-code for a pen plotter or a
+  3D printer with a pen holder, with pen-change pauses and a frame to check
+  the paper position.
+- **Reproducible**: the same seed and settings always give the same file.
+- **For people, scripts and AI agents**: a CLI, a Python library and JSON
+  output.
 
 ## Quickstart
 
+penpath needs Python 3.14 or newer. It is not on PyPI yet, so install it
+from GitHub:
+
 ```bash
-# Install
-pip install penpath
-
-# Convert a photo to SVG (uses default settings)
-penpath convert photo.jpg
-# → photo_plot.svg
-
-# View the result in a browser or send to your plotter
+pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"
 ```
 
-That's it! You now have a plottable SVG optimized for pen plotting.
+Then turn a photo into a drawing, look at it, and make the G-code:
+
+```bash
+# Photo -> plot-ready SVG (photo_plot.svg)
+penpath convert photo.jpg
+
+# Render what the plot will look like
+penpath preview photo_plot.svg -o photo_preview.png
+
+# SVG -> G-code for a generic machine
+penpath gcode photo_plot.svg --profile generic -o photo.gcode
+```
+
+## Try different styles
+
+Pick a drawing style with `--pfm`, a preset with `name:preset`, and a pen and
+paper size:
+
+```bash
+# Flowing cross-hatching that follows the shapes in the photo
+penpath convert photo.jpg -o flow.svg --pfm flow_hatch
+
+# Engraving lines that swirl around the picture
+penpath convert photo.jpg -o swirl.svg --pfm engraving:swirl
+
+# The whole picture as one continuous line
+penpath convert photo.jpg -o line.svg --pfm tsp
+
+# A thicker pen on A4 paper
+penpath convert photo.jpg -o bold.svg --pen bold --paper a4
+
+# Several colours: one layer per Stabilo pen
+penpath convert photo.jpg -o colour.svg --palette stabilo_88
+```
+
+Not sure which style suits your photo? Draw all of them on one contact sheet:
+
+```bash
+penpath compare photo.jpg -o all_styles.png
+```
+
+Run `penpath info pfms` to list every style and preset, and see the
+[command cookbook](#command-cookbook) for every option.
+
+## Best results: let an image model draw the engraving first
+
+What has worked best on real portraits is to prepare the input before penpath
+sees it: remove the background, then ask an image model (for example Gemini)
+to redraw the photo as a black-and-white pen-and-ink engraving with
+cross-hatching. The model does the artistic part (which lines describe the
+face, where the shading goes, what to leave white), and penpath only has to
+follow lines that are already there.
+
+1. **Remove the background.** Any tool works (the image model itself, an image
+   editor or a background-removal service). A plain white background plots as
+   paper; a busy or dark one gets hatched.
+2. **Ask for an engraving.** A prompt along these lines: *"Redraw this photo as
+   a black-and-white pen-and-ink engraving with fine cross-hatching, white
+   background, no grey wash, keep the face exactly as in the photo."* Check
+   the face: image models can drift from the real likeness, so regenerate
+   until it is right.
+3. **Flatten transparency onto white.** penpath reads transparent pixels as
+   black, so a cut-out PNG with an alpha channel turns its background into
+   solid hatching. Flatten it first, for example
+   `magick engraving_cutout.png -background white -flatten engraving.png`.
+4. **Convert with a preset that keeps strokes off the white areas**, so
+   isolated details (eyes, glasses, mouth) are drawn as separate islands with
+   no lines across the skin:
+
+```bash
+penpath convert engraving.png -o santa.svg --pfm sketch_squares:clean -s bridge_contrast=0.3 -s seed=42
+```
+
+The same settings on the original photo and on the image-model engraving of
+it (the engraving is committed at
+[docs/images/llm-input/santa_engraving.jpg](docs/images/llm-input/santa_engraving.jpg),
+made with Gemini from the free Santa fixture):
+
+| Original photo | Photo converted directly | Image-model engraving | Engraving converted |
+|:--------------:|:------------------------:|:---------------------:|:-------------------:|
+| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![Photo converted directly](docs/images/llm-input/santa_photo_direct_plot.png) | ![Gemini engraving of the Santa photo](docs/images/llm-input/santa_engraving.jpg) | ![Engraving converted with sketch_squares:clean](docs/images/llm-input/santa_engraving_plot.png) |
+| The source photo, dark background. | The dark background and coat become dense hatching and the face loses its lines. | Background removed and flattened on white; lines and cross-hatching drawn by the model. | Glasses, eyes, smile and beard read clearly; the white areas stay paper. |
+
+Make sure you may use the photo and the generated image (the people in it and
+the image model's terms).
 
 ---
 
 ## Installation
 
-### From PyPI (recommended)
+### From GitHub
+
+penpath is not published on PyPI yet; install it straight from the repository:
 
 ```bash
-pip install "penpath[vpype]"
+pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"
 ```
 
-The `vpype` extra is optional: `pip install penpath` installs the core with no
+The `vpype` extra is optional: leave out `[vpype]` to install the core with no
 vpype dependency.
 
-The `ml` extra (`pip install "penpath[ml]"`, adds onnxruntime) is also optional:
+The `ml` extra (`penpath[ml]`, adds onnxruntime) is also optional:
 it lets `penpath depth` and `depth=auto` make depth maps with a small model
 downloaded on first use (see [Depth fade](#depth-fade-optional-depth-map)).
 
@@ -65,7 +176,7 @@ For best results (line merging, sorting, optimization), install the `vpype`
 extra, which pulls in [vpype](https://vpype.readthedocs.io/):
 
 ```bash
-pip install "penpath[vpype]"
+pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"
 ```
 
 Installing vpype directly with `pip install vpype` works too; the `test` extra
@@ -108,7 +219,10 @@ See [docs/CLI.md](docs/CLI.md) for complete reference.
 
 ---
 
-## Basic Usage
+## Command cookbook
+
+Every option, one example each. For the full reference see
+[docs/CLI.md](docs/CLI.md).
 
 ```bash
 # Simple conversion with defaults
@@ -514,52 +628,9 @@ Before the LUC-53 algorithm fix the same photo produced a much smaller, sparser
 plot (SSIM 0.4917, only 41% of the placement width covered). Compare the
 [before preview](docs/images/sketch-lines/photo_before.png) and the enforced floors in
 the [gate table](docs/TESTING.md#enforced-gates).
-
-### Best results: let an image model draw the engraving first
-
-What has worked best on real portraits is to prepare the input before penpath
-sees it: remove the background, then ask an image model (for example Gemini)
-to redraw the photo as a black-and-white pen-and-ink engraving with
-cross-hatching. The model does the artistic part (which lines describe the
-face, where the shading goes, what to leave white), and penpath only has to
-follow lines that are already there.
-
-1. **Remove the background.** Any tool works (the image model itself, an image
-   editor or a background-removal service). A plain white background plots as
-   paper; a busy or dark one gets hatched.
-2. **Ask for an engraving.** A prompt along these lines: *"Redraw this photo as
-   a black-and-white pen-and-ink engraving with fine cross-hatching, white
-   background, no grey wash, keep the face exactly as in the photo."* Check
-   the face: image models can drift from the real likeness, so regenerate
-   until it is right.
-3. **Flatten transparency onto white.** penpath reads transparent pixels as
-   black, so a cut-out PNG with an alpha channel turns its background into
-   solid hatching. Flatten it first, for example
-   `magick engraving_cutout.png -background white -flatten engraving.png`.
-4. **Convert with a preset that keeps strokes off the white areas**, so
-   isolated details (eyes, glasses, mouth) are drawn as separate islands with
-   no lines across the skin:
-
-```bash
-penpath convert engraving.png -o santa.svg --pfm sketch_squares:clean -s bridge_contrast=0.3 -s seed=42
-```
-
-The same settings on the original photo and on the image-model engraving of
-it (the engraving is committed at
-[docs/images/llm-input/santa_engraving.jpg](docs/images/llm-input/santa_engraving.jpg),
-made with Gemini from the free Santa fixture):
-
-| Original photo | Photo converted directly | Image-model engraving | Engraving converted |
-|:--------------:|:------------------------:|:---------------------:|:-------------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![Photo converted directly](docs/images/llm-input/santa_photo_direct_plot.png) | ![Gemini engraving of the Santa photo](docs/images/llm-input/santa_engraving.jpg) | ![Engraving converted with sketch_squares:clean](docs/images/llm-input/santa_engraving_plot.png) |
-| The source photo, dark background. | The dark background and coat become dense hatching and the face loses its lines. | Background removed and flattened on white; lines and cross-hatching drawn by the model. | Glasses, eyes, smile and beard read clearly; the white areas stay paper. |
-
-Make sure you may use the photo and the generated image (the people in it and
-the image model's terms).
-
 ### One example per algorithm
 
-All nine use the free [Santa portrait](tests/fixtures/images/reference/santa.jpg)
+All ten use the free [Santa portrait](tests/fixtures/images/reference/santa.jpg)
 as the source. Presets were picked after opening the rendered previews: the
 hatching and contour read as a face, stipple keeps the beard as paper, and
 `spiral_sawtooth:fine` is the cleanest of that PFM's three presets (an abstract
@@ -1212,7 +1283,7 @@ Output SVG (mm, one layer per used pen, written by penpath)
 ## Requirements
 
 - Python ≥ 3.14
-- `vpype` (optional, for best output) — `pip install "penpath[vpype]"`
+- `vpype` (optional, for best output): the `vpype` extra, see [Installation](#installation)
 - System dependencies for `shapely` (GEOS) — usually via wheels
 
 ---
