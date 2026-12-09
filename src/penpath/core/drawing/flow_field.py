@@ -115,7 +115,7 @@ class OrientationField:
     confidence: NDArray[np.float64]
 
     def direction(self, x: float, y: float) -> tuple[float, float]:
-        """Unit direction at a point, bilinearly interpolated.
+        """Return the unit direction at a point, bilinearly interpolated.
 
         Interpolation is done on doubled-angle vectors, so directions near 0
         and near pi blend correctly. The sign of the result is arbitrary: the
@@ -311,7 +311,7 @@ class StreamlineSettings:
     occupancy_scale: float = 2.0
 
 
-def trace_streamlines(
+def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split when next changed
     field: OrientationField,
     spacing_px: NDArray[np.float64],
     settings: StreamlineSettings,

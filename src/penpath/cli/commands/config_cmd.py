@@ -69,10 +69,10 @@ def config_edit(path: str | None) -> None:
         subprocess.run([editor, str(config_path)], check=True)
     except subprocess.CalledProcessError as e:
         click.echo(f"Editor exited with code {e.returncode}", err=True)
-        raise click.Abort() from e
+        raise click.Abort from e
     except FileNotFoundError:
         click.echo(f"Editor '{editor}' not found. Set EDITOR environment variable.", err=True)
-        raise click.Abort() from None
+        raise click.Abort from None
 
     click.echo(f"Edited config file at {config_path}")
 

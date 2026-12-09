@@ -656,9 +656,13 @@ def _emit_stroke(
     if _is_tap(pen_points):
         x, y = _nozzle(pen_points[0], profile)
         touch = profile.pen.z_touch if profile.pen.z_touch is not None else profile.pen.z_down
-        lines.append(f"G0 X{_format_mm(x)} Y{_format_mm(y)}{feed_travel}")
-        lines.append(f"G0 Z{_format_mm(touch)}{feed_z}")
-        lines.append(f"G0 Z{_format_mm(profile.pen.z_up)}{feed_z}")
+        lines.extend(
+            (
+                f"G0 X{_format_mm(x)} Y{_format_mm(y)}{feed_travel}",
+                f"G0 Z{_format_mm(touch)}{feed_z}",
+                f"G0 Z{_format_mm(profile.pen.z_up)}{feed_z}",
+            )
+        )
         return lines, pen_is_down
     feed = f" F{line_values['feed_draw']}"
     lead = lead_in_mm(profile)
@@ -670,8 +674,12 @@ def _emit_stroke(
             _check_pen_point(point, profile, usable)
         first, first_z = ramp_path[0]
         first_x, first_y = _nozzle(first, profile)
-        lines.append(f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}")
-        lines.append(f"G0 Z{_format_mm(first_z)}{feed_z}")
+        lines.extend(
+            (
+                f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}",
+                f"G0 Z{_format_mm(first_z)}{feed_z}",
+            )
+        )
         for point_index, (point, z) in enumerate(ramp_path[1:]):
             x, y = _nozzle(point, profile)
             suffix = feed if point_index == 0 else ""
@@ -680,8 +688,12 @@ def _emit_stroke(
     else:
         points = [_nozzle(point, profile) for point in pen_points]
         first_x, first_y = points[0]
-        lines.append(f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}")
-        lines.append(f"G0 Z{_format_mm(profile.pen.z_down)}{feed_z}")
+        lines.extend(
+            (
+                f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}",
+                f"G0 Z{_format_mm(profile.pen.z_down)}{feed_z}",
+            )
+        )
         pen_is_down = True
         for point_index, point in enumerate(points[1:]):
             suffix = feed if point_index == 0 else ""

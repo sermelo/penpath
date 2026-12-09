@@ -96,15 +96,14 @@ def simplify_line(
     # Ensure we always return a LineString
     if simplified.geom_type == "LineString":
         return simplified  # type: ignore[return-value]
-    elif simplified.geom_type == "Point":
+    if simplified.geom_type == "Point":
         # If simplification collapses to a point, return a minimal line
         coords = list(line.coords)
         if len(coords) >= 2:
             return LineString([coords[0], coords[-1]])
         return line
-    else:
-        # Fallback: return original line
-        return line
+    # Fallback: return original line
+    return line
 
 
 def simplify(

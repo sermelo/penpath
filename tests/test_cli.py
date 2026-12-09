@@ -529,8 +529,7 @@ class TestInfoCommand:
             "  bed:\n    size_mm: [300.0, 200.0]\n    margin_mm: 10\n"
             "  feed:\n    travel_mm_s: 120.0\n    draw_mm_s: 40.0\n"
             "  pen:\n    z_up: 7.0\n    z_down: 1.0\n"
-            + "shop_plotter:\n  description: The small plotter\n"
-            + _USER_PROFILE,
+            "shop_plotter:\n  description: The small plotter\n" + _USER_PROFILE,
             encoding="utf-8",
         )
 
@@ -789,6 +788,7 @@ class TestMainModule:
             [sys.executable, "-m", "penpath", "--help"],
             capture_output=True,
             text=True,
+            check=False,
             cwd=self.CWD,
         )
         assert result.returncode == 0
@@ -802,6 +802,7 @@ class TestMainModule:
             [penpath_script, "--help"],
             capture_output=True,
             text=True,
+            check=False,
             cwd=self.CWD,
         )
         assert result.returncode == 0

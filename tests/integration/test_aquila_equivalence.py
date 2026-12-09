@@ -1,4 +1,4 @@
-"""Regression check that penpath's Aquila G-code matches sergio's reference script.
+"""Regression check that penpath's Aquila G-code matches the reference script.
 
 Source: sermelo/penpath, branch aquila-gcode-reference,
 ``reference/aquila_gcode/svg_plot.py`` + ``aquila_plot.py``. The reference output
@@ -111,7 +111,7 @@ def _penpath_text() -> str:
     """Emit the two-layer SVG through the built-in profile with its margin removed."""
     page_size = get_svg_paper_size(SVG)
     assert page_size is not None
-    # Sergio's reference script ran without a safety margin; the shipped profile keeps 10 mm.
+    # The reference script ran without a safety margin; the shipped profile keeps 10 mm.
     profile = with_margin_mm(load_profile("aquila"), 0.0)
     return build_gcode(parse_svg_layers(SVG), profile, page_size)
 

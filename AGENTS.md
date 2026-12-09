@@ -120,13 +120,13 @@ job reports but doesn't block.
   `gh pr view <number> --json mergeStateStatus`, then `gh pr merge <number> --squash`.
 - **If GitHub refuses a merge for another reason, don't work around it.** No admin
   override, no changing branch protection or the workflow, no disabling
-  a check. Write the exact error in the task and hand it back to sergio.
+  a check. Write the exact error in the task and hand it back to the maintainer.
 - **If CI fails for a reason outside your change** (broken `main`, a
   flaky test, a missing dependency), say so in the task with the failing
   job and error line. Don't merge anyway. Fixing a red `main` comes
   before new feature work.
 - Don't weaken CI to make a check pass (skipping tests, loosening
-  lint, removing a job) unless sergio asks for it in a task.
+  lint, removing a job) unless the maintainer asks for it in a task.
 
 ## Dependencies
 
