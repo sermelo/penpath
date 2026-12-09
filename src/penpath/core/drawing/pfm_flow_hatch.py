@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -31,13 +32,17 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from shapely import LineString
 from skimage.filters import gaussian
 
+from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.flow_field import (
+    OrientationField,
     StreamlineSettings,
     orientation_field,
     trace_streamlines,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
     from PIL import Image
 
 PALETTE_ANGLE_STEP_DEG = 30.0
@@ -307,6 +312,85 @@ def with_angle_offset(settings: FlowHatchSettings, degrees: float) -> FlowHatchS
     return settings.model_copy(update={"default_angle": angle})
 
 
+def trace_families(
+    field: OrientationField,
+    count: NDArray[np.int64],
+    spacing_px: NDArray[np.float64],
+    family_angles: Sequence[float],
+    streamline: StreamlineSettings,
+    *,
+    rng: random.Random,
+    link_distance_px: float | None,
+    shape_lines: Callable[[list[NDArray[np.float64]]], list[NDArray[np.float64]]] | None = None,
+) -> list[LineString]:
+    """Trace one family of streamlines per angle and return them as strokes.
+
+    Shared by Flow Hatch and Property Hatch. Family ``k`` covers the pixels
+    where ``count > k``, at that pixel's spacing, turned ``family_angles[k]``
+    degrees from the field direction.
+
+    Parameters
+    ----------
+    field : OrientationField
+        Direction field the lines follow.
+    count : NDArray[np.int64]
+        Number of families each pixel gets (from :func:`family_spacing`).
+    spacing_px : NDArray[np.float64]
+        Line spacing per pixel, in working pixels.
+    family_angles : Sequence[float]
+        Degrees added to the field direction, one per family, light to dark.
+    streamline : StreamlineSettings
+        Tracing parameters; ``angle_offset`` is set per family.
+    rng : random.Random
+        Breaks ties in the seed order, so the result is reproducible.
+    link_distance_px : float or None
+        Join line ends up to this far apart (the last family only half as
+        far); None leaves lines unlinked.
+    shape_lines : callable, optional
+        Applied to each family's traced lines before linking.
+
+    Returns
+    -------
+    list[LineString]
+        Simplified strokes, family by family, light to dark.
+    """
+    families = len(family_angles)
+    strokes: list[LineString] = []
+    for index, angle in enumerate(family_angles):
+        family_px = np.where(count > index, spacing_px, 0.0)
+        active = np.flatnonzero(family_px.ravel() > 0.0)
+        if active.size == 0:
+            continue
+        # Fallback seeds: densest areas first, ties in a seeded random order.
+        keys = [(float(family_px.flat[i]), rng.random()) for i in active.tolist()]
+        order = np.asarray(
+            [i for _, i in sorted(zip(keys, active.tolist(), strict=True))], dtype=np.int64
+        )
+        lines = trace_streamlines(
+            field,
+            family_px,
+            replace(streamline, angle_offset=math.radians(angle)),
+            seed_order=order,
+        )
+        if shape_lines is not None:
+            lines = shape_lines(lines)
+        if link_distance_px is not None:
+            # Connectors must lie under a later family; the last family links
+            # only short gaps inside its own (darkest) area.
+            last = index + 1 >= families
+            lines = link_lines(
+                lines,
+                count,
+                families if last else index + 2,
+                link_distance_px * (0.5 if last else 1.0),
+            )
+        for line in lines:
+            stroke = cast(LineString, LineString(line).simplify(0.2))
+            if stroke.length > 0.0:
+                strokes.append(stroke)
+    return strokes
+
+
 def flow_hatch_strokes(
     image: Image.Image,
     settings: FlowHatchSettings,
@@ -337,18 +421,8 @@ def flow_hatch_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError(
-            "pixels_per_mm must be a positive number; pass the working image's "
-            "pixels per paper millimetre (for example 10.0)"
-        )
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError(
-            "pen_width_mm must be a positive number; pass the pen tip width in "
-            "millimetres (for example 0.3)"
-        )
-    gray = image.convert("L") if image.mode != "L" else image
-    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    check_scale(pixels_per_mm, pen_width_mm)
+    darkness = darkness_map(image)
     height, width = darkness.shape
     if height < 2 or width < 2 or float(darkness.max()) <= settings.min_tone:
         return []
@@ -377,49 +451,21 @@ def flow_hatch_strokes(
         fill_sigma_px=settings.fill * pixels_per_mm if settings.fill > 0.0 else None,
         default_angle=math.radians(settings.default_angle),
     )
-    step_px = max(0.1, settings.step * pixels_per_mm)
-    spacing_px = spacing_mm * pixels_per_mm
-    rng = random.Random(settings.seed if settings.seed is not None else 0)
-
-    strokes: list[LineString] = []
-    for index, angle in enumerate(settings.family_angles):
-        family_px = np.where(count > index, spacing_px, 0.0)
-        active = np.flatnonzero(family_px.ravel() > 0.0)
-        if active.size == 0:
-            continue
-        # Fallback seeds: densest areas first, ties in a seeded random order.
-        keys = [(float(family_px.flat[i]), rng.random()) for i in active.tolist()]
-        order = np.asarray(
-            [i for _, i in sorted(zip(keys, active.tolist(), strict=True))], dtype=np.int64
-        )
-        lines = trace_streamlines(
-            field,
-            family_px,
-            StreamlineSettings(
-                step_px=step_px,
-                test_ratio=settings.test_ratio,
-                max_turn=math.radians(min(179.0, settings.max_turn * settings.step)),
-                min_length_px=settings.min_length * pixels_per_mm,
-                max_length_px=settings.max_length * pixels_per_mm,
-                angle_offset=math.radians(angle),
-            ),
-            seed_order=order,
-        )
-        if settings.link_ends:
-            # Connectors must lie under a later family; the last family links
-            # only short gaps inside its own (darkest) area.
-            last = index + 1 >= families
-            lines = link_lines(
-                lines,
-                count,
-                families if last else index + 2,
-                settings.link_distance * pixels_per_mm * (0.5 if last else 1.0),
-            )
-        for line in lines:
-            stroke = cast(LineString, LineString(line).simplify(0.2))
-            if stroke.length > 0.0:
-                strokes.append(stroke)
-    return strokes
+    return trace_families(
+        field,
+        count,
+        spacing_mm * pixels_per_mm,
+        settings.family_angles,
+        StreamlineSettings(
+            step_px=max(0.1, settings.step * pixels_per_mm),
+            test_ratio=settings.test_ratio,
+            max_turn=math.radians(min(179.0, settings.max_turn * settings.step)),
+            min_length_px=settings.min_length * pixels_per_mm,
+            max_length_px=settings.max_length * pixels_per_mm,
+        ),
+        rng=random.Random(settings.seed if settings.seed is not None else 0),
+        link_distance_px=settings.link_distance * pixels_per_mm if settings.link_ends else None,
+    )
 
 
 __all__ = [
@@ -428,5 +474,6 @@ __all__ = [
     "family_thresholds",
     "flow_hatch_strokes",
     "link_lines",
+    "trace_families",
     "with_angle_offset",
 ]

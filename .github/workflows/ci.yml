@@ -42,6 +42,9 @@ jobs:
       - name: Run vulture
         run: uv run vulture
 
+      - name: Check for duplicated code
+        run: uv run pylint src/penpath
+
   typecheck:
     name: Type Check (mypy)
     runs-on: ubuntu-latest

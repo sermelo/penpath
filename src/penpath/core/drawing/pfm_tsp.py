@@ -19,6 +19,8 @@ from pydantic import BaseModel, Field
 from scipy.spatial import cKDTree  # type: ignore[import-untyped]
 from shapely import LineString
 
+from penpath.core.drawing.common import check_scale, darkness_map
+
 if TYPE_CHECKING:
     from PIL import Image
 
@@ -70,8 +72,7 @@ class TSPSettings(BaseModel):
 
 def _weights(image: Image.Image, settings: TSPSettings) -> NDArray[np.float64]:
     """Dot density weight per pixel: stretched darkness raised to ``tone_gamma``."""
-    gray = image.convert("L") if image.mode != "L" else image
-    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    darkness = darkness_map(image)
     span = max(1e-6, 1.0 - settings.min_tone)
     return np.asarray(
         np.clip((darkness - settings.min_tone) / span, 0.0, 1.0) ** settings.tone_gamma,
@@ -257,16 +258,7 @@ def tsp_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError(
-            "pixels_per_mm must be a positive number; pass the working image's "
-            "pixels per paper millimetre (for example 10.0)"
-        )
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError(
-            "pen_width_mm must be a positive number; pass the pen tip width in "
-            "millimetres (for example 0.3)"
-        )
+    check_scale(pixels_per_mm, pen_width_mm)
     weights = _weights(image, settings)
     height, width = weights.shape
     spacing_px = settings.point_spacing * pixels_per_mm
