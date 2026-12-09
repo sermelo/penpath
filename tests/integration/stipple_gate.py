@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import click
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from PIL import Image
 from shapely import LineString
 from sketch_lines_gate import (
@@ -33,7 +33,6 @@ from sketch_lines_gate import (
     write_blank_svg,
 )
 
-from penpath.cli.main import main as cli_main
 from penpath.core import (
     compute_machine_cost,
     get_image_placement,
@@ -198,16 +197,10 @@ def plot_cost(strokes: Sequence[PenStroke], max_strokes: int) -> PlotCost:
 
 def convert_preset(image_path: Path, preset: str, output: Path) -> None:
     """Convert one reference with a built-in stipple preset through the real CLI."""
-    result = CliRunner().invoke(
-        cli_main,
+    result = run_gate_convert(
+        image_path,
+        output,
         [
-            "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-            "--max-coverage",
-            "1",
-            str(image_path),
-            "-o",
-            str(output),
             "--pfm",
             preset,
             "--paper",
@@ -223,7 +216,7 @@ def convert_preset(image_path: Path, preset: str, output: Path) -> None:
             "-s",
             f"seed={SEED}",
         ],
-        env={"XDG_CONFIG_HOME": str(output.parent / "config")},
+        config_dir=output.parent,
     )
     if result.exit_code != 0:
         raise RuntimeError(

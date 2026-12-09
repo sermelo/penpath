@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import click
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from PIL import Image, ImageDraw
 from sketch_lines_gate import (
     PX_PER_MM,
@@ -31,7 +31,6 @@ from sketch_lines_gate import (
 )
 from stipple_gate import geometry_problems, plot_cost, working_image_size, write_random_svg
 
-from penpath.cli.main import main as cli_main
 from penpath.core import (
     compute_machine_cost,
     get_image_placement,
@@ -97,16 +96,10 @@ def convert_preset(
 ) -> float:
     """Convert one image with a hatch preset through the real CLI; return seconds."""
     start = time.monotonic()
-    result = CliRunner().invoke(
-        cli_main,
+    result = run_gate_convert(
+        image_path,
+        output,
         [
-            "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-            "--max-coverage",
-            "1",
-            str(image_path),
-            "-o",
-            str(output),
             "--pfm",
             preset,
             "--paper",
@@ -119,7 +112,7 @@ def convert_preset(
             "--quiet",
             *extra,
         ],
-        env={"XDG_CONFIG_HOME": str(output.parent / "config")},
+        config_dir=output.parent,
     )
     elapsed = time.monotonic() - start
     if result.exit_code != 0:

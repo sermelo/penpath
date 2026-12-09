@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import click
 import numpy as np
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from PIL import Image
 from sketch_lines_gate import (
     PX_PER_MM,
@@ -30,7 +30,6 @@ from sketch_lines_gate import (
     simulate_plot,
 )
 
-from penpath.cli.main import main
 from penpath.core import compute_machine_cost
 
 if TYPE_CHECKING:
@@ -148,23 +147,17 @@ def measure_sweep(work_dir: Path, sweep: Sequence[float] = SWEEP) -> list[FillRe
         original = figures[name]
         for max_fill in sweep:
             svg_path = work_dir / f"{name}_{max_fill:g}.svg"
-            result = CliRunner().invoke(
-                main,
+            result = run_gate_convert(
+                work_dir / f"{name}.png",
+                svg_path,
                 [
-                    "convert",
-                    # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-                    "--max-coverage",
-                    "1",
-                    str(work_dir / f"{name}.png"),
-                    "-o",
-                    str(svg_path),
                     "--no-auto-equalize",
                     "--pfm-setting",
                     f"seed={SEED}",
                     "--pfm-setting",
                     f"max_fill={max_fill:g}",
                 ],
-                env={"XDG_CONFIG_HOME": str(work_dir / "config")},
+                config_dir=work_dir,
             )
             if result.exit_code != 0:
                 raise RuntimeError(

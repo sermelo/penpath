@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from PIL import Image
 from sketch_squares_gate import (
     PRESETS,
@@ -122,16 +123,10 @@ def test_user_can_convert_and_preview_every_preset(tmp_path: Path) -> None:
     for preset in PRESETS:
         svg_path = tmp_path / f"santa_{preset}.svg"
         png_path = tmp_path / f"santa_{preset}.png"
-        converted = runner.invoke(
-            cli_main,
+        converted = run_gate_convert(
+            REFERENCE_DIR / "santa.jpg",
+            svg_path,
             [
-                "convert",
-                # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-                "--max-coverage",
-                "1",
-                str(REFERENCE_DIR / "santa.jpg"),
-                "-o",
-                str(svg_path),
                 "--pfm",
                 f"sketch_squares:{preset}",
                 "-s",
@@ -141,6 +136,7 @@ def test_user_can_convert_and_preview_every_preset(tmp_path: Path) -> None:
                 "--no-vpype",
                 "--quiet",
             ],
+            config_dir=tmp_path,
         )
         assert converted.exit_code == 0, converted.output
         previewed = runner.invoke(
