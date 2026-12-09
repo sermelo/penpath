@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "penpath"
 version = "0.1.0"
-description = "Photo to plottable SVG CLI"
+description = "Turn photos into pen-plotter drawings: plot-ready SVG, previews and G-code"
 dynamic = ["readme"]
 requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
@@ -13,11 +13,20 @@ license-files = ["LICENSE"]
 authors = [
     {name = "Sergio Merino", email = "sergio.merino.a@gmail.com"}
 ]
+keywords = ["pen plotter", "plotter", "svg", "gcode", "generative art", "hatching", "vpype"]
 classifiers = [
     "Development Status :: 3 - Alpha",
+    "Environment :: Console",
     "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.14",
+    "Topic :: Artistic Software",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+    "Typing :: Typed",
 ]
 dependencies = [
     "typer>=0.12,<1",

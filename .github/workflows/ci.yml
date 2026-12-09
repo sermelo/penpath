@@ -227,8 +227,11 @@ jobs:
       - name: Sync dependencies
         run: uv sync --extra dev
 
-      - name: Build wheel
-        run: uv build --wheel
+      - name: Build wheel and sdist
+        run: uv build
+
+      - name: Check package metadata (what PyPI will show)
+        run: uvx twine check --strict dist/*
 
       - name: Verify wheel contents
         run: |
