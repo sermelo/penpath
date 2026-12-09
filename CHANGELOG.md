@@ -7,18 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - 2026-12-09
 
-- Machine profiles can lift the pen with commands instead of Z moves: set `pen.up_code` and `pen.down_code` (for example a servo's `M3 S30` / `M3 S90`) and leave out the Z heights. `penpath gcode` writes them for every pen up and down, and `penpath preview` follows them. The fields existed but were ignored before.
-- Built-in machine templates `marlin_pen` (any Marlin 3D printer with a pen holder) and `servo` (servo or solenoid lift), next to `generic` and the tested `aquila`.
-- `penpath info profile NAME --as NEW_NAME` prints a profile, comments included, to copy into your profiles file.
-- `docs/MACHINES.md`: how to set up your own machine.
+First release on PyPI.
 
 ### Added
 
+- `penpath convert`: photo to plot-ready SVG with thirteen pen follower modules (`sketch_lines`, `sketch_squares`, `contour`, `stipple`, `spiral_sawtooth`, `hatch`, `patch_hatch`, `tsp`, `squiggle`, `engraving`, `flow_hatch`, `property_hatch`, `depth_blend_hatch`) and their presets, image filters, saved looks, pen and paper presets, multi-pen palettes with one SVG layer per pen, YAML project files and seeded, reproducible output.
+- `penpath preview`, `compare` and `evaluate`: simulated plot images, a contact sheet of every PFM and preset, and likeness, tone and machine-cost scores.
+- `penpath gcode`: SVG to G-code for converted 3D printers and pen plotters, with machine profiles for a Z-axis or servo/solenoid pen lift, page placement, pen-change pauses and an optional frame to check the paper position. Built-in templates `marlin_pen` (any Marlin printer with a pen holder), `servo`, `generic` and the tested `aquila`; `penpath info profile NAME --as NEW_NAME` copies one to edit, and [docs/MACHINES.md](docs/MACHINES.md) explains the setup.
+- `penpath depth` (optional `ml` extra): depth maps for `depth_fade` and depth-aware hatching.
+- `penpath info` and `penpath config`.
 - `sketch_squares:clean` preset: `crosshatch-grid` with `white_threshold=0.5`, so strokes stop at light areas such as skin instead of drawing lines across them to reach isolated dark parts (eyes, mouths). The `white_threshold` help now says it controls this.
 - `bridge_contrast` setting for `sketch_lines` and `sketch_squares`: a stroke stops before areas more than that much lighter than the pixel it started on, so it no longer draws lines across lighter skin or mid grey to reach isolated dark parts (eyes, mouths). Off by default (1.0); 0.25 - 0.4 suits portraits.
 
 ### Changed
 
 - Declare the package licence as GPL-3.0-or-later so the published metadata matches the GPLv3 text in [LICENSE](LICENSE).
+
+[Unreleased]: https://github.com/sermelo/penpath/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/sermelo/penpath/releases/tag/v0.1.0
