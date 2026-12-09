@@ -29,6 +29,7 @@ from shapely import LineString, MultiPoint, Polygon, voronoi_polygons
 from shapely.affinity import scale as scale_geometry
 from shapely.geometry import box
 
+from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.flow_field import orientation_field, structure_tensor
 
 if TYPE_CHECKING:
@@ -227,12 +228,6 @@ class _Cell:
     x0: float
     y0: float
     size: float
-
-
-def _darkness(image: Image.Image) -> NDArray[np.float64]:
-    """Return darkness ``1 - L/255`` of the image as float64."""
-    gray = image.convert("L") if image.mode != "L" else image
-    return 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
 
 
 def _quadtree_cells(
@@ -468,18 +463,9 @@ def patch_hatch_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError(
-            "pixels_per_mm must be a positive number; pass the working image's "
-            "pixels per paper millimetre (for example 10.0)"
-        )
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError(
-            "pen_width_mm must be a positive number; pass the pen tip width in "
-            "millimetres (for example 0.3)"
-        )
+    check_scale(pixels_per_mm, pen_width_mm)
 
-    darkness = _darkness(image)
+    darkness = darkness_map(image)
     height, width = darkness.shape
     spacing_mm = max(settings.spacing, pen_width_mm)
     thresholds = (

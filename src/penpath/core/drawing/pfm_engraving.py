@@ -38,6 +38,7 @@ from skimage.filters import gaussian
 from skimage.measure import find_contours
 from skimage.transform import resize as _resize
 
+from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.outline import OutlineSettings, outline_strokes
 
 if TYPE_CHECKING:
@@ -261,18 +262,8 @@ def engraving_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError(
-            "pixels_per_mm must be a positive number; pass the working image's "
-            "pixels per paper millimetre (for example 10.0)"
-        )
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError(
-            "pen_width_mm must be a positive number; pass the pen tip width in "
-            "millimetres (for example 0.3)"
-        )
-    gray = image.convert("L") if image.mode != "L" else image
-    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    check_scale(pixels_per_mm, pen_width_mm)
+    darkness = darkness_map(image)
     height, width = darkness.shape
     if height < 2 or width < 2 or float(darkness.max()) <= settings.min_tone:
         return []
@@ -300,7 +291,7 @@ def engraving_strokes(
     outlines: list[LineString] | None = None
     if settings.layout == "contour":
         outlines = outline_strokes(
-            gray,
+            image.convert("L"),
             OutlineSettings(
                 blur_sigma=min(10.0, 0.6 * pixels_per_mm),
                 low_threshold=settings.edge_low,
