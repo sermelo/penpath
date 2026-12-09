@@ -867,7 +867,7 @@ default in palette mode. Palette order only assigns colours and breaks ties
 between equally light pens:
 
 ```bash
-# Photo -> SVG with one layer per used pen (the Christmas-card workflow)
+# Photo -> SVG with one layer per used pen
 penpath convert photo.jpg -o card.svg --palette stabilo_88 -s seed=42
 
 # The black key edge layer is on in palette mode; turn it off if you want only colours
@@ -1033,7 +1033,7 @@ penpath config edit      # Open in $EDITOR
 Machine profiles hold bed, feed and pen values for a plotter. Two built-ins
 ship: `generic` (a plain Z-lifted plotter) and `aquila` (the Voxelab Aquila with
 a pen offset, a ramped landing and a touch-spot pen change; its machine numbers
-come from sergio's `aquila-gcode-reference` script, plus penpath's own 10 mm
+come from a plotting script proven on the real machine, plus penpath's own 10 mm
 safety margin). The Aquila profile pauses for each pen with `M0`; never use
 `M25` to pause on this firmware. List the built-ins
 and your own machines with `penpath info profiles`, which shows each machine's
@@ -1043,7 +1043,7 @@ The file format and an example are in
 
 For the full image → SVG → reviewed preview → G-code → SD card → plot operator
 path on the Aquila, including the machine checklist and the equivalence check
-against sergio's reference script, see [docs/AQUILA.md](docs/AQUILA.md). A small
+against that reference script, see [docs/AQUILA.md](docs/AQUILA.md). A small
 runnable version is in [`examples/aquila/`](examples/aquila/).
 
 ---
