@@ -88,7 +88,7 @@ penpath compare photo.jpg -o all_styles.png
 ```
 
 Run `penpath info pfms` to list every style and preset, and see the
-[command cookbook](#command-cookbook) for every option.
+[command cookbook](docs/COOKBOOK.md) for every option.
 
 ## Best results: let an image model draw the engraving first
 
@@ -219,224 +219,34 @@ See [docs/CLI.md](docs/CLI.md) for complete reference.
 
 ---
 
-## Command cookbook
+## Common options
 
-Every option, one example each. For the full reference see
-[docs/CLI.md](docs/CLI.md).
+The options you will reach for most. The [command cookbook](docs/COOKBOOK.md)
+has every option with an example, and [docs/CLI.md](docs/CLI.md) is the full
+reference.
 
 ```bash
-# Simple conversion with defaults
-penpath convert input.jpg
-
-# Custom output path (positional argument or -o/--output; give only one)
-penpath convert input.jpg output.svg
-penpath convert input.jpg -o output.svg
-
-# Apply image filters before drawing
+# Prepare the image: filters run in order before drawing
 penpath convert photo.jpg -f grayscale -f "posterize:levels=4,dither=floyd_steinberg"
 
-# Tonal range is normalized automatically; images already spanning at least
-# 7/8 of 0-255 are left alone. Keep the original tones with:
-penpath convert photo.jpg --no-auto-equalize
+# Tune a style's settings (list them with: penpath info pfm sketch_lines)
+penpath convert photo.jpg -s line_density=0.5 -s seed=42
 
-# Stretch a flat photo even when it has a few extreme pixels; or equalise it
-penpath convert photo.jpg --auto-levels-clip 0.5
-penpath convert photo.jpg -f clahe:clip_limit=0.02
+# Portraits: no strokes across light skin to reach eyes and mouths
+penpath convert photo.jpg --pfm sketch_squares:clean -s bridge_contrast=0.3
 
-# Black never becomes solid ink: cap real coverage (default 80%, 1 turns it off)
-penpath convert photo.jpg --max-coverage 0.7
+# Paper size, fit (fill crops to cover the page) and margin in mm
+penpath convert photo.jpg --paper 190x190 --fit fill --margin 5
 
-# Measure the drawn ink against the image's tone and redraw with the difference fixed
-penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
-
-# Property Hatch: per-pixel density, direction and length, with optional depth
-penpath convert face.jpg --pfm property_hatch:depth -s depth=face_depth.png -o depth-look.svg
-
-# Depth Blend Hatch: blend the photo with an inverted, contrast-stretched depth map
-penpath convert face.jpg --pfm depth_blend_hatch:default -s depth=face_depth.png -o depth-blend.svg
-penpath convert face.jpg --pfm depth_blend_hatch:crosshatch -s depth=face_depth.png -o depth-cross.svg
-
-# Spread a dark or flat photo evenly over the algorithm's own tone steps
-penpath convert photo.jpg --pfm hatch:crosshatch --equalize-levels
-
-# Palette mode masks pale paper as no ink by default; tune or override it:
-penpath convert photo.jpg --palette stabilo_88 --background-threshold 6
-penpath convert photo.jpg --palette stabilo_88 --no-background
-penpath convert photo.jpg --pen fine --background
-
-# The default local paper field follows lighting gradients and shadows; the
-# global method uses one detected colour (with a lower cut-off it leaves a pale
-# gradient as ink, which is the regression the local field fixes):
-penpath convert photo.jpg --palette stabilo_88 --background-method local
-penpath convert photo.jpg --palette stabilo_88 --background-method global --background-threshold 5
-
-# Muted colour photos can be boosted before the palette split (1.0 is off):
-penpath convert photo.jpg --palette stabilo_88 --palette-adapt
-penpath convert photo.jpg --palette stabilo_88 --saturation 2.0
-
-# Saved looks: sketch (the default), directional hatch, or clean outlines
-penpath convert photo.jpg --style sketch -o sketch.svg
-penpath convert photo.jpg --style hatch -o hatch.svg
-penpath convert photo.jpg --style outline -o outline.svg
-
-# Adjust PFM (Sketch Lines) settings; -s wins over a look's value
-penpath convert photo.jpg -s line_density=0.5 -s max_fill=90 -s seed=42
-
-# Near-white source pixels stay blank paper; 1.0 opts out of the white pen lift
-penpath convert photo.jpg -s white_threshold=0.9 -o white-lift.svg
-penpath convert photo.jpg --pfm sketch_squares -s white_threshold=0.9 -o squares-white.svg
-
-# Keep at least 15% of the darkest source tones uninked (1.0 opts out)
-penpath convert photo.jpg -s max_tone_ink=0.85 -o hatched-dark.svg
-
-# Grid hatching bends short strokes into a structured, graphic page; presets set the look
-penpath convert photo.jpg --pfm sketch_squares -s seed=42
-penpath convert photo.jpg --pfm sketch_squares:crosshatch-grid -s seed=42
-# clean: no strokes across light areas, so eyes and mouths are drawn as islands
-penpath convert photo.jpg --pfm sketch_squares:clean -s seed=42
-
-# Keep each stroke in the dark area it starts in: no lines across lighter skin
-# or mid grey to reach eyes and mouths (sketch_lines and sketch_squares; 1.0 = off)
-penpath convert photo.jpg --pfm sketch_squares -s bridge_contrast=0.3 -o no-bridges.svg
-
-# Spiral Sawtooth draws one continuous line; rings are round by default (shape=circle)
-penpath convert photo.jpg --pfm spiral_sawtooth:fine -s ring_spacing=4 -o spiral.svg
-# cover grows the round rings into all four corners; ellipse keeps the old stretched look
-penpath convert photo.jpg --pfm spiral_sawtooth -s shape=cover -o spiral-cover.svg
-penpath convert photo.jpg --pfm spiral_sawtooth -s shape=ellipse -o spiral-ellipse.svg
-
-# Hatch lays down straight, millimetre-spaced lines (not --style hatch)
-penpath convert photo.jpg --pfm hatch:crosshatch -o hatch.svg
-# Fit the tone bands to a flat photo's own range
-penpath convert photo.jpg --pfm hatch:crosshatch -s auto_thresholds=true -o fitted.svg
-
-# Patch Hatch: hand-drawn cross-hatching in small patches that follow the edges
-penpath convert photo.jpg --pfm patch_hatch -s seed=42 -o patch_hatch.svg
-
-# TSP art: one continuous line through darkness-weighted dots (one pen lift)
-penpath convert photo.jpg --pfm tsp -s seed=42 -o tsp.svg
-
-# Squiggle: one wavy line per row, taller and tighter waves in dark areas
-penpath convert photo.jpg --pfm squiggle -o squiggle.svg
-# Engraving: parallel lines that get thicker in dark areas (straight, swirl, contour or ridge)
-penpath convert photo.jpg --pfm engraving -o engraving.svg
-
-# Opt into the full tonal range (solid black areas included)
-penpath convert photo.jpg -s max_fill=100 -o full-range.svg
-
-# Choose pen and paper
-penpath convert photo.jpg --pen fine --paper a4
-
-# Paper fit: contain (the default), cover and crop, or use the --dpi pixel size
-penpath convert photo.jpg -o fit.svg --paper 190x190 --fit fit
-penpath convert photo.jpg -o fill.svg --paper 190x190 --fit fill
-penpath convert photo.jpg -o none.svg --paper 190x190 --fit none --dpi 300
-
-# Override margins for one run: one value or top,right,bottom,left
-penpath convert photo.jpg -o margin.svg --paper 190x190 --margin 5
-penpath convert photo.jpg -o sides.svg --paper 190x190 --margin 20,5,20,5
-
-# Skip vpype (faster, less optimized)
-penpath convert photo.jpg --no-vpype
-
-# Preview the simulated plot as an image
-penpath preview plot.svg -o preview.png --px-per-mm 10
-# Also show pen-up travel as thin light lines (default stays ink-only)
-penpath preview plot.svg -o travel_preview.png --travel
-
-# Evaluate whole-page and ink-only SSIM, machine cost and ink coverage
-penpath evaluate photo.jpg plot.svg
-penpath evaluate photo.jpg plot.svg --json | jq '{likeness, masked_likeness}'
-
-# Turn the reviewed SVG into G-code for a machine profile (stdout stays empty)
-penpath gcode plot.svg --profile generic -o plot.gcode
-penpath gcode plot.svg --profile generic --dry-run > plot.gcode
-# A multi-pen SVG becomes one G-code layer per used pen, in layer order, with
-# one pen-change block before each layer that follows the first
-penpath convert photo.jpg -o palette_plot.svg --palette stabilo_88 -s seed=42
-penpath gcode palette_plot.svg --profile generic -o palette_plot.gcode
-# The built-in aquila profile drives sergio's Voxelab Aquila: it parks the page
-# against the usable corner, ramps each landing and pauses to set every pen.
-# Its 10 mm safety margin leaves about 177 x 171 mm of usable area, so lay the
-# card out on a 170x170 mm page:
-penpath convert photo.jpg -o card.svg --paper 170x170 -s seed=42
-penpath gcode card.svg --profile aquila -o card.gcode
-# A page slightly past the usable area is fitted by default, with a warning on
-# stderr; add --no-fit to keep the strict error instead
-penpath gcode card.svg --profile aquila
-# Place the page at a named spot or an exact pen-space lower-left corner; with
-# neither, the profile decides (Aquila: front-right, generic/ramped: origin)
-penpath gcode card.svg --profile aquila --place center -o centred.gcode
-penpath gcode card.svg --profile aquila --at 20,20 -o corner.gcode
-# Plot a frame around the page first, then pause to check the paper position
-penpath gcode card.svg --profile aquila --place center --frame --frame-pause -o framed.gcode
-penpath preview framed.gcode -o framed.png
-
-# Check the G-code without a machine: the PNG shows the bed, the page and the
-# same ink as the SVG preview
-penpath preview plot.gcode -o gcode_preview.png
-```
-
-`preview` and `evaluate` take either `--px-per-mm` (pixels per millimetre) or
-`--dpi` (real dots per inch, divided by 25.4); the two flags are mutually
-exclusive. `preview` defaults to 4 px/mm (about 101 DPI) and `evaluate` to 96
-DPI (96/25.4 px/mm). A render above 40 MP is refused before any image is
-allocated with `Render too large: ... above the 40 MP limit`; pass `--force`
-to override that guard only (invalid values are still rejected). The flag on
-`penpath convert --dpi` is different: it sets the drawn image size with
-`--fit none`.
-
-### Working resolution
-
-Large photos are downscaled before drawing, so they take tens of seconds rather
-than hours: a 12 MP photo on 190x190 mm paper with a 0.4 mm pen converted in
-11.49 s on our VPS, and the reference `photo.jpg` with the default A4/0.3 mm
-settings took 56 s. The `docs/TESTING.md#nightly-workload` section times a
-reference `photo.jpg` convert. Penpath uses one pixel per pen width on the
-longest side of the paper (`paper_longest_side_mm / pen_width_mm`, clamped to
-256–1024 px) and never enlarges the source. Pixel-valued Sketch Lines settings
-(`min_length`, `max_length`, `sample_step`) are interpreted in working-image
-pixels and are
-not scaled. The chosen size is printed on stderr and recorded in the SVG
-metadata; the image rectangle on the page is unchanged. Override it with
-`--max-resolution` or keep all source pixels with `--no-downscale`:
-
-```bash
-penpath convert photo.jpg --paper 190x190 --pen 0.4
-# Working resolution: 475x358 px (source 4080x3072 px, scale 0.116)
-
+# Large photos are downscaled for speed; set the working size yourself
 penpath convert photo.jpg --max-resolution 800
-penpath convert photo.jpg --no-downscale
-penpath info image photo.jpg  # shows the resolution penpath would plan
-```
 
-Because the resolution comes from the paper, a smaller page **recomposes** the
-image rather than shrinking an existing drawing: the same 0.4 mm pen cannot fit
-the larger stroke set on less paper. To reproduce a reviewed drawing at a
-smaller size, pin the working resolution with `--max-resolution`; with the same
-settings the strokes are identical and only the page scale changes:
+# Check the result: preview with pen-up travel, then score the likeness
+penpath preview plot.svg -o preview.png --travel
+penpath evaluate photo.jpg plot.svg
 
-```bash
-penpath convert photo.jpg -o large.svg --paper 190x107,0 --pen "0.4,#000000,fineliner" -s seed=42
-penpath convert photo.jpg -o small.svg --paper 130x73,0 --pen "0.4,#000000,fineliner" -s seed=42 --max-resolution 475
-```
-
-### Progress and quiet mode
-
-`convert` keeps stdout empty and reports progress on stderr. On a terminal it
-shows a live bar; redirected to a log it writes one flushed line per stage, so
-the log fills in while the command runs:
-
-```bash
-penpath convert photo.jpg 2>convert.log
-# [1/6] Loading image... done in 0.1 s
-# [2/6] Downscaling image... done in 1.4 s
-# ...
-# [6/6] Exporting SVG... done in 0.1 s
-# Done in 20.9 s
-# ✓ SVG saved to: photo_plot.svg
-
-penpath convert photo.jpg --quiet  # no stderr output; errors still shown
+# G-code: centre the page, draw a frame first and pause to check the paper
+penpath gcode card.svg --profile aquila --place center --frame --frame-pause -o framed.gcode
 ```
 
 ---

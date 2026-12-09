@@ -1,6 +1,6 @@
-"""Guard: every ``penpath`` command in README.md must still run.
+"""Guard: every ``penpath`` command in README.md and docs/COOKBOOK.md must still run.
 
-The README is read from the repository root. Only top-level commands in fenced
+Both files are read from the repository root. Only top-level commands in fenced
 ``bash`` blocks are extracted; indented lines belong to shell examples such as
 the ``for`` loop and are out of scope, as are the pip/uv/git install lines and
 ``bash scripts/nightly.sh`` (they are not ``penpath`` commands). Commands piped
@@ -31,6 +31,17 @@ from penpath.core.models import ImageRef, Paper, Pen, Project, SketchLinesPFM
 from penpath.core.project import save_yaml
 
 _README = Path(__file__).resolve().parents[2] / "README.md"
+_COOKBOOK = _README.parent / "docs" / "COOKBOOK.md"
+
+
+def _documented_commands() -> list[str]:
+    """Commands from the README first, then the cookbook, in reading order."""
+    return [
+        command
+        for doc in (_README, _COOKBOOK)
+        for command in _bash_commands(doc.read_text(encoding="utf-8"))
+    ]
+
 
 # Only commands that need an external tool or download are skipped. The keys are normalised
 # shlex output, so prose edits and trailing comments do not create drift. Any
@@ -80,6 +91,8 @@ _VALUE_OPTIONS = frozenset(
         "--place",
         "--at",
         "--format",
+        "--fit",
+        "--margin",
     }
 )
 
@@ -267,12 +280,12 @@ def _pregenerate(runner: CliRunner) -> None:
 
 
 def test_readme_commands_run(workspace: Path) -> None:
-    """Every non-skipped ``penpath`` command in the README must exit 0."""
+    """Every non-skipped ``penpath`` command in the README and cookbook must exit 0."""
     runner = CliRunner()
     _pregenerate(runner)
 
-    commands = _bash_commands(_README.read_text(encoding="utf-8"))
-    assert commands, f"No penpath commands found in {_README}"
+    commands = _documented_commands()
+    assert commands, "No penpath commands found in README.md or docs/COOKBOOK.md"
     normalized = {_normalize(command) for command in commands}
     assert set(_SKIPPED) <= normalized, "Stale README skip entry; remove it"
 
@@ -369,6 +382,6 @@ class TestReadmeCommandParsing:
         assert _expected_output(_parse("penpath gcode plot.svg --profile generic")) == "plot.gcode"
 
     def test_skip_list_is_external_only_and_matches_the_readme(self) -> None:
-        normalized = {_normalize(command) for command in _bash_commands(_README.read_text())}
+        normalized = {_normalize(command) for command in _documented_commands()}
         assert set(_SKIPPED) <= normalized
         assert all("jq" in key or "depth" in key for key in _SKIPPED)
