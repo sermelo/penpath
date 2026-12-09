@@ -21,6 +21,7 @@ from penpath.core import (
     get_pfm_description,
     list_profile_sources,
     load_profile,
+    profile_template,
 )
 from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.load import load_image
@@ -436,6 +437,27 @@ def info_profiles(fmt: str) -> None:
         _print_profile_table(profile_data)
     else:
         _output_format({"profiles": profile_data}, fmt)
+
+
+@info_group.command(name="profile")
+@click.argument("name")
+@click.option(
+    "--as",
+    "as_name",
+    metavar="NEW_NAME",
+    help="Name for the copy (default: NAME).",
+)
+def info_profile(name: str, as_name: str | None) -> None:
+    """Print machine profile NAME as a profiles.yaml entry to copy and edit.
+
+    Built-in profiles keep their comments. Start your own machine from one:
+
+        penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+    """
+    try:
+        click.echo(profile_template(name, as_name), nl=False)
+    except ProfileError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 @info_group.command(name="filters")

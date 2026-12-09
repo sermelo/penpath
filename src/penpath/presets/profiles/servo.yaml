@@ -1,0 +1,44 @@
+# A pen plotter that lifts the pen with a servo (for example a GRBL plotter
+# with the servo on the spindle PWM pin). A starting point: copy it with
+#   penpath info profile servo --as my_plotter >> ~/.config/penpath/profiles.yaml
+# then set your bed size and the commands your firmware uses to move the
+# servo. Test the up and down commands by hand before the first plot.
+version: 1
+name: servo
+description: Pen plotter with a servo pen lift (template; set bed and up/down commands)
+
+bed:
+  size_mm: [210.0, 297.0]        # drawing area of your plotter
+  margin_mm: 5.0
+  page:
+    placement: fixed
+    origin_mm: [0.0, 0.0]
+  invert_y: true                 # machine Y grows away from you; SVG Y grows down
+
+feed:
+  travel_mm_s: 100.0
+  draw_mm_s: 50.0
+
+pen:
+  up_code: |                     # GRBL spindle PWM; Marlin uses e.g. M280 P0 S30
+    M3 S30
+    G4 P0.2
+  down_code: |
+    M3 S90
+    G4 P0.2
+
+gcode:
+  comment_prefix: ";"
+  start: |
+    G21
+    G90
+  end: |
+    G0 X0 Y0 F{feed_travel}
+  layer_start: ""
+  layer_end: ""
+
+pen_change:
+  mode: between
+  steps:
+    - {z: up}
+    - {pause: ""}

@@ -121,7 +121,7 @@ def _print_warnings(result: GcodeResult) -> None:
     default=None,
     help=(
         "Override the profile safety margin for this run in mm; "
-        "0 is allowed but not recommended on the Aquila."
+        "0 is allowed but leaves no room for clips or a misplaced sheet."
     ),
 )
 @click.option(
@@ -152,7 +152,7 @@ def _print_warnings(result: GcodeResult) -> None:
     help=(
         "Place the page at a named spot on the usable area: center, front-right, "
         "front-left, back-right, back-left or origin. The effective default is the "
-        "profile's bed.page.placement (aquila: front-right; generic/ramped: origin). "
+        "profile's bed.page.placement (reachable_corner: front-right; fixed: its origin). "
         "Mutually exclusive with --at."
     ),
 )
@@ -226,7 +226,7 @@ def gcode_cmd(  # ruff: ignore[complex-structure]  # existing; split when next c
     Place the page with --place NAME for a named spot on the usable area or
     --at X,Y for an exact pen-space lower-left. --place and --at are mutually
     exclusive (exit 2). With neither, the effective default is the profile's
-    bed.page.placement: front-right on the Aquila, origin on generic and ramped.
+    bed.page.placement (front-right for reachable_corner, the origin for fixed).
     A requested page outside the usable area is shifted into it by default with
     a warning on stderr; --no-fit makes it an exit-3 error instead. One
     ``Page placed at X.XXX, Y.YYY (bed WxH)`` line is always printed on stderr,

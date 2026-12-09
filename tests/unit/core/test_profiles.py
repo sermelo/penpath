@@ -91,7 +91,7 @@ def test_load_profile_user_file_overrides_builtin(tmp_path: Path) -> None:
     assert profile.bed.size_mm == (300.0, 200.0)
     assert profile.feed.travel_mm_s == 120.0
     assert profile.pen.z_up == 7.0
-    assert list_profiles(path) == ["aquila", "generic"]
+    assert list_profiles(path) == ["aquila", "generic", "marlin_pen", "servo"]
 
 
 def test_load_profile_user_file_can_hold_several_machines(tmp_path: Path) -> None:
@@ -102,7 +102,7 @@ def test_load_profile_user_file_can_hold_several_machines(tmp_path: Path) -> Non
     )
 
     assert load_profile("shop_plotter", profiles_path=path).name == "shop_plotter"
-    assert list_profiles(path) == ["aquila", "generic", "shop_plotter"]
+    assert list_profiles(path) == ["aquila", "generic", "marlin_pen", "servo", "shop_plotter"]
 
 
 def test_load_profile_unknown_name_lists_available(tmp_path: Path) -> None:
@@ -117,7 +117,7 @@ def test_load_profile_unknown_name_lists_available(tmp_path: Path) -> None:
 
     message = str(info.value)
     assert "Unknown profile 'aqula'" in message
-    assert "Available: aquila, generic, shop_plotter" in message
+    assert "Available: aquila, generic, marlin_pen, servo, shop_plotter" in message
 
 
 def test_load_profile_broken_yaml_names_file_line_and_reason(tmp_path: Path) -> None:
@@ -208,7 +208,7 @@ def test_list_profiles_defaults_to_user_file(
     profiles_file = get_user_profiles_path()
     _write_profiles(profiles_file, "shop_plotter:\n" + _MINIMAL_PROFILE)
 
-    assert list_profiles() == ["aquila", "generic", "shop_plotter"]
+    assert list_profiles() == ["aquila", "generic", "marlin_pen", "servo", "shop_plotter"]
 
 
 def test_load_profile_defaults_to_user_file_and_overrides_builtin(
@@ -237,6 +237,8 @@ def test_list_profile_sources_marks_builtin_and_user_names(tmp_path: Path) -> No
     assert list_profile_sources(path) == {
         "aquila": "built-in",
         "generic": "user",
+        "marlin_pen": "built-in",
+        "servo": "built-in",
         "shop_plotter": "user",
     }
 
@@ -246,4 +248,6 @@ def test_list_profile_sources_without_user_file_marks_builtin(tmp_path: Path) ->
     assert list_profile_sources(tmp_path / "no-profiles.yaml") == {
         "aquila": "built-in",
         "generic": "built-in",
+        "marlin_pen": "built-in",
+        "servo": "built-in",
     }
