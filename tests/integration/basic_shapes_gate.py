@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import click
 import numpy as np
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from numpy.typing import NDArray
 from PIL import Image
 from sketch_lines_gate import (
@@ -30,7 +30,6 @@ from sketch_lines_gate import (
     write_random_svg,
 )
 
-from penpath.cli.main import main
 from penpath.core import (
     ImagePlacement,
     compute_machine_cost,
@@ -224,20 +223,14 @@ def measure_shape(shape: str, work_dir: Path, seed: int = SEED) -> ShapeReport:
     png_path = work_dir / "shape.png"
     original = render_fixture(BASIC_DIR / f"{shape}.pbm", png_path)
     svg_path = work_dir / "plot.svg"
-    result = CliRunner().invoke(
-        main,
+    result = run_gate_convert(
+        png_path,
+        svg_path,
         [
-            "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-            "--max-coverage",
-            "1",
-            str(png_path),
-            "-o",
-            str(svg_path),
             "--pfm-setting",
             f"seed={seed}",
         ],
-        env={"XDG_CONFIG_HOME": str(work_dir / "config")},
+        config_dir=work_dir,
     )
     if result.exit_code != 0:
         raise RuntimeError(f"penpath convert failed for {shape}: {result.output}")

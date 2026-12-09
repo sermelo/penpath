@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 import click
 import numpy as np
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from numpy.typing import NDArray
 from PIL import Image
 from shapely import LineString
@@ -34,7 +34,6 @@ from sketch_lines_gate import (
     write_blank_svg,
 )
 
-from penpath.cli.main import main
 from penpath.core import (
     compute_likeness,
     get_image_placement,
@@ -142,16 +141,10 @@ def convert_photo(work_dir: Path, seed: int = SEED) -> Path:
     """Run the real CLI on the reference photo with the built-in palette."""
     work_dir.mkdir(parents=True, exist_ok=True)
     svg_path = work_dir / "plot.svg"
-    result = CliRunner().invoke(
-        main,
+    result = run_gate_convert(
+        REFERENCE_DIR / PHOTO_NAME,
+        svg_path,
         [
-            "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-            "--max-coverage",
-            "1",
-            str(REFERENCE_DIR / PHOTO_NAME),
-            "-o",
-            str(svg_path),
             "--palette",
             PALETTE_NAME,
             "--background-method",
@@ -161,7 +154,7 @@ def convert_photo(work_dir: Path, seed: int = SEED) -> Path:
             "--no-key-layer",  # this gate measures colour layers, not the key edges
             "--quiet",
         ],
-        env={"XDG_CONFIG_HOME": str(work_dir / "config")},
+        config_dir=work_dir,
     )
     if result.exit_code != 0:
         raise RuntimeError(f"penpath convert --palette failed: {result.output}")

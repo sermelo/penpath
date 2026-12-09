@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from PIL import Image
 from sketch_lines_gate import PlotMeasures
 from stipple_gate import (
@@ -139,16 +140,10 @@ def test_two_pen_palette_runs_once_per_pen(tmp_path: Path) -> None:
     image.save(image_path)
 
     svg_path = tmp_path / "twopen.svg"
-    result = CliRunner().invoke(
-        cli_main,
+    result = run_gate_convert(
+        image_path,
+        svg_path,
         [
-            "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-            "--max-coverage",
-            "1",
-            str(image_path),
-            "-o",
-            str(svg_path),
             "--pfm",
             "stipple",
             "--paper",
@@ -161,7 +156,7 @@ def test_two_pen_palette_runs_once_per_pen(tmp_path: Path) -> None:
             "seed=42",
             "--quiet",
         ],
-        env={"XDG_CONFIG_HOME": str(tmp_path / "config")},
+        config_dir=tmp_path,
     )
     assert result.exit_code == 0, result.output
 
@@ -181,16 +176,10 @@ def test_convert_santa_and_preview_a_readable_portrait(tmp_path: Path) -> None:
     svg_path = tmp_path / "santa.svg"
     png_path = tmp_path / "santa.png"
     runner = CliRunner()
-    converted = runner.invoke(
-        cli_main,
+    converted = run_gate_convert(
+        REFERENCE_DIR / "santa.jpg",
+        svg_path,
         [
-            "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-            "--max-coverage",
-            "1",
-            str(REFERENCE_DIR / "santa.jpg"),
-            "-o",
-            str(svg_path),
             "--pfm",
             "stipple_fine",
             "--paper",
@@ -202,7 +191,7 @@ def test_convert_santa_and_preview_a_readable_portrait(tmp_path: Path) -> None:
             "seed=42",
             "--quiet",
         ],
-        env={"XDG_CONFIG_HOME": str(tmp_path / "config")},
+        config_dir=tmp_path,
     )
     assert converted.exit_code == 0, converted.output
     previewed = runner.invoke(

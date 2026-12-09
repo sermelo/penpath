@@ -14,7 +14,7 @@ from pathlib import Path
 
 import click
 import pytest
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from hatch_gate import (
     GATE_PRESET,
     GRADIENT_STRIPS,
@@ -39,7 +39,6 @@ from hatch_gate import (
 )
 from sketch_lines_gate import PlotMeasures
 
-from penpath.cli.main import main as cli_main
 from penpath.core import parse_svg_strokes
 
 pytestmark = pytest.mark.slow
@@ -227,16 +226,10 @@ def test_convert_with_fixed_seed_is_byte_identical(tmp_path: Path) -> None:
     first = tmp_path / "first.svg"
     second = tmp_path / "second.svg"
     for output in (first, second):
-        invocation = CliRunner().invoke(
-            cli_main,
+        invocation = run_gate_convert(
+            image,
+            output,
             [
-                "convert",
-                # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-                "--max-coverage",
-                "1",
-                str(image),
-                "-o",
-                str(output),
                 "--pfm",
                 GATE_PRESET,
                 "--paper",
@@ -250,7 +243,7 @@ def test_convert_with_fixed_seed_is_byte_identical(tmp_path: Path) -> None:
                 "--no-vpype",
                 "--quiet",
             ],
-            env={"XDG_CONFIG_HOME": str(tmp_path / "config")},
+            config_dir=tmp_path,
         )
         assert invocation.exit_code == 0, invocation.output
     assert first.read_bytes() == second.read_bytes()

@@ -23,6 +23,7 @@ import numpy as np
 import pytest
 from click.testing import CliRunner
 from contour_gate import PlotCost, geometry_problems, plot_cost, working_image_size
+from gate_cli import run_gate_convert
 from PIL import Image
 from shapely import LineString
 from sketch_lines_gate import (
@@ -105,16 +106,10 @@ def settings_for(preset: str, shape: str) -> SpiralSettings:
 
 def convert(image_path: Path, preset: str, output: Path, shape: str = "circle") -> None:
     """Convert one reference with the documented CLI command for this gate."""
-    result = CliRunner().invoke(
-        cli_main,
+    result = run_gate_convert(
+        image_path,
+        output,
         [
-            "convert",
-            # Gates measure the algorithm itself; the ink coverage cap is tested separately.
-            "--max-coverage",
-            "1",
-            str(image_path),
-            "-o",
-            str(output),
             "--pfm",
             preset,
             "-s",
@@ -131,7 +126,7 @@ def convert(image_path: Path, preset: str, output: Path, shape: str = "circle") 
             str(MAX_RESOLUTION),
             "--quiet",
         ],
-        env={"XDG_CONFIG_HOME": str(output.parent / "config")},
+        config_dir=output.parent,
     )
     if result.exit_code != 0:
         raise RuntimeError(
