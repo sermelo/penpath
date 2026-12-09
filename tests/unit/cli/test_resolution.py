@@ -33,11 +33,9 @@ def test_resolve_rejects_both_flags_naming_them() -> None:
     [(0.0, "--px-per-mm"), (-1.0, "--px-per-mm"), (0.0, "--dpi"), (-1.0, "--dpi")],
 )
 def test_resolve_rejects_nonpositive_values(value: float, flag: str) -> None:
+    dpi, px_per_mm = (value, None) if flag == "--dpi" else (None, value)
     with pytest.raises(click.BadParameter) as exc:
-        if flag == "--dpi":
-            resolve_px_per_mm(value, None, 4.0)
-        else:
-            resolve_px_per_mm(None, value, 4.0)
+        resolve_px_per_mm(dpi, px_per_mm, 4.0)
 
     assert exc.value.param_hint == flag
 

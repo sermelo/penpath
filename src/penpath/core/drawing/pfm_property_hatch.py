@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 import random
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
@@ -33,13 +33,13 @@ from scipy import ndimage  # type: ignore[import-untyped]
 from shapely import LineString
 from skimage.filters import gaussian
 
+from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.flow_field import (
     OrientationField,
     StreamlineSettings,
     orientation_field,
-    trace_streamlines,
 )
-from penpath.core.drawing.pfm_flow_hatch import family_spacing, link_lines
+from penpath.core.drawing.pfm_flow_hatch import family_spacing, trace_families
 from penpath.core.image.depth import load_depth, subject_mask
 
 if TYPE_CHECKING:
@@ -278,12 +278,8 @@ def property_hatch_strokes(
     list[LineString]
         Strokes in image pixel coordinates, family by family, light to dark.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError("pixels_per_mm must be a positive number")
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError("pen_width_mm must be a positive number")
-    gray = image.convert("L") if image.mode != "L" else image
-    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    check_scale(pixels_per_mm, pen_width_mm)
+    darkness = darkness_map(image)
     height, width = darkness.shape
     if height < 2 or width < 2 or float(darkness.max()) <= settings.min_tone:
         return []
@@ -336,44 +332,21 @@ def property_hatch_strokes(
         settings.long_length * (1.0 - busy) + settings.short_length * busy
     ) * pixels_per_mm
     min_length_px = settings.min_length * pixels_per_mm
-    step_px = max(0.1, settings.step * pixels_per_mm)
-    rng = random.Random(settings.seed if settings.seed is not None else 0)
-    strokes: list[LineString] = []
-    for index, angle in enumerate(settings.family_angles):
-        family_px = np.where(count > index, spacing_px, 0.0)
-        active = np.flatnonzero(family_px.ravel() > 0.0)
-        if active.size == 0:
-            continue
-        keys = [(float(family_px.flat[i]), rng.random()) for i in active.tolist()]
-        order = np.asarray(
-            [i for _, i in sorted(zip(keys, active.tolist(), strict=True))], dtype=np.int64
-        )
-        lines = trace_streamlines(
-            field,
-            family_px,
-            StreamlineSettings(
-                step_px=step_px,
-                test_ratio=settings.test_ratio,
-                max_turn=math.radians(min(179.0, settings.max_turn * settings.step)),
-                min_length_px=min_length_px,
-                angle_offset=math.radians(angle),
-            ),
-            seed_order=order,
-        )
-        lines = _clip_by_length(lines, lengths_px, min_length_px)
-        if settings.link_ends:
-            last = index + 1 >= families
-            lines = link_lines(
-                lines,
-                count,
-                families if last else index + 2,
-                settings.link_distance * pixels_per_mm * (0.5 if last else 1.0),
-            )
-        for line in lines:
-            stroke = cast(LineString, LineString(line).simplify(0.2))
-            if stroke.length > 0.0:
-                strokes.append(stroke)
-    return strokes
+    return trace_families(
+        field,
+        count,
+        spacing_px,
+        settings.family_angles,
+        StreamlineSettings(
+            step_px=max(0.1, settings.step * pixels_per_mm),
+            test_ratio=settings.test_ratio,
+            max_turn=math.radians(min(179.0, settings.max_turn * settings.step)),
+            min_length_px=min_length_px,
+        ),
+        rng=random.Random(settings.seed if settings.seed is not None else 0),
+        link_distance_px=settings.link_distance * pixels_per_mm if settings.link_ends else None,
+        shape_lines=lambda lines: _clip_by_length(lines, lengths_px, min_length_px),
+    )
 
 
 __all__ = [

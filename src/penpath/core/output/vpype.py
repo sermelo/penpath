@@ -33,17 +33,15 @@ if TYPE_CHECKING:
 SVG_UNITS_PER_MM = SVG_DPI / MM_PER_INCH
 
 
-def _create_vpype_script(geometries: Iterable[LineString], layer_id: int) -> str:
+def _create_vpype_script(geometries: Iterable[LineString]) -> str:
     """Generate a Python script for vpype's `script` command.
 
-    The script returns geometries as a MultiLineString for the given layer.
+    The script returns the geometries as one MultiLineString.
 
     Parameters
     ----------
     geometries : Iterable[LineString]
         Line geometries in vpype user units (1/96 inch).
-    layer_id : int
-        Target layer ID (1-indexed for vpype).
 
     Returns
     -------
@@ -103,7 +101,7 @@ def _optimise_one_pen(
     """
     from penpath.core.svg_parse import parse_svg_strokes
 
-    script_content = _create_vpype_script(geometries, 1)
+    script_content = _create_vpype_script(geometries)
     with tempfile.TemporaryDirectory(prefix="penpath_vpype_") as tmp_dir:
         script_path = Path(tmp_dir) / "pen.py"
         script_path.write_text(script_content, encoding="utf-8")

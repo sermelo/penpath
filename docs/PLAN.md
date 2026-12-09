@@ -121,7 +121,7 @@ published the before/after evidence.
     - Layers per pen, `inkscape:groupmode="layer"`, viewBox from paper, background layer
 - [ ] Integration test: round-trip photo → SVG → vpype read → geometry count
 
-Multi-pen / colour separation is in MVP (sergio approved on 2026-11-24). The
+Multi-pen / colour separation is in MVP (approved on 2026-11-24). The
 loader splits the image into one full-size greyscale channel per palette pen
 before filtering; the filter, PFM and geometry optimization then run once per
 pen. After the PFM stage `order_pens_for_drawing` orders the pens light → dark

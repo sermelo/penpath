@@ -159,17 +159,17 @@ class TestToneBudgets:
 
     @staticmethod
     def _budgets(source: np.ndarray, texture_limit: float = 0.8) -> np.ndarray:
-        from penpath.core.drawing.pfm_sketch_lines import _local_texture, _tone_budgets
+        from penpath.core.drawing.pfm_sketch_lines import _local_std, _tone_budgets
 
-        mean, std = _local_texture(source, 5)
-        return _tone_budgets(source, mean, std, 0.5, 0.55, texture_limit)
+        std = _local_std(source, 5)
+        return _tone_budgets(source, std, 0.5, 0.55, texture_limit)
 
     def test_neutral_settings_have_no_budget(self):
-        from penpath.core.drawing.pfm_sketch_lines import _local_texture, _tone_budgets
+        from penpath.core.drawing.pfm_sketch_lines import _local_std, _tone_budgets
 
         source = np.full((20, 20), 30.0)
-        mean, std = _local_texture(source, 5)
-        assert np.all(_tone_budgets(source, mean, std, 1.0, 1.0, 0.0) == 0.0)
+        std = _local_std(source, 5)
+        assert np.all(_tone_budgets(source, std, 1.0, 1.0, 0.0) == 0.0)
 
     def test_budget_ranks_dark_mid_and_light_tones(self):
         source = np.full((60, 60), 255.0)

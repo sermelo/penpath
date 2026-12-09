@@ -38,7 +38,7 @@ class TestOutlineSettings:
         assert settings.edge_method == "canny"
 
     @pytest.mark.parametrize(
-        "field,value",
+        ("field", "value"),
         [
             ("blur_sigma", -0.1),
             ("blur_sigma", 10.1),

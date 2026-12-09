@@ -118,7 +118,7 @@ class TestContourSettings:
         }
 
     @pytest.mark.parametrize(
-        "field,value",
+        ("field", "value"),
         [
             ("threshold", -1),
             ("threshold", 256),

@@ -14,9 +14,10 @@ import random
 from typing import TYPE_CHECKING, Final, Literal
 
 import numpy as np
-from numpy.typing import NDArray
 from pydantic import BaseModel, Field
 from shapely import LineString
+
+from penpath.core.drawing.common import darkness_map
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -63,17 +64,12 @@ class StippleSettings(BaseModel):
     max_strokes: int = Field(default=10000, ge=1)
 
     def model_post_init(self, __context: object) -> None:
+        """Reject settings whose paired limits are in the wrong order."""
         if self.min_radius > self.max_radius:
             raise ValueError("min_radius must be <= max_radius")
 
 
 _CIRCLE_POINTS: Final = 12
-
-
-def _darkness_map(image: Image.Image) -> NDArray[np.float64]:
-    """Return ``1 - L/255`` for an image of any mode."""
-    gray = image.convert("L") if image.mode != "L" else image
-    return 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
 
 
 def _dot_radius(darkness: float, min_radius: float, max_radius: float) -> float:
@@ -113,7 +109,6 @@ def _too_close(
     y: float,
     exclusion: float,
     cell: tuple[int, int],
-    cell_size: int,
     cells: dict[tuple[int, int], list[tuple[float, float, float]]],
 ) -> bool:
     """Check the accepted dots in the neighbouring grid cells."""
@@ -151,7 +146,7 @@ def stipple(image: Image.Image, settings: StippleSettings) -> list[LineString]:
         One stroke per accepted dot, in image pixel coordinates: a two-point
         dash, a closed 12-point ring, or a zero-length tap.
     """
-    darkness = _darkness_map(image)
+    darkness = darkness_map(image)
     h, w = darkness.shape
     if h == 0 or w == 0 or not np.any(darkness > 0.0):
         return []
@@ -189,7 +184,7 @@ def stipple(image: Image.Image, settings: StippleSettings) -> list[LineString]:
             center_y = min(max(float(y) + rng.uniform(-0.5, 0.5), radius), float(h - 1) - radius)
             exclusion = _exclusion_radius(darkness_here, settings.max_radius)
             cell = (int(center_x // cell_size), int(center_y // cell_size))
-            if _too_close(center_x, center_y, exclusion, cell, cell_size, cells):
+            if _too_close(center_x, center_y, exclusion, cell, cells):
                 continue
 
             if settings.dot_shape == "dash":

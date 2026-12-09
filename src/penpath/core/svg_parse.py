@@ -193,7 +193,7 @@ def _parse_color(value: str | None, default: str = "#000000") -> str:
     return _NAMED_COLORS.get(color.lower(), default)
 
 
-def _parse_path_subpaths(path_data: str) -> list[list[tuple[float, float]]]:
+def _parse_path_subpaths(path_data: str) -> list[list[tuple[float, float]]]:  # ruff: ignore[complex-structure]  # existing; split when next changed
     """Parse the subset of SVG path data used for pen strokes (M, L, H, V, Z)."""
     subpaths: list[list[tuple[float, float]]] = []
     current: list[tuple[float, float]] = []

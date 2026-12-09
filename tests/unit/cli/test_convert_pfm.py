@@ -65,7 +65,7 @@ class TestResolvePFM:
             max_strokes=300,
         )
 
-    @pytest.mark.parametrize("pfm", ("sketch_lines", "sketch_squares"))
+    @pytest.mark.parametrize("pfm", ["sketch_lines", "sketch_squares"])
     def test_white_threshold_override_reaches_both_pfms(self, pfm: str) -> None:
         settings = _resolve_pfm(pfm, {"white_threshold": "0.9"}).to_typed_settings()
         assert isinstance(settings, (SketchLinesSettings, SketchSquaresSettings))

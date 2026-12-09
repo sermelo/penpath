@@ -96,9 +96,7 @@ def optimize(
     )
 
     # Step 3: Sort
-    lines_list = sort_lines(lines_list)
-
-    return lines_list
+    return sort_lines(lines_list)
 
 
 __all__ = [

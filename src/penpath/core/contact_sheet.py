@@ -51,7 +51,7 @@ class ContactSheetEntry:
 
     @property
     def label(self) -> str:
-        """Return ``pfm`` or ``pfm:preset`` as the tile caption and error key.
+        """``pfm`` or ``pfm:preset``, used as the tile caption and error key.
 
         A qualified preset id is already complete, so it is not prefixed again.
         """
@@ -281,7 +281,7 @@ def render_contact_sheet(
                 dpi_px_per_mm=dpi,
             )
             sheet.paste(tile, (paper_x, paper_y))
-        except Exception as exc:
+        except Exception as exc:  # ruff: ignore[blind-except]  # one failing PFM becomes an error tile
             message = " ".join(f"{type(exc).__name__}: {exc}".split())
             errors[entry.label] = message
             draw.rectangle(

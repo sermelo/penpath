@@ -1159,7 +1159,7 @@ def test_gcode_frame_fit_shifts_frame_and_drawing_with_one_warning(
     assert block
     for line in block:
         for token in line.split():
-            if token.startswith("X") or token.startswith("Y"):
+            if token.startswith(("X", "Y")):
                 value = float(token[1:])
                 assert -FIT_TOLERANCE_MM <= value <= 220.0 + FIT_TOLERANCE_MM
 

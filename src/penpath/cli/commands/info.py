@@ -574,8 +574,8 @@ def info_image(image_path: Path, fmt: str, config_path: Path | None) -> None:
         if exif:
             for tag_id, value in exif.items():
                 exif_data[str(tag_id)] = str(value)
-    except Exception:
-        pass
+    except Exception:  # ruff: ignore[blind-except]  # damaged EXIF must not stop `info image`
+        exif_data = {}
 
     data = {
         "path": str(image_path),
@@ -591,7 +591,7 @@ def info_image(image_path: Path, fmt: str, config_path: Path | None) -> None:
             "paper": config.default_paper,
             "pen_width_mm": pen_width_mm,
         },
-        "exif": exif_data if exif_data else "No EXIF data",
+        "exif": exif_data or "No EXIF data",
     }
 
     _output_format(data, fmt)
@@ -642,7 +642,7 @@ def info_config(fmt: str, config_path: Path | None, project_path: Path | None) -
                 "pfm": project.pfm.model_dump(),
                 "output": str(project.output_path),
             }
-        except Exception as e:
+        except Exception as e:  # ruff: ignore[blind-except]  # report any project problem as data
             data["project_error"] = str(e)
 
     _output_format(data, fmt)

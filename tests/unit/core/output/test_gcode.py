@@ -774,7 +774,7 @@ def _pen_points(text: str, profile: MachineProfile) -> list[tuple[float, float]]
             continue
         match = re.match(r"^G[01] X(-?\d+\.\d+) Y(-?\d+\.\d+)", line)
         if match is None:
-            if line.startswith("G1 Z") or line.startswith("M"):
+            if line.startswith(("G1 Z", "M")):
                 in_layer = False
             continue
         points.append((float(match.group(1)) + offset_x, float(match.group(2)) + offset_y))

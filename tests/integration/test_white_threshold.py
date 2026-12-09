@@ -27,7 +27,7 @@ def _two_blocks(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.mark.parametrize("pfm", ("sketch_lines", "sketch_squares"))
+@pytest.mark.parametrize("pfm", ["sketch_lines", "sketch_squares"])
 def test_convert_leaves_a_white_gap_blank(tmp_path: Path, pfm: str) -> None:
     """`convert -s white_threshold=0.9` inks no source pixels in the gap."""
     image_path = _two_blocks(tmp_path)

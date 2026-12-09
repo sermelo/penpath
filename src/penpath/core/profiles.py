@@ -84,7 +84,7 @@ class BedProfile(_ProfileModel):
 
     @property
     def margins_mm(self) -> tuple[float, float, float, float]:
-        """Return the four margins in ``(top, right, bottom, left)`` pen-space order."""
+        """The four margins in ``(top, right, bottom, left)`` pen-space order."""
         if isinstance(self.margin_mm, tuple):
             return self.margin_mm
         return (self.margin_mm, self.margin_mm, self.margin_mm, self.margin_mm)

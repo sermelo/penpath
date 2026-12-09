@@ -48,7 +48,7 @@ def test_info_listing_is_complete_and_readable() -> None:
     assert set(BUILTIN_PFMS) <= set(list_pfms())
     info = build_info()
     assert len(info) == len(BUILTIN_PFMS)
-    for _, row in info.items():
+    for row in info.values():
         assert isinstance(row, dict)
         assert isinstance(row["description"], str) and row["description"].strip()
         assert "\n" not in row["description"]

@@ -20,7 +20,7 @@ from penpath.cli.commands.preview import preview_cmd
 @click.version_option(version=__version__, prog_name="penpath")
 @click.pass_context
 def main(ctx: click.Context) -> None:
-    """penpath - A CLI tool for generating pen plotter paths."""
+    """Penpath - A CLI tool for generating pen plotter paths."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
 

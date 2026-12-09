@@ -268,8 +268,7 @@ def _canonical_preset_id(pfm_type: str, preset_name: str) -> str:
     if ":" in preset_name:
         return preset_name
     prefix = f"{pfm_type}_"
-    if preset_name.startswith(prefix):
-        preset_name = preset_name[len(prefix) :]
+    preset_name = preset_name.removeprefix(prefix)
     return f"{pfm_type}:{preset_name}"
 
 

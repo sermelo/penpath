@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "penpath"
 version = "0.1.0"
-description = "Photo to plottable SVG CLI"
+description = "Turn photos into pen-plotter drawings: plot-ready SVG, previews and G-code"
 dynamic = ["readme"]
 requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
@@ -13,11 +13,20 @@ license-files = ["LICENSE"]
 authors = [
     {name = "Sergio Merino", email = "sergio.merino.a@gmail.com"}
 ]
+keywords = ["pen plotter", "plotter", "svg", "gcode", "generative art", "hatching", "vpype"]
 classifiers = [
     "Development Status :: 3 - Alpha",
+    "Environment :: Console",
     "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.14",
+    "Topic :: Artistic Software",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+    "Typing :: Typed",
 ]
 dependencies = [
     "typer>=0.12,<1",
@@ -42,6 +51,7 @@ dev = [
     "pre-commit",
     "hatch",
     "vulture>=2.14,<3",
+    "pylint>=4,<5",
 ]
 test = [
     "vpype>=1.15",
@@ -94,13 +104,40 @@ target-version = "py314"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "T20", "PTH", "SIM", "RUF"]
-ignore = ["D"]
+select = [
+    "E", "F", "I", "N", "W", "UP", "B", "C4", "T20", "PTH", "SIM", "RUF",
+    "D",    # docstrings (numpy convention)
+    "C90",  # function complexity
+    "ARG",  # unused arguments
+    "BLE",  # blind except
+    "ERA",  # commented-out code
+    "PIE", "RET", "RSE", "PERF", "FURB",
+    "PGH",  # blanket type: ignore / noqa
+    "ISC",  # implicit string concatenation
+    "PT",   # pytest style
+    "PLE", "PLW",  # pylint errors and warnings
+]
+ignore = [
+    "D413",     # blank line after the last docstring section: style only
+    "PLW1641",  # __eq__ without __hash__: pydantic models handle hashing
+    "PLW0717",  # statements in a try body: readability call, not a defect
+]
 preview = true
 
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
 [tool.ruff.lint.per-file-ignores]
-"tests/*.py" = ["float-equality-comparison"]
-"tests/**/*.py" = ["float-equality-comparison"]
+# Tests: names say what they check; fixtures are often requested only for
+# their side effects; pytest.raises(match=...) and split asserts are not
+# enforced yet.
+"tests/**/*.py" = [
+    "float-equality-comparison", "D1", "D401", "ARG", "PT011", "PT018", "ISC004",
+    "PERF401",  # explicit loops read better in report builders
+]
 "src/penpath/core/__init__.py" = ["non-empty-init-module"]
 
 [tool.ruff.format]
@@ -137,6 +174,18 @@ ignore_names = [
     "up_code",
     "validate_*",
 ]
+
+# Only pylint's duplicate-code check is used (ruff covers the rest): CI fails on
+# a copied block of 15 or more lines in src.
+[tool.pylint.main]
+disable = ["all"]
+enable = ["duplicate-code"]
+
+[tool.pylint.similarities]
+min-similarity-lines = 15
+ignore-comments = true
+ignore-docstrings = true
+ignore-imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
