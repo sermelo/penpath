@@ -27,7 +27,7 @@ def test_palette_match_counts_inked_pixels_and_unassigned_specks() -> None:
     image = _region_image()
     total = image.width * image.height
 
-    result = palette_match(image, [RED, BLUE, WHITE])
+    result = palette_match(image, [RED, BLUE, WHITE], method="nearest")
 
     assert (result.width, result.height) == (30, 30)
     assert [row.order for row in result.rows] == [1, 2, 3]
@@ -48,7 +48,7 @@ def test_palette_match_single_pen_counts_all_non_white_pixels() -> None:
         for x in range(4):
             image.putpixel((x, y), (0, 0, 0))
 
-    result = palette_match(image, [BLUE])
+    result = palette_match(image, [BLUE], method="nearest")
 
     assert [row.pixels for row in result.rows] == [16]
     assert result.rows[0].percent == pytest.approx(16.0)

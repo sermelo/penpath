@@ -31,6 +31,8 @@ CASES = [
             "--quiet",
             "--palette",
             INLINE_PALETTE,
+            "--palette-split",
+            "nearest",
             "--background-method",
             "global",
             "--saturation",

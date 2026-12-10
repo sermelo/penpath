@@ -332,8 +332,10 @@ Each used pen becomes one SVG layer, drawn light to dark with black last.
 penpath convert sunflower.jpg -o sunflower.svg --palette stabilo_88 --pfm hatch --paper 297x210
 ```
 
-The leaves and sky take most of the pens here; with the background removed
-first the flower gets clean, separate colours
+Colours are mixed like printed inks: the petals are yellow with orange, the
+dark leaves green with black. `--palette-split nearest` gives every pixel a
+single pen instead (the look before penpath 0.3.0: flatter, paler areas). With
+the background removed first the flower stands alone
 ([before and after](#remove-the-background-first)).
 
 `penpath info palette-match sunflower.jpg` shows which pens the split uses and

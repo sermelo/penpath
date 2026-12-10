@@ -653,6 +653,7 @@ image:
   filters:
     steps: []
   dpi: 300
+  palette_split: nearest  # every grey pixel to the first pen
 paper:
   name: a4
   width_mm: 210.0

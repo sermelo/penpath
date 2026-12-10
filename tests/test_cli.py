@@ -314,6 +314,9 @@ class TestConvertCommand:
                 "seed=42",
                 "--palette",
                 "red=0.5,#FF0000;blue=0.4,#0000FF",
+                # nearest: every grey pixel goes to red; mix would also use blue.
+                "--palette-split",
+                "nearest",
             ],
         )
         assert result.exit_code == 0, result.output

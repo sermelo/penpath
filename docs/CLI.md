@@ -95,6 +95,7 @@ unless `--quiet`.
 | `--style [sketch\|outline]` | — | — | Saved look: chooses the Sketch Lines settings, and the outline pass for `outline`. See **Saved Looks** below. |
 | `--pen SPEC` | — | `fine` | Pen preset name or inline `WIDTH[,COLOR[,TYPE]]` (see **Pens** below) |
 | `--palette NAME\|LIST` | — | — | Built-in palette name (`stabilo_88`) or inline `name=width,#hex;name2=width,#hex`. Mutually exclusive with `--pen`. |
+| `--palette-split mix\|nearest` | — | `mix` | How `--palette` splits colours: `mix` blends up to two colour pens plus black per colour, `nearest` gives each pixel one pen. |
 | `--key-layer` / `--no-key-layer` | — | mode-dependent | Trace a final black layer of edge strokes. On with `--palette`, off for a single pen; the flag overrides either mode. |
 | `--outline-method` | `canny`, `fdog` | `canny` | Edge detector for the key layer and `--style outline`. `fdog` (flow-based Difference of Gaussians, Kang et al. 2007) follows the image's edge flow and finds more connected inner lines (eyes, glasses, seams) on portraits; on busy landscapes Canny keeps long horizons better. [Comparison](images/outline/outline_methods.png) |
 | `--paper NAME` | — | `a4` | Paper preset name or `WIDTHxHEIGHT[,MARGINS]` (e.g., `a4`, `210x297,10`, `190x190,20,5,20,5`) |
@@ -202,11 +203,17 @@ Working resolution: 475x358 px (source 4080x3072 px, scale 0.116)
 
 `penpath info image` shows the planned resolution using the config defaults.
 
-`--palette NAME|LIST` splits the loaded colour image before filtering: a pixel
-with meaningful chroma goes to the pen with the closest hue angle, with chroma
-and lightness only breaking ties, while a near-neutral pixel keeps the plain
-nearest-in-CIE-Lab choice. That pen receives a full-size greyscale image
-holding the luminance of its own pixels and white elsewhere. The filters and
+`--palette NAME|LIST` splits the loaded colour image before filtering.
+`--palette-split mix` (the default) mixes colours like printed inks: for each
+colour penpath finds the best mix of at most two colour pens plus black and
+how much of each (per-channel absorbance, least squares; mixes ranked by CIE
+Lab distance with hue weighted double, plus a small ink cost). Each pen
+receives a full-size greyscale image whose darkness is that pen's coverage, so
+the pens' hatching overlaps and blends. `--palette-split nearest` (the 0.2
+behaviour) gives each pixel one pen: a pixel with meaningful chroma goes to the
+pen with the closest hue angle, with chroma and lightness only breaking ties,
+while a near-neutral pixel keeps the plain nearest-in-CIE-Lab choice; that pen
+receives the luminance of its own pixels and white elsewhere. The filters and
 the drawing algorithm then run once per pen, and geometry is simplified,
 merged and sorted **within that pen only**. Paper masking is on by default in
 palette mode so pale paper never becomes a light pen's drawing;
@@ -1057,16 +1064,19 @@ penpath info palette-match IMAGE_PATH [OPTIONS]
 
 Measures the **raw, pre-drawing** colour separation: the same `separate_palette`
 as `convert`, counting pixels each pen's layer inks (below 255). No filters,
-masking, equalization or saturation is applied and nothing is drawn. Regions
-under 8 px are dropped by separation and count as unassigned with paper pixels.
+masking, equalization or saturation is applied and nothing is drawn. With
+`--palette-split mix` (default) a pixel can be inked by up to three pens, so
+the rows can add up to more than 100 %. With `nearest`, regions under 8 px are
+dropped by separation and count as unassigned with paper pixels.
 Percentages are of all image pixels; unused pens are kept at zero.
 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--palette NAME\|LIST` | `stabilo_88` | Built-in palette name or inline `name=width,#hex;...` (same parser as `convert --palette`) |
+| `--palette-split mix\|nearest` | `mix` | Split method, as `convert --palette-split` |
 | `--format json\|yaml\|table` | `table` | Output format; table columns are Order, Pen name, Colour, Pixels, Percent and end with an unassigned row |
 
-JSON and YAML contain `path`, `palette`, `width`, `height`, `rows` (`order`,
+JSON and YAML contain `path`, `palette`, `split`, `width`, `height`, `rows` (`order`,
 `name`, `color`, `pixels`, full-precision `percent`) in drawing order, plus
 `unassigned_pixels` and `unassigned_percent`; table percentages are rounded to
 one decimal. An invalid palette is exit 2, an unreadable image exit 1.
@@ -1149,6 +1159,7 @@ image:
   key_layer: null              # final black edge layer (palette on, single pen off)
   saturation: 1.0              # Lab chroma multiplier (0-3; 1.0 = off)
   palette_adapt: false         # choose the multiplier from image and palette
+  palette_split: mix           # mix (inks blend) or nearest (one pen per pixel)
   filters:
     steps:
       - name: grayscale

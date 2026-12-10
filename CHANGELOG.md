@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `--palette` now mixes colours like printed inks (#231): each colour is drawn with the best mix of at most two colour pens plus black, and each pen's layer is its ink coverage, so hatching from several pens overlaps and blends. Photos keep their colours (bright petals, dark green leaves) instead of splitting into pale flat areas with the wrong pen. `--palette-split nearest` (project `image.palette_split`) restores the one-pen-per-pixel split. `info palette-match` takes `--palette-split` and reports `split`; with `mix` its rows can add up to more than 100 %. Library: `separate_palette(..., method=)`, `mix_coverage`.
+
 ### Fixed
 
 - CI and the PyPI publish job no longer install Ubuntu image libraries with apt: Pillow and the other dependencies install as wheels, and the step failed on some `ubuntu-latest` runner images (#232).
