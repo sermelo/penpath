@@ -229,6 +229,43 @@ penpath convert face.jpg -o face.svg --pfm triangles
 |:---:|
 | ![Owl cut-out drawn as a triangle mesh](images/gallery/cutout_triangles_owl.png) |
 
+### `relief`: the 3D shape as raised lines
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Owl photo](images/sources/owl.jpg) | ![Owl drawn as raised ridgelines](images/gallery/relief_owl.png) |
+
+Draws the subject's shape instead of its darkness: parallel lines run across
+the page and each point is raised by how near it is, like a terrain seen from
+the front. A line is hidden wherever a line in front of it already rose
+higher, so the subject reads as a solid form whatever the photo's lighting or
+colours. The height comes from a depth map: `depth=auto` makes one during
+convert (needs the `ml` extra), or give a file from `penpath depth`. Long
+strokes, few pen lifts: about 180 paths and 28 m of line on this A4 page.
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm relief -s depth=auto
+```
+
+- `-s detail=0`: the depth map's own smooth shape; `-s detail=2` shows more of
+  the face and folds, and more texture.
+- `-s height=12` / `-s spacing=1.5`: a flatter relief, or closer lines for
+  more detail.
+- `-s background=false`: only the raised subject, no flat lines around it.
+- `-s angle=90`: vertical lines.
+- `-s thin=0`: keep whiskers and twigs (they stand up as spikes).
+- Without a depth map the darkness is the height (dark is raised): a plain
+  brightness terrain, much weaker on photos.
+
+| Owl, `detail=0` | Cat |
+|:---:|:---:|
+| ![Owl relief without the detail boost](images/gallery/relief_owl_detail0.png) | ![Cat drawn as raised ridgelines](images/gallery/relief_cat.png) |
+
+The detail boost (left, the default `detail=1` above) brings out the eyes,
+the beak and the feather layers; the cat's ears and muzzle stand out but its
+eyes stay weak: a monocular depth map is smooth, so small features need the
+photo's lines on top (see the follow-ups in issue #240).
+
 ### `stipple`: dots
 
 | Photo | Drawing |

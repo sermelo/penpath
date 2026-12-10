@@ -27,6 +27,7 @@ BUILTIN_PFMS = {
     "squiggle",
     "flow_hatch",
     "pen_and_ink",
+    "relief",
 }
 
 

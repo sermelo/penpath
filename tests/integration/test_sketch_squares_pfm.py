@@ -249,6 +249,7 @@ class TestInfoPFMs:
             "squiggle",
             "flow_hatch",
             "pen_and_ink",
+            "relief",
         }
         assert rows["sketch_lines"]["settings_model"] == "SketchLinesSettings"
         assert rows["sketch_lines"]["presets"] == ["sketch_lines:default"]

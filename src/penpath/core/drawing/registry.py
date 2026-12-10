@@ -15,6 +15,7 @@ from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_st
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, patch_hatch_strokes
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings, pen_and_ink_strokes
+from penpath.core.drawing.pfm_relief import ReliefSettings, relief_strokes
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings, sketch_lines
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings, sketch_squares
 from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
@@ -242,6 +243,12 @@ register_pfm(
     pen_and_ink_strokes,
     PenAndInkSettings,
     "Engraving-style cross-hatching shaded by tone share, curved over depth, soft edges",
+)
+register_pfm(
+    "relief",
+    relief_strokes,
+    ReliefSettings,
+    "Ridgelines raised by depth, hidden lines removed: the 3D shape, not the tone",
 )
 
 __all__ = [

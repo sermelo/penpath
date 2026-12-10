@@ -23,9 +23,9 @@ its source photo and the command that made it.
 
 ## Why penpath
 
-- **Twelve drawing styles**: engraving, flowing and straight hatching, sketchy
-  lines, outlines, stippling, spirals, squiggles, triangle meshes, a single
-  continuous line and more. Each style's defaults are its best look; change anything with `-s`.
+- **Thirteen drawing styles**: engraving, flowing and straight hatching, sketchy
+  lines, outlines, stippling, spirals, squiggles, triangle meshes, a 3D relief
+  from a depth map, a single continuous line and more. Each style's defaults are its best look; change anything with `-s`.
 - **Good results on real photos**: remove a busy background on your own
   computer, keep faces light and draw eyes and mouths as whole lines, with no
   online service and no image model.
@@ -76,6 +76,7 @@ Choose a style with `--pfm`. Different photos suit different styles:
 | `squiggle` | Portraits with clear light and dark: one wavy line per row, fast to plot. | ![Santa](docs/images/gallery/squiggle_santa.png) |
 | `tsp` | High-contrast subjects: the whole picture as one single line. | ![astronaut](docs/images/gallery/tsp_astronaut.png) |
 | `triangles` | A light subject on a dark background, or a cut-out: a mesh of triangles, small where it's dark, large where it's light. | ![astronaut](docs/images/gallery/triangles_astronaut.png) |
+| `relief` | Animals and objects with a clear 3D shape: parallel lines raised where the subject is near, like a terrain plot, with few pen lifts. Needs a depth map (`-s depth=auto`, `ml` extra). | ![owl](docs/images/gallery/relief_owl.png) |
 | `stipple` | Landscapes and soft tones: dots that gather in the dark areas. | ![lake](docs/images/gallery/stipple_lake.png) |
 
 ```bash
