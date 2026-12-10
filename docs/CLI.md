@@ -369,7 +369,7 @@ document if `penpath info pfm NAME` does not report it.
 
 `--pfm` accepts a registered algorithm name (`sketch_lines`, `sketch_squares`,
 `contour`, `stipple`, `spiral_sawtooth`, `hatch`, `squiggle`, `tsp`,
-`triangles`, `patch_hatch`, `flow_hatch`, `pen_and_ink`), a legacy bare preset name, or a
+`triangles`, `edge_sketch`, `patch_hatch`, `flow_hatch`, `pen_and_ink`), a legacy bare preset name, or a
 qualified `PFM:PRESET` id. A
 preset supplies a bundle of that PFM's settings and `-s` overrides individual
 values on top.

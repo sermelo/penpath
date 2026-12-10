@@ -3,6 +3,7 @@
 from penpath.core.drawing.key_layer import key_layer_strokes
 from penpath.core.drawing.outline import OutlineSettings, outline_strokes
 from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
+from penpath.core.drawing.pfm_edge_sketch import EdgeSketchSettings, edge_sketch_strokes
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import (
     PALETTE_ANGLE_STEP_DEG,
@@ -37,6 +38,7 @@ __all__ = [
     "PALETTE_ANGLE_STEP_DEG",
     "PIXEL_SETTING_FIELDS",
     "ContourSettings",
+    "EdgeSketchSettings",
     "FlowHatchSettings",
     "HatchSettings",
     "OutlineSettings",
@@ -50,6 +52,7 @@ __all__ = [
     "TSPSettings",
     "TrianglesSettings",
     "contour_strokes",
+    "edge_sketch_strokes",
     "field_help",
     "flow_hatch_strokes",
     "get_pfm",

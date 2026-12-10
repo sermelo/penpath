@@ -162,6 +162,33 @@ motion blur or a matrix of your own; in the
 helps, and only line styles: edge kernels and emboss add busy darkness that
 the tone styles hatch over.
 
+### `edge_sketch`: a quick notebook sketch
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Cat photo](images/sources/cat.jpg) | ![Cat drawn as an edge sketch](images/gallery/edge_sketch_cat.png) |
+
+Short, nearly straight strokes grown along the edges of the photo, strongest
+edges first, the way you would sketch quickly in a notebook. Dark parts get
+more strokes; light areas stay open. Between `contour` (whole outlines) and
+`sketch_lines` (tone from dark paths): about 11 m of line and 1 300 pen lifts
+on this A4 page. After [img2plot](https://github.com/evanfletcher42/img2plot)
+(MIT).
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm edge_sketch
+```
+
+- `-s stop_ratio=0.25`: only the strongest edges, a sparser sketch; `0.1` for more.
+- `-s min_length=4`: drop the short strokes, a looser look with less detail.
+- `-s max_bend=40`: strokes follow curves further before they end.
+- `-s local_contrast=true`: strokes in light areas too, as img2plot does (busier).
+- `-s line_spacing=0.5`: strokes packed closer, darker.
+
+| Cathedral (`--paper 297x210`) |
+|:---:|
+| ![Cathedral drawn as an edge sketch](images/gallery/edge_sketch_cathedral.png) |
+
 ### `spiral_sawtooth`: one spiral
 
 | Photo | Drawing |
