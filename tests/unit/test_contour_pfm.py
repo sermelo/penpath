@@ -54,7 +54,7 @@ def test_registry_and_preset_owners() -> None:
         ("contour", ""),
         ("contour_portrait", ""),
         ("contour_silhouette", ""),
-        ("contour_portrait", "threshold=200"),
+        ("contour_portrait", "line_threshold=0.01"),
     ],
 )
 def test_resolve_pfm_returns_the_matching_pfm(name: str | None, spec: str) -> None:
@@ -70,35 +70,43 @@ def test_resolve_pfm_returns_the_matching_pfm(name: str | None, spec: str) -> No
 def test_resolve_pfm_applies_typed_overrides() -> None:
     pfm = _resolve_pfm(
         "contour",
-        _overrides("threshold=110 alpha_max=0.4 opticurve=false seed=7 turn_policy=white"),
+        _overrides("line_threshold=0.01 busy=0.3 silhouette=false seed=7 shape_levels=0.6,0.3"),
     )
     settings = pfm.to_typed_settings()
     assert isinstance(settings, ContourSettings)
     assert (
-        settings.threshold,
-        settings.alpha_max,
-        settings.opticurve,
+        settings.line_threshold,
+        settings.busy,
+        settings.silhouette,
         settings.seed,
-        settings.turn_policy,
-    ) == (110, 0.4, False, 7, "white")
+        settings.shape_levels,
+    ) == (0.01, 0.3, False, 7, (0.3, 0.6))
 
 
 def test_resolve_pfm_rejects_bad_inputs() -> None:
     for name, spec in (
         ("unknown", ""),
         ("contour", "line_density=1"),
-        ("contour", "threshold=abc"),
-        ("contour", "threshold=999"),
+        ("contour", "line_threshold=abc"),
+        ("contour", "busy=2"),
     ):
         with pytest.raises(click.BadParameter):
             _resolve_pfm(name, _overrides(spec))
 
 
+@pytest.mark.parametrize("old", ["threshold=110", "levels=4", "turd_size=20", "turn_policy=white"])
+def test_removed_contour_settings_name_their_replacement(old: str) -> None:
+    with pytest.raises(click.BadParameter, match="removed when contour was rebuilt"):
+        _resolve_pfm("contour", _overrides(old))
+
+
 def test_contour_project_yaml_round_trip(tmp_path: Path) -> None:
-    pfm = make_pfm_settings("contour", ContourSettings(threshold=110, levels=4))
+    pfm = make_pfm_settings(
+        "contour", ContourSettings(line_threshold=0.008, shape_levels=(0.4, 0.7))
+    )
     assert isinstance(pfm, RegisteredPFM)
     assert pfm.pfm_type == "contour"
-    assert pfm.to_typed_settings().threshold == 110
+    assert pfm.to_typed_settings().shape_levels == (0.4, 0.7)
     image = tmp_path / "input.png"
     image.write_bytes(b"fake png")
     project = Project(
@@ -114,7 +122,7 @@ def test_contour_project_yaml_round_trip(tmp_path: Path) -> None:
     loaded = load_yaml(path)
     assert isinstance(loaded.pfm, RegisteredPFM)
     assert loaded.pfm.pfm_type == "contour"
-    assert loaded.pfm.to_typed_settings().levels == 4
+    assert loaded.pfm.to_typed_settings().shape_levels == (0.4, 0.7)
 
 
 def test_info_pfms_json_groups_presets_by_pfm() -> None:

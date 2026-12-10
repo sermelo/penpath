@@ -1,244 +1,274 @@
-"""Contour tracing for thresholded or posterised images."""
+"""Contour: a picture drawn only with clean outlines (feature lines and shape edges).
+
+Rebuilt in 0.3.0 on the line code of ``pen_and_ink`` (#230); the old version
+traced grey-level iso-lines pixel by pixel and gave jagged, noisy outlines with
+small blobs. Three kinds of strokes, all on an internal grid of at least
+``grid`` pixels per millimetre:
+
+1. **Feature lines.** Thin dark structures (eyes, mouths, whiskers, folds) found
+   with XDoG and hysteresis, thinned to skeletons, traced, joined where ends
+   point at each other and smoothed (:mod:`penpath.core.drawing.feature_lines`).
+2. **Shape outlines.** Iso-lines of the tone after a guided filter and a blur
+   of ``shape_blur`` mm, at each darkness in ``shape_levels``: the edges of big
+   dark areas (a dark ear, a shadow), smoothed. Small closed shapes go.
+3. **Silhouette.** With a white or cut-out background, the subject's outline.
+
+No randomness: ``seed`` is accepted like other PFMs and has no effect.
+"""
 
 from __future__ import annotations
 
-import math
-import random
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
-from pydantic import BaseModel, Field
+from numpy.typing import NDArray
+from pydantic import BaseModel, Field, field_validator
+from scipy import ndimage  # type: ignore[import-untyped]
 from shapely import LineString
-from skimage.measure import find_contours
+from skimage import measure
+
+from penpath.core.drawing.common import check_scale, darkness_map
+from penpath.core.drawing.feature_lines import (
+    drop_busy,
+    join_lines,
+    path_length,
+    skeleton_paths,
+    smooth_path,
+    xdog_mask,
+)
+from penpath.core.drawing.pfm_pen_and_ink import guided_smooth, silhouette_paths, subject_of
+from penpath.core.image.skin import drop_small
 
 if TYPE_CHECKING:
     from PIL import Image
 
-TurnPolicy = Literal["black", "white", "left", "right", "minority", "majority", "random"]
-_Connectivity = Literal["low", "high"]
-
-# Each potrace-style turn policy maps to skimage's two contour knobs. "high"
-# connectivity joins diagonally touching pixels of that colour; orientation
-# 'high' winds counter-clockwise around the dark (high-valued) mask.
-_TURN_PARAMETERS: dict[str, tuple[_Connectivity, _Connectivity]] = {
-    "black": ("high", "high"),
-    "white": ("low", "low"),
-    "left": ("low", "high"),
-    "right": ("high", "low"),
-    "minority": ("high", "high"),
-    "majority": ("low", "low"),
+REMOVED_SETTINGS: dict[str, str] = {
+    "threshold": "shape_levels (darkness 0 - 1, e.g. -s shape_levels=0.55)",
+    "levels": "shape_levels (a list of darkness levels, e.g. -s shape_levels=0.45,0.7)",
+    "turn_policy": "nothing (outlines are smoothed curves now)",
+    "turd_size": "shape_min (smallest closed shape in mm²) and line_min (mm)",
+    "alpha_max": "nothing (outlines are smoothed curves now)",
+    "opticurve": "nothing (outlines are always smoothed)",
+    "smoothing": "shape_blur (mm)",
+    "simplify_tolerance": "nothing (lines are simplified to the grid)",
 }
+"""Settings of the pre-0.3.0 contour and what replaces them (for error messages)."""
 
 
 class ContourSettings(BaseModel):
-    """Settings for potrace-style contour tracing.
+    """Settings for the Contour PFM (clean outlines only).
 
     Parameters
     ----------
-    threshold : int
-        Base contour level on the 0 - 255 greyscale; darker pixels are traced.
-    levels : int
-        Number of levels (1 - 8): level 1 is ``threshold``, the others use
-        ``np.linspace(threshold, 255, levels, endpoint=False)`` for lighter tones.
-    turn_policy : Literal
-        Ambiguous-corner side: ``black``, ``white``, ``left``, ``right``,
-        ``minority`` (like black), ``majority`` (like white) or seeded
-        ``random``. Maps to ``find_contours``' connectivity and orientation.
-    turd_size : int
-        Minimum enclosed area in square pixels (0 - 10000); smaller specks go.
-    alpha_max : float
-        Tangent of the smallest turn kept sharp while smoothing (0 - 1.3334).
-    opticurve : bool
-        Enable corner-preserving smoothing; false keeps the RDP polygon.
-    smoothing : float
-        Smoothing strength when enabled (0 - 1); zero is a no-op.
-    simplify_tolerance : float
-        RDP tolerance in pixels (0 - 10), applied before smoothing.
+    lines : bool
+        Draw feature lines (eyes, mouths, whiskers, folds). Default True.
+    line_scale : float
+        Width of the structures the feature lines follow, in millimetres (> 0).
+        Larger finds only bolder lines. Default 0.3.
+    line_threshold : float
+        Contrast a feature line needs (> 0); smaller finds fainter lines.
+        Default 0.005.
+    line_weak : float
+        Hysteresis (0 - 1): faint line parts down to this fraction of
+        ``line_threshold`` are kept when they touch strong ones. 0 is off.
+        Default 0.45.
+    line_join : float
+        Join line ends closer than this, in millimetres (>= 0, 0 = off), when
+        they point at each other. Default 1.
+    line_min : float
+        Shortest feature line kept, in millimetres (>= 0). Default 2.
+    busy : float
+        Drop feature lines under 4 mm where line ink covers more than this
+        share of a 4 mm window (0 - 1; fur, feathers, foliage); 0 keeps all.
+        Default 0.
+    shape_levels : tuple[float, ...]
+        Darkness levels (0 - 1, up to 8) whose outlines are drawn: the edges
+        of big dark areas. Empty draws none. Default ``(0.55,)``.
+    shape_blur : float
+        Smoothing of the tone before its outlines are traced, in millimetres
+        (>= 0). Larger gives rounder, fewer shapes. Default 0.6.
+    shape_min : float
+        Smallest closed shape kept, in square millimetres (>= 0). Default 25.
+    silhouette : bool
+        Outline the subject when the background is white or cut out.
+        Default True.
+    grid : float
+        Least pixels per millimetre of the internal grid (2 - 16). Default 8.
     seed : int | None
-        Only affects ``random``; equal seeds give equal strokes, ``None`` is 0.
+        Accepted for symmetry with other PFMs; contour has no randomness.
     """
 
-    threshold: int = Field(default=128, ge=0, le=255)
-    levels: int = Field(default=1, ge=1, le=8)
-    turn_policy: TurnPolicy = "minority"
-    turd_size: int = Field(default=20, ge=0, le=10000)
-    alpha_max: float = Field(default=1.0, ge=0.0, le=1.3334)
-    opticurve: bool = True
-    smoothing: float = Field(default=0.5, ge=0.0, le=1.0)
-    simplify_tolerance: float = Field(default=0.75, ge=0.0, le=10.0)
+    lines: bool = True
+    line_scale: float = Field(default=0.3, gt=0.0, le=5.0)
+    line_threshold: float = Field(default=0.005, gt=0.0, le=1.0)
+    line_weak: float = Field(default=0.45, ge=0.0, lt=1.0)
+    line_join: float = Field(default=1.0, ge=0.0, le=10.0)
+    line_min: float = Field(default=2.0, ge=0.0, le=100.0)
+    busy: float = Field(default=0.0, ge=0.0, le=1.0)
+    shape_levels: tuple[float, ...] = (0.55,)
+    shape_blur: float = Field(default=0.6, ge=0.0, le=10.0)
+    shape_min: float = Field(default=25.0, ge=0.0, le=10000.0)
+    silhouette: bool = True
+    grid: float = Field(default=8.0, ge=2.0, le=16.0)
     seed: int | None = None
 
-
-def _contour_levels(settings: ContourSettings) -> list[float]:
-    """Return the contour levels in ascending order."""
-    if settings.levels == 1:
-        return [float(settings.threshold)]
-    return [
-        float(level)
-        for level in np.linspace(settings.threshold, 255, settings.levels, endpoint=False)
-    ]
-
-
-def _turn_parameters(settings: ContourSettings) -> tuple[_Connectivity, _Connectivity]:
-    """Map the turn policy to skimage's connectivity and orientation."""
-    if settings.turn_policy == "random":
-        rng = random.Random(0 if settings.seed is None else settings.seed)
-        return ("high", "high") if rng.random() < 0.5 else ("low", "low")
-    return _TURN_PARAMETERS[settings.turn_policy]
+    @field_validator("shape_levels")
+    @classmethod
+    def _check_levels(cls, levels: tuple[float, ...]) -> tuple[float, ...]:
+        if len(levels) > 8:
+            raise ValueError(f"at most 8 shape levels, got {len(levels)}")
+        if any(not 0.0 < level < 1.0 for level in levels):
+            raise ValueError(f"shape levels must be in (0, 1), got {levels}")
+        return tuple(sorted(levels))
 
 
-def _enclosed_area(coords: list[tuple[float, float]]) -> float:
-    """Compute a contour's enclosed area with the shoelace formula."""
-    pairs = zip(coords, coords[1:] + coords[:1], strict=True)
-    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in pairs)) / 2.0
+def _simplify(path: NDArray[np.float64], tolerance: float) -> NDArray[np.float64]:
+    if len(path) < 3:
+        return path
+    return np.asarray(LineString(path).simplify(tolerance).coords, dtype=np.float64)
 
 
-def _inside_runs(
-    coords: list[tuple[float, float]],
-    max_x: float,
-    max_y: float,
-) -> list[list[tuple[float, float]]]:
-    """Split a closed contour into the runs that lie inside the image box."""
-    runs: list[list[tuple[float, float]]] = []
-    current: list[tuple[float, float]] = []
-    for point in coords:
-        if 0.0 <= point[0] <= max_x and 0.0 <= point[1] <= max_y:
-            current.append(point)
-        elif current:
-            runs.append(current)
-            current = []
-    if current:
-        runs.append(current)
-    if len(runs) > 1 and runs[-1][-1] == runs[0][0]:
-        runs[0] = runs[-1] + runs[0][1:]
-        runs.pop()
-    return runs
+_MIN_STEP_MM = 0.5
+"""Shortest segment kept inside a stroke: shorter steps slow a plotter down for nothing."""
 
 
-def _smooth_coords(
-    coords: list[tuple[float, float]],
-    closed: bool,
+def _thin(points: NDArray[np.float64], min_step: float) -> NDArray[np.float64]:
+    """Drop interior vertices closer than ``min_step`` to the last kept one; keep both ends."""
+    if len(points) < 3:
+        return points
+    kept = [points[0]]
+    for point in points[1:-1]:
+        if float(np.hypot(*(point - kept[-1]))) >= min_step:
+            kept.append(point)
+    if len(kept) > 1 and float(np.hypot(*(points[-1] - kept[-1]))) < min_step:
+        kept.pop()
+    kept.append(points[-1])
+    return np.asarray(kept, dtype=np.float64)
+
+
+def _enclosed_area(path: NDArray[np.float64]) -> float:
+    rows, cols = path[:, 0], path[:, 1]
+    return 0.5 * abs(float(np.dot(cols, np.roll(rows, 1)) - np.dot(rows, np.roll(cols, 1))))
+
+
+def feature_line_paths(
+    guided: NDArray[np.float64],
+    subject: NDArray[np.bool_],
     settings: ContourSettings,
-) -> list[tuple[float, float]]:
-    """Average non-corner vertices while keeping sharp corners in place."""
-    ring = coords[:-1] if closed else coords
-    if len(ring) < 3:
-        return coords
-
-    corner_angle = math.atan(settings.alpha_max)
-    strength = settings.smoothing
-    smoothed: list[tuple[float, float]] = []
-    for index, (x, y) in enumerate(ring):
-        if not closed and index in (0, len(ring) - 1):
-            smoothed.append((x, y))
-            continue
-        previous = ring[index - 1]
-        following = ring[(index + 1) % len(ring)]
-        incoming = (x - previous[0], y - previous[1])
-        outgoing = (following[0] - x, following[1] - y)
-        incoming_length = math.hypot(*incoming)
-        outgoing_length = math.hypot(*outgoing)
-        if incoming_length <= 0.0 or outgoing_length <= 0.0:
-            smoothed.append((x, y))
-            continue
-        cosine = (incoming[0] * outgoing[0] + incoming[1] * outgoing[1]) / (
-            incoming_length * outgoing_length
-        )
-        angle = math.acos(max(-1.0, min(1.0, cosine)))
-        if angle >= corner_angle:
-            smoothed.append((x, y))
-            continue
-        smoothed.append(
-            (
-                (1.0 - strength) * x + strength * (previous[0] + following[0]) / 2.0,
-                (1.0 - strength) * y + strength * (previous[1] + following[1]) / 2.0,
-            )
-        )
-
-    deduplicated = [smoothed[0]]
-    for point in smoothed[1:]:
-        if point != deduplicated[-1]:
-            deduplicated.append(point)
-    if closed and len(deduplicated) < 3:
-        return coords
-    if closed and deduplicated[-1] != deduplicated[0]:
-        deduplicated.append(deduplicated[0])
-    return deduplicated
+    grid: float,
+) -> list[NDArray[np.float64]]:
+    """Feature lines inside the subject, (row, col) paths on the grid."""
+    sigma = settings.line_scale * grid
+    ink = xdog_mask(1.0 - guided, sigma, settings.line_threshold, settings.line_weak)
+    if not subject.all():
+        # The step to white paper is drawn by the silhouette, not twice; XDoG's
+        # wider Gaussian (1.6 sigma) answers up to about 3.5 sigma inside it.
+        margin = round(0.8 * grid + 3.5 * sigma)
+        ink &= ndimage.binary_erosion(subject, iterations=max(1, margin))
+    ink = drop_small(ink, 0.6 * grid**2)
+    paths = [_simplify(path, 0.6) for path in skeleton_paths(ink)]
+    if settings.line_join > 0.0:
+        paths = join_lines(paths, settings.line_join * grid)
+    paths = [smooth_path(path) for path in paths]
+    paths = [path for path in paths if path_length(path) >= settings.line_min * grid]
+    if settings.busy > 0.0:
+        paths = drop_busy(paths, ink, 4.0 * grid, settings.busy, 4.0 * grid)
+    return paths
 
 
-def contour_strokes(image: Image.Image, settings: ContourSettings) -> list[LineString]:
-    """Turn a thresholded or posterised image into clean contour strokes.
+def shape_paths(
+    guided: NDArray[np.float64], settings: ContourSettings, grid: float
+) -> list[NDArray[np.float64]]:
+    """Smoothed outlines of the tone at each shape level, (row, col) paths on the grid."""
+    if not settings.shape_levels:
+        return []
+    soft = guided
+    if settings.shape_blur > 0.0:
+        soft = ndimage.gaussian_filter(guided, settings.shape_blur * grid)
+    min_area = settings.shape_min * grid**2
+    min_open = 3.0 * settings.line_min * grid
+    paths: list[NDArray[np.float64]] = []
+    for level in settings.shape_levels:
+        for raw in measure.find_contours(soft, level):  # type: ignore[no-untyped-call]
+            contour = np.asarray(raw, dtype=np.float64)
+            if len(contour) < 3:
+                continue
+            closed = bool(np.allclose(contour[0], contour[-1]))
+            if closed and _enclosed_area(contour) < min_area:
+                continue
+            if not closed and path_length(contour) < min_open:
+                continue  # open runs end at the image border
+            paths.append(smooth_path(_simplify(contour, 0.5)))
+    return paths
 
-    For each ascending level the greyscale image is thresholded into a dark
-    mask, padded with background so contours close, traced with
-    ``find_contours`` and shifted into image coordinates. Contours whose points
-    leave the image box are split at that border: the padding-following part
-    is dropped and each remaining run becomes an open stroke, so ink touching
-    the edge keeps its inward outline without drawing a rectangle along it.
-    Contours entirely inside the box stay closed. The original contour's
-    shoelace area filters specks before the split; Shapely RDP simplification
-    and optional corner-preserving smoothing then produce the strokes. Empty,
-    invalid and zero-length results are dropped. Output order is level order
-    then ``find_contours`` order. It is registered as the ``contour`` PFM, so
-    the CLI can select it with ``--pfm contour``.
+
+def contour_strokes(
+    image: Image.Image,
+    settings: ContourSettings,
+    pixels_per_mm: float,
+    pen_width_mm: float,
+) -> list[LineString]:
+    """Draw a picture with clean outlines only: feature lines, shape edges, silhouette.
+
+    Registered as the ``contour`` PFM (``--pfm contour``).
 
     Parameters
     ----------
     image : PIL.Image.Image
-        Input image in any mode (converted to greyscale).
+        Input image (any mode; a white or cut-out background stays paper).
     settings : ContourSettings
-        Threshold, turn policy, cleaning and smoothing configuration.
+        Algorithm configuration, in millimetres on paper.
+    pixels_per_mm : float
+        Working-image pixels per paper millimetre. Must be positive.
+    pen_width_mm : float
+        Pen tip width in millimetres. Must be positive.
 
     Returns
     -------
     list[LineString]
-        Strokes in image pixel coordinates (origin top-left); blank light
-        images return an empty list.
+        Strokes in working-image pixel coordinates (origin top-left): shape
+        outlines, then feature lines, then the silhouette. A blank image
+        returns an empty list.
+
+    Raises
+    ------
+    ValueError
+        If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    gray = np.asarray(image.convert("L"), dtype=np.float64)
-    height, width = gray.shape
-    if height == 0 or width == 0:
+    check_scale(pixels_per_mm, pen_width_mm)
+    from PIL import Image as PILImage
+
+    if image.width == 0 or image.height == 0:
         return []
+    upscale = max(1.0, settings.grid / pixels_per_mm)
+    grid = pixels_per_mm * upscale
+    width, height = (max(2, round(side * upscale)) for side in image.size)
+    fine = image.convert("L").resize((width, height), PILImage.Resampling.BICUBIC)
+    darkness = darkness_map(fine)
+    subject = subject_of(darkness)
+    if not subject.any():
+        return []
+    guided = guided_smooth(darkness, radius=max(1, round(0.6 * grid)), eps=0.004)
 
-    fully_connected, positive_orientation = _turn_parameters(settings)
-    max_x = float(width - 1)
-    max_y = float(height - 1)
+    paths = shape_paths(guided, settings, grid)
+    if settings.lines:
+        paths += feature_line_paths(guided, subject, settings, grid)
+    if settings.silhouette and not subject.all():
+        paths += silhouette_paths(subject, grid)
+    limit = np.array([image.width - 1.0, image.height - 1.0])
     strokes: list[LineString] = []
-
-    for level in _contour_levels(settings):
-        padded = np.pad(gray < level, 1, constant_values=False)
-        contours = find_contours(
-            padded,
-            0.5,
-            fully_connected=fully_connected,
-            positive_orientation=positive_orientation,
-        )  # type: ignore[no-untyped-call]
-        for contour in contours:
-            raw = [(float(column - 1), float(row - 1)) for row, column in contour]
-            if len(raw) < 3 or _enclosed_area(raw) < settings.turd_size:
-                continue
-            closed = all(0.0 <= x <= max_x and 0.0 <= y <= max_y for x, y in raw)
-            for coords in _inside_runs(raw, max_x, max_y):
-                if len(coords) < 2:
-                    continue
-                simplified: list[tuple[float, float]] = [
-                    (float(point[0]), float(point[1]))
-                    for point in LineString(coords)
-                    .simplify(settings.simplify_tolerance, preserve_topology=True)
-                    .coords
-                ]
-                if len(simplified) < 2:
-                    continue
-                if closed and simplified[0] != simplified[-1]:
-                    simplified.append(simplified[0])
-                if settings.opticurve and settings.smoothing > 0.0:
-                    simplified = _smooth_coords(simplified, closed, settings)
-                stroke = LineString(simplified)
-                if stroke.is_empty or not stroke.is_valid or stroke.length <= 0.0:
-                    continue
-                strokes.append(stroke)
-
+    for path in paths:
+        points = np.clip(path[:, ::-1] / upscale, 0.0, limit)
+        line = LineString(_thin(points, _MIN_STEP_MM * pixels_per_mm)).simplify(0.3 / upscale)
+        if isinstance(line, LineString) and not line.is_empty and line.length > 0.0:
+            strokes.append(line)
     return strokes
 
 
-__all__ = ["ContourSettings", "contour_strokes"]
+__all__ = [
+    "REMOVED_SETTINGS",
+    "ContourSettings",
+    "contour_strokes",
+    "feature_line_paths",
+    "shape_paths",
+]

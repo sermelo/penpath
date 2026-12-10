@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+import math
 import shlex
 from pathlib import Path
 
@@ -20,7 +22,7 @@ _CASES = (
     "--pfm contour --paper 100x100 --pen 0.3",
     "--pfm contour_portrait --paper 100x100 --pen 0.3",
     "--pfm contour_silhouette --paper 100x100 --pen 0.3",
-    "--pfm contour -s threshold=110 --paper 100x100 --pen 0.3",
+    "--pfm contour -s line_threshold=0.008 --paper 100x100 --pen 0.3",
 )
 
 
@@ -43,7 +45,16 @@ def test_contour_presets_draw_different_levels_of_detail(tmp_path: Path) -> None
     silhouette = tmp_path / "silhouette.svg"
     assert _convert(_FACE, portrait, "--pfm contour_portrait").exit_code == 0
     assert _convert(_FACE, silhouette, "--pfm contour_silhouette").exit_code == 0
-    assert len(parse_svg_strokes(portrait)) > len(parse_svg_strokes(silhouette))
+
+    def mean_length(path: Path) -> float:
+        lengths = [
+            sum(itertools.starmap(math.dist, itertools.pairwise(stroke.polyline)))
+            for stroke in parse_svg_strokes(path)
+        ]
+        return sum(lengths) / len(lengths)
+
+    # silhouette keeps only big shapes and bold lines: longer, unbroken strokes.
+    assert mean_length(silhouette) > 1.2 * mean_length(portrait)
 
 
 def test_contour_runs_once_per_pen_with_a_small_palette(tmp_path: Path) -> None:

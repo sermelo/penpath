@@ -75,9 +75,11 @@ def test_patch_hatch_targets_follow_pen_width() -> None:
     assert pfm_tone_targets(settings, 0.5) != pfm_tone_targets(settings, 0.3)
 
 
-def test_contour_targets_are_its_levels() -> None:
-    targets = pfm_tone_targets(ContourSettings(threshold=128, levels=1), 0.3)
-    assert targets == pytest.approx((1 - 128 / 255,))
+def test_contour_targets_are_its_shape_levels() -> None:
+    targets = pfm_tone_targets(ContourSettings(shape_levels=(0.7, 0.4)), 0.3)
+    assert targets == pytest.approx((0.4, 0.7))
+    no_shapes = pfm_tone_targets(ContourSettings(shape_levels=()), 0.3)
+    assert no_shapes == uniform_targets(CONTINUOUS_LEVELS)
 
 
 def test_continuous_algorithms_get_even_steps() -> None:

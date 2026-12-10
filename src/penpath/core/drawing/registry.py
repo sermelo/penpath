@@ -181,7 +181,7 @@ register_pfm(
     "contour",
     contour_strokes,
     ContourSettings,
-    "Trace clean vector outlines from thresholded greyscale levels",
+    "Clean outlines only: feature lines, edges of dark shapes and the silhouette",
 )
 register_pfm(
     "sketch_squares",

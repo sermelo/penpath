@@ -132,14 +132,19 @@ penpath convert owl.jpg -o owl.svg --pfm patch_hatch
 |:-----:|:-------:|
 | ![Cat photo](images/sources/cat.jpg) | ![Cat drawn with contour](images/gallery/contour_cat.png) |
 
-Outlines traced at a few grey levels: very little ink, quick to plot.
+Clean outlines only: feature lines (eyes, nose, whiskers, folds) as whole
+strokes, the edges of big dark areas, and the subject's outline when the
+background is white or cut out. Very little ink, quick to plot.
 
 ```bash
 penpath convert cat.jpg -o cat.svg --pfm contour:portrait
 ```
 
-- Preset `contour:portrait`: four levels for inner detail.
-- Preset `contour:silhouette`: one level and bigger shapes only.
+- Preset `contour:portrait`: fine feature lines, with fur and feathers thinned out (`busy=0.2`).
+- Preset `contour:silhouette`: bold lines and big shapes only.
+- More lines: `-s line_threshold=0.003`; fewer: `0.01`. More shape edges: `-s shape_levels=0.35,0.6`.
+
+Rebuilt in 0.3.0; [before and after](images/contour/contour_before_after.png).
 
 ### `spiral_sawtooth`: one spiral
 

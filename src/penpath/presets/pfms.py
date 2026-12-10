@@ -170,29 +170,15 @@ def register_pfm_preset(name: str, pfm_type: str, settings: BaseModel) -> None:
 register_pfm_preset(
     "contour_portrait",
     "contour",
-    ContourSettings(
-        threshold=110,
-        levels=4,
-        turn_policy="minority",
-        turd_size=30,
-        alpha_max=0.7,
-        opticurve=True,
-        smoothing=0.65,
-        simplify_tolerance=0.6,
-    ),
+    # Faces and animals: fine feature lines, fur and feathers thinned out.
+    ContourSettings(busy=0.2),
 )
 register_pfm_preset(
     "contour_silhouette",
     "contour",
+    # Only the big shapes: bold lines, large outlines.
     ContourSettings(
-        threshold=140,
-        levels=1,
-        turn_policy="majority",
-        turd_size=100,
-        alpha_max=1.2,
-        opticurve=True,
-        smoothing=0.35,
-        simplify_tolerance=1.5,
+        line_scale=0.8, line_threshold=0.01, line_min=6.0, shape_levels=(0.5,), shape_min=60.0
     ),
 )
 register_pfm_preset("stipple_fine", "stipple", StippleSettings(min_radius=0.5, max_radius=1.5))
