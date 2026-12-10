@@ -56,6 +56,11 @@ draw cutout_pen_and_ink_astronaut "$BUILD/astronaut_cutout.png" --pfm pen_and_in
 draw cutout_pen_and_ink_owl "$BUILD/owl_cutout.png" --pfm pen_and_ink
 draw cutout_patch_hatch_owl "$BUILD/owl_cutout.png" --pfm patch_hatch
 draw cutout_triangles_owl "$BUILD/owl_cutout.png" --pfm triangles
+draw cutout_flow_hatch_astronaut "$BUILD/astronaut_cutout.png" --pfm flow_hatch
+
+# Soft background: the scene kept, blurred and lighter
+draw soft_background_owl "$SRC/owl.jpg" --pfm patch_hatch -f soft_background:mask=any
+draw soft_background_astronaut "$REF/face.jpg" --pfm flow_hatch -f soft_background:mask=any
 draw cutout_palette_sunflower "$BUILD/sunflower_cutout.png" --palette stabilo_88 --pfm hatch --paper 297x210
 
 # From SVG to the machine: the owl through the generic G-code profile.

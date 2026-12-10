@@ -48,6 +48,11 @@ penpath convert family_cutout.png -o family.svg
 penpath convert family.jpg -o family.svg --remove-background
 penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink -s skin=auto
 
+# Keep the background, but blurred and lighter (ml extra for people/any;
+# mask=family_cutout.png or depth=auto work too)
+penpath convert family.jpg -o family.svg --pfm flow_hatch -f soft_background:mask=people
+penpath convert dog.jpg -o dog.svg -f "soft_background:mask=any,strength=0.7,blur=6"
+
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
 penpath convert photo.jpg --pfm hatch --equalize-levels
 

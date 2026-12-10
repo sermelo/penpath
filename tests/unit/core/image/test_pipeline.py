@@ -32,6 +32,7 @@ class TestFilterRegistry:
             "invert",
             "kuwahara",
             "posterize",
+            "soft_background",
             "threshold",
             "tone_range",
         ]

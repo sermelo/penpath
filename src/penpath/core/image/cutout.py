@@ -20,7 +20,9 @@ to use penpath; a cut-out made by any other tool works the same way.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -28,7 +30,13 @@ from numpy.typing import NDArray
 from PIL import Image
 from scipy import ndimage  # type: ignore[import-untyped]
 
-from penpath.core.image.depth_model import ModelFile, model_path, onnx_session
+from penpath.core.image.depth_model import (
+    ModelFile,
+    cache_dir,
+    file_sha256,
+    model_path,
+    onnx_session,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,6 +49,8 @@ _IMAGENET = ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
 _MIN_BLOB_SHARE = 0.15
 _REFINE_MAX_SIDE = 2048
 """Longest side the edge refinement works at (memory: ~0.5 GB at 2048 px)."""
+MASK_VERSION = 1
+"""Bump when :func:`subject_mask` changes, so cached masks are made again."""
 
 
 @dataclass(frozen=True)
@@ -268,12 +278,64 @@ def apply_mask(
     return out
 
 
+def auto_mask_path(image_path: str | Path, image: Image.Image, subject: Subject) -> Path:
+    """Subject mask (white = subject) of ``image`` from ``image_path``, made once and cached.
+
+    The cache key is the file's SHA-256, the image size (which reflects EXIF
+    orientation), the subject's model and :data:`MASK_VERSION`.
+    """
+    if subject not in MODELS:
+        raise ValueError(f"subject must be one of {sorted(MODELS)}, got {subject!r}")
+    key = hashlib.sha256()
+    key.update(file_sha256(Path(image_path)).encode())
+    key.update(f"{image.size}:{MODELS[subject].file.sha256[:12]}:{MASK_VERSION}".encode())
+    target = cache_dir() / "mask" / f"{key.hexdigest()[:32]}.png"
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        mask = subject_mask(image, subject)
+        Image.fromarray(np.rint(mask * 255.0).astype(np.uint8)).save(target)
+    return target
+
+
+def load_mask(path: str | Path, size: tuple[int, int]) -> NDArray[np.float64]:
+    """Read a subject mask resized to ``size`` ``(width, height)``, as 0 - 1.
+
+    An image with transparency (a cut-out, e.g. from ``penpath cutout``) gives
+    its alpha: opaque = subject. Any other image is read as grey: white =
+    subject, black = background.
+
+    Raises
+    ------
+    ValueError
+        If ``path`` is ``people`` or ``any`` (only ``penpath convert`` resolves
+        those) or the file cannot be read.
+    """
+    if str(path) in MODELS:
+        raise ValueError(
+            f"mask={path} is resolved by `penpath convert` (or `penpath.api.convert`); "
+            "elsewhere pass a mask file (white = subject)"
+        )
+    try:
+        with Image.open(path) as opened:
+            if opened.mode in ("RGBA", "LA", "PA") or "transparency" in opened.info:
+                grey = opened.convert("RGBA").getchannel("A")
+            else:
+                grey = opened.convert("L")
+            grey = grey.resize(size, Image.Resampling.BILINEAR)
+    except OSError as error:
+        raise ValueError(f"cannot read mask {path}: {error}") from error
+    return np.asarray(grey, dtype=np.float64) / 255.0
+
+
 __all__ = [
+    "MASK_VERSION",
     "MODELS",
     "SegmentationModel",
     "Subject",
     "apply_mask",
+    "auto_mask_path",
     "clean_mask",
+    "load_mask",
     "refine_edges",
     "subject_mask",
 ]

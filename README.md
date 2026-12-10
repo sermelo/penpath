@@ -122,6 +122,11 @@ of a face is hatched. The same style, with and without the cut-out:
 | ![Owl photo](docs/images/sources/owl.jpg) | ![Owl drawn with the branches](docs/images/gallery/pen_and_ink_owl.png) | ![Owl drawn after penpath cutout](docs/images/gallery/cutout_pen_and_ink_owl.png) |
 | ![Sunflower photo](docs/images/sources/sunflower.jpg) | ![Sunflower in colour with the leaves](docs/images/gallery/palette_sunflower.png) | ![Sunflower in colour after penpath cutout](docs/images/gallery/cutout_palette_sunflower.png) |
 
+To keep the scene but let it recede, blur and lighten the background instead
+of removing it: `-f soft_background:mask=people` (or `mask=any`). It suits
+styles that draw absolute tone (`hatch`, `patch_hatch`, `flow_hatch`); see the
+[gallery](docs/GALLERY.md#remove-the-background-first).
+
 It helps least when the subject already fills the frame (a close-up face) or
 the background is the picture (a landscape, a building). Make sure you may
 use the photo: the people in it have a say.

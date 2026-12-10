@@ -264,6 +264,27 @@ penpath cutout owl.jpg -o owl_cutout.png --subject any
 penpath convert owl_cutout.png -o owl.svg --pfm patch_hatch
 ```
 
+### Or keep it soft
+
+The `soft_background` filter keeps the background but blurs it (fewer short
+marks) and lightens it (less ink), like a photo with a shallow depth of field.
+The subject mask comes from the same model as `penpath cutout`.
+
+| Drawn as it is | Soft background | Background removed |
+|:--------------:|:---------------:|:------------------:|
+| ![Owl in patch_hatch with the branches](images/gallery/patch_hatch_owl.png) | ![Owl in patch_hatch with a soft background](images/gallery/soft_background_owl.png) | ![Owl in patch_hatch after penpath cutout](images/gallery/cutout_patch_hatch_owl.png) |
+| ![Astronaut in flow_hatch with the background](images/gallery/flow_hatch_astronaut.png) | ![Astronaut in flow_hatch with a soft background](images/gallery/soft_background_astronaut.png) | ![Astronaut in flow_hatch after penpath cutout](images/gallery/cutout_flow_hatch_astronaut.png) |
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any
+penpath convert face.jpg -o astronaut.svg --pfm flow_hatch -f soft_background:mask=any
+```
+
+`strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
+calmer. It works best with styles that draw absolute tone (`hatch`,
+`patch_hatch`, `flow_hatch`, `stipple`): `pen_and_ink` ranks tones within the
+picture, so a lighter background makes it draw the subject darker.
+
 It helps least when the subject already fills the frame (the cat close-up:
 the cut-out keeps 82% of it) or when the background is the picture
 (landscapes, buildings).
