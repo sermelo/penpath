@@ -516,7 +516,9 @@ def _separate_and_filter(
 
 
 AUTO_DEPTH = "auto"
-"""``depth=auto`` in a filter or PFM setting: make the depth map with the model."""
+"""``depth=auto`` in a filter or PFM setting: make the depth map with the model.
+
+``skin=auto`` in a PFM setting uses the same word: find skin by colour."""
 
 
 def _resolve_auto_depth(project: Project, report: Reporter) -> Project:
@@ -551,6 +553,27 @@ def _resolve_auto_depth(project: Project, report: Reporter) -> Project:
         resolved.pfm = resolved.pfm.model_copy(
             update={"settings": settings.model_copy(update={"depth": path})}
         )
+    return resolved
+
+
+def _resolve_auto_skin(project: Project, report: Reporter) -> Project:
+    """Replace ``skin=auto`` in the PFM settings by a skin mask of the source image.
+
+    The mask is found by colour (:func:`penpath.core.image.skin.skin_mask`, no
+    model) before the image is turned grey, and cached like the depth map.
+    """
+    settings = project.pfm.settings
+    if getattr(settings, "skin", None) != AUTO_DEPTH:
+        return project
+    from penpath.core.image.skin import auto_skin_path
+
+    image = load_image(project.image.path, auto_orient=project.image.auto_orient)
+    path = str(auto_skin_path(project.image.path, image))
+    report.message(f"Skin mask: {path}")
+    resolved = project.model_copy(deep=True)
+    resolved.pfm = resolved.pfm.model_copy(
+        update={"settings": settings.model_copy(update={"skin": path})}
+    )
     return resolved
 
 
@@ -773,6 +796,7 @@ def draw_project(
     """
     report = reporter if reporter is not None else _NULL_REPORTER
     project = _resolve_auto_depth(project, report)
+    project = _resolve_auto_skin(project, report)
     pens = project.palette
     flags = _pipeline_flags(project)
     setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)

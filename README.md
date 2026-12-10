@@ -235,11 +235,12 @@ Cut-outs made with any other tool work the same way: transparent pixels are
 never drawn.
 
 For the look of a pen-and-ink engraving, still without an image model, draw the
-cut-out with `pen_and_ink`: cross-hatching that leaves light skin as paper and
-outlines the subject (see the PFM table below).
+cut-out with `pen_and_ink`: cross-hatching, whole lines for eyes and mouths, and
+an outline round the subject. `-s skin=auto` finds faces and hands by colour and
+keeps them light (see the PFM table below).
 
 ```bash
-penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink:soft
+penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink:soft -s skin=auto
 ```
 
 ## Common options
@@ -830,7 +831,7 @@ lists every PFM with its description and canonical preset ids. Run
 | `flow_hatch` | `flow_hatch:default`, `flow_hatch:fine`, `flow_hatch:bold`, `flow_hatch:single`, `flow_hatch:light`, `flow_hatch:dense` | Curved cross-hatching whose lines follow the image's structure tensor; presets vary spacing, number of crossing families and whether light tones are drawn. |
 | `property_hatch` | `property_hatch:default`, `property_hatch:depth` | Per-pixel hatch properties instead of one global rule: darkness sets density, image edges set direction, and detail sets stroke length. `depth` adds a depth map (`-s depth=PATH`) to fade the background, stop strokes at silhouettes, darken the near subject and use the depth slope as a fallback direction. |
 | `depth_blend_hatch` | `depth_blend_hatch:default`, `depth_blend_hatch:crosshatch`, `depth_blend_hatch:contrast2` | Combine a depth map with the photo before hatching: `-s depth=PATH` applies local contrast, inversion and a global contrast stretch, then blends the result into the photo's darkness. `default` uses property hatch, `crosshatch` uses straight crossed lines, `contrast2` uses the stronger 2.0 stretch. Tune with `-s depth_blend=0.3 -s depth_contrast=1.5 -s depth_clahe=0.03`. |
-| `pen_and_ink` | `pen_and_ink:soft`, `pen_and_ink:bold` | The look of a pen-and-ink engraving without an image model. Up to four crossing hatch families, each covering a share of the subject's pixels from the darkest (`-s shares=0.38,0.16,0.04`), so the lightest part stays paper whatever the exposure. A white background (for example from `penpath cutout --background white`) stays paper and the subject gets an outline. `soft` staggers the line ends so tones blend; `bold` is darker, denser and hard-edged. `-s depth=auto` (or a depth map) bows the lines over the subject's forms. |
+| `pen_and_ink` | `pen_and_ink:soft`, `pen_and_ink:bold` | The look of a pen-and-ink engraving without an image model. Up to four crossing hatch families, each covering a share of the subject's pixels from the darkest (`-s shares=0.38,0.16,0.04`), so the lightest part stays paper whatever the exposure. A white background (for example from `penpath cutout --background white`) stays paper and the subject gets an outline. `soft` staggers the line ends so tones blend; `bold` is darker, denser and hard-edged. `-s depth=auto` (or a depth map) bows the lines over the subject's forms. Feature lines (eyes, mouths, folds) are drawn as whole strokes; `-s skin=auto` finds skin by colour (no model) so only each face's own shadow side is hatched, and `-s busy=0.25` drops the crowd of short marks on zips and knits. |
 
 Simulated plot previews on the free Santa portrait:
 [sketch_squares:fine](docs/images/sketch-squares/sketch_squares_plot.png) ·
