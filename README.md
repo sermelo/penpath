@@ -231,6 +231,12 @@ penpath convert family_cutout.png -o family.svg
 penpath cutout dog.jpg --subject any            # not people: toys, animals, objects
 ```
 
+Or in one step, without the intermediate file:
+
+```bash
+penpath convert family.jpg -o family.svg --remove-background
+```
+
 Cut-outs made with any other tool work the same way: transparent pixels are
 never drawn.
 

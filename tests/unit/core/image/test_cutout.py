@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from click.testing import CliRunner
 from PIL import Image
+from pydantic import ValidationError
 
 from penpath.cli.main import main
 from penpath.core.image import cutout
@@ -22,6 +23,9 @@ from penpath.core.image.cutout import (
 )
 from penpath.core.image.depth_model import ModelError
 from penpath.core.image.load import flatten_alpha
+from penpath.core.image.pipeline import FilterPipeline
+from penpath.core.models import ImageRef
+from penpath.core.svg_parse import parse_svg_strokes
 
 
 class _FakeSession:
@@ -202,3 +206,48 @@ def test_refine_edges_snaps_a_blurry_mask_to_the_photo_edge() -> None:
     assert width < 8  # the 16 px blurry transition is now steep
     assert refined.min() >= 0.0
     assert refined.max() <= 1.0
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_convert_remove_background_draws_only_the_subject(tmp_path: Path) -> None:
+    """A dark photo with --remove-background: only the model's disc is drawn."""
+    photo = tmp_path / "dark.png"
+    Image.new("RGB", (120, 120), (40, 40, 40)).save(photo)
+    output = tmp_path / "out.svg"
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert",
+            str(photo),
+            "-o",
+            str(output),
+            "--no-vpype",
+            "--paper",
+            "a5",
+            "--pfm",
+            "hatch",
+            "--remove-background",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "Removing the background with u2net_human_seg.onnx" in result.output
+    strokes = parse_svg_strokes(output)
+    assert strokes
+    xs = np.concatenate([np.asarray(stroke.polyline)[:, 0] for stroke in strokes])
+    ys = np.concatenate([np.asarray(stroke.polyline)[:, 1] for stroke in strokes])
+    width = xs.max() - xs.min()
+    height = ys.max() - ys.min()
+    # The disc covers 60 % of the photo's width; the full dark photo would fill it.
+    page = 148.0 - 2 * 10.0  # A5 width minus default margins, mm
+    assert width < 0.7 * page
+    assert height < 0.7 * page
+
+
+def test_project_remove_background_rejects_unknown_subjects(tmp_path: Path) -> None:
+    photo = tmp_path / "x.png"
+    Image.new("RGB", (4, 4)).save(photo)
+    with pytest.raises(ValidationError):
+        ImageRef(path=photo, filters=FilterPipeline(), remove_background="cats")  # type: ignore[arg-type]
+    image = ImageRef(path=photo, filters=FilterPipeline(), remove_background="any")
+    assert image.remove_background == "any"
+    assert ImageRef(path=photo, filters=FilterPipeline()).remove_background is None

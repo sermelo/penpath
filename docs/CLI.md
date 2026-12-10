@@ -48,6 +48,7 @@ penpath convert [OPTIONS] INPUT_PATH [OUTPUT_PATH]
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
 | `--filter NAME` | `-f` | — | Apply filter (repeatable: `-f grayscale -f threshold`). See **Filters** below. |
+| `--remove-background[=any]` | — | off | Remove the photo's background with a local model before drawing (optional `ml` extra, same models as `penpath cutout`): the people by default, `=any` for any main subject. The background becomes blank paper. |
 | `--no-auto-orient` | — | `false` | Skip EXIF rotation and keep the stored pixel orientation and size (same as `auto_orient: false` in a project file) |
 | `--auto-equalize` / `--no-auto-equalize` | — | `true` | Normalize the working image's luminance range (linear auto levels) once before drawing. Use `--no-auto-equalize` to keep the original tones. |
 | `--max-coverage` | FLOAT (0, 1] | `0.8` | Largest share of the paper ink may cover where the image is black, measured with the pen width (stroke length × pen width). Lighter tones scale down in proportion. Algorithms with a regular line structure (Hatch, Patch Hatch, Engraving, Squiggle, Spiral) are calibrated on a black test patch first; then every algorithm's latest strokes are removed wherever ~3 mm windows still exceed the cap. Styles that step in whole layers or strokes land on the step at or just below the cap. `1` turns it off. Project file: `image.max_coverage`. |

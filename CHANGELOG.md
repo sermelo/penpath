@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `penpath cutout` (optional `ml` extra): remove a photo's background with a small local model, keeping the people (U²-Net human segmentation) or any main subject (`--subject any`, IS-Net), both Apache-2.0 and run on the CPU. Writes a transparent PNG, or fills the background with `--background white`. Library: `penpath.core.image.cutout.subject_mask` and `apply_mask`.
+- `penpath convert --remove-background[=any]`: remove the background and draw in one step (project files: `remove_background: people|any` in the image section).
 - `pen_and_ink` PFM (presets `soft` and `bold`): engraving-style cross-hatching made from the photo itself, the look people asked image models for. Each hatch family covers a share of the subject's darkest pixels, so light skin stays paper on any exposure; a white or cut-out background stays paper and the subject gets an outline; with `-s depth=auto` the lines bow over the subject's forms; `soft` staggers line ends so tones blend. Works on an internal grid of at least 8 px/mm whatever the working resolution.
 - `pen_and_ink` faces: feature lines (eyes, mouths, folds) as whole strokes (XDoG with hysteresis, traced and joined), and `-s skin=auto`, which finds skin by colour without a model (`penpath.core.image.skin`) so each face is ranked against itself and only its shadow side is hatched; greyer hair is split off the skin. `-s busy=0.25` drops short marks in busy textures.
 

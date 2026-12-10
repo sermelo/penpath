@@ -614,6 +614,18 @@ def _run_conversion(
     help="Trace a final black edge layer (default: on with --palette, off for a single pen)",
 )
 @click.option(
+    "--remove-background",
+    "remove_background_opt",
+    type=click.Choice(["people", "any"]),
+    is_flag=False,
+    flag_value="people",
+    default=None,
+    help=(
+        "Remove the photo's background with a local model first (optional ml extra), "
+        "keeping the people, or any main subject with --remove-background=any"
+    ),
+)
+@click.option(
     "--outline-method",
     "outline_method_opt",
     type=click.Choice(["canny", "fdog"]),
@@ -704,6 +716,7 @@ def convert_cmd(
     palette_spec: str | None,
     key_layer_flag: bool | None,
     outline_method_opt: Literal["canny", "fdog"] | None,
+    remove_background_opt: Literal["people", "any"] | None,
     paper_spec: str | None,
     margin_spec: str | None,
     fit_mode: Literal["fit", "fill", "none"] | None,
@@ -801,6 +814,8 @@ def convert_cmd(
             max_coverage_opt=max_coverage_opt,
         )
 
+    if remove_background_opt is not None:
+        project.image.remove_background = remove_background_opt
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,

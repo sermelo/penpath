@@ -58,6 +58,9 @@ _SKIPPED: dict[str, str] = {
     ),
     "penpath cutout family.jpg": "downloads the 176 MB background-removal model",
     "penpath cutout dog.jpg --subject any": "downloads the 179 MB background-removal model",
+    "penpath convert family.jpg -o family.svg --remove-background": (
+        "downloads the 176 MB background-removal model"
+    ),
 }
 
 _REDIRECT = re.compile(r"^(?P<fd>2)?(?P<op>>>|>)(?P<target>.*)$")
@@ -394,4 +397,5 @@ class TestReadmeCommandParsing:
     def test_skip_list_is_external_only_and_matches_the_readme(self) -> None:
         normalized = {_normalize(command) for command in _documented_commands()}
         assert set(_SKIPPED) <= normalized
-        assert all(any(word in key for word in ("jq", "depth", "cutout")) for key in _SKIPPED)
+        words = ("jq", "depth", "cutout", "remove-background")
+        assert all(any(word in key for word in words) for key in _SKIPPED)
