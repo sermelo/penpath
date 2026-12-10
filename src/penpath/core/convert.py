@@ -38,6 +38,7 @@ from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_spiral import SpiralSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
+from penpath.core.drawing.pfm_triangles import TrianglesSettings
 from penpath.core.drawing.pfm_tsp import TSPSettings
 from penpath.core.drawing.registry import get_pfm
 from penpath.core.drawing.tone_targets import pfm_tone_targets
@@ -612,7 +613,7 @@ def _draw_pen(
     """Draw one pen's filtered image with its own settings and coverage cap."""
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
-    # Hatch, Patch Hatch, TSP, Squiggle, Flow Hatch and Pen-and-ink need the
+    # Hatch, Patch Hatch, TSP, Triangles, Squiggle, Flow Hatch and Pen-and-ink need the
     # physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
@@ -623,6 +624,7 @@ def _draw_pen(
             HatchSettings,
             PatchHatchSettings,
             TSPSettings,
+            TrianglesSettings,
             SquiggleSettings,
             FlowHatchSettings,
             PenAndInkSettings,

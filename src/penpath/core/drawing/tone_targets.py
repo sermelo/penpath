@@ -9,7 +9,7 @@ washed-out photo still uses every tone the algorithm can draw.
 Algorithms with discrete steps report them: Hatch its band thresholds, Patch
 Hatch its layer thresholds (from pen width and spacing), Contour its trace
 levels.
-Continuous algorithms (Sketch Lines, Sketch Squares, Stipple, Spiral, TSP,
+Continuous algorithms (Sketch Lines, Sketch Squares, Stipple, Spiral, TSP, Triangles,
 Squiggle, and Flow Hatch, whose spacing follows tone smoothly) get
 ``CONTINUOUS_LEVELS`` even steps, i.e. plain histogram equalisation.
 """

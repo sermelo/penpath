@@ -14,6 +14,7 @@ from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
+from penpath.core.drawing.pfm_triangles import TrianglesSettings
 from penpath.core.drawing.pfm_tsp import TSPSettings
 from penpath.core.drawing.registry import get_pfm
 from penpath.core.image.filters import auto_equalize, grayscale
@@ -247,6 +248,7 @@ def render_contact_sheet(
                     HatchSettings,
                     PatchHatchSettings,
                     TSPSettings,
+                    TrianglesSettings,
                     SquiggleSettings,
                     FlowHatchSettings,
                     PenAndInkSettings,

@@ -20,6 +20,7 @@ from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings, sketc
 from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings, squiggle_strokes
 from penpath.core.drawing.pfm_stipple import StippleSettings, stipple
+from penpath.core.drawing.pfm_triangles import TrianglesSettings, triangles_strokes
 from penpath.core.drawing.pfm_tsp import TSPSettings, tsp_strokes
 
 if TYPE_CHECKING:
@@ -217,6 +218,12 @@ register_pfm(
     tsp_strokes,
     TSPSettings,
     "One continuous line through weighted dots using a TSP tour",
+)
+register_pfm(
+    "triangles",
+    triangles_strokes,
+    TrianglesSettings,
+    "Triangle mesh over weighted dots: small triangles shade dark, large ones light",
 )
 register_pfm(
     "squiggle",

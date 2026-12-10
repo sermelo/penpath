@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `triangles` PFM: the picture as a triangle mesh. Dots are placed with density following darkness (the same weighted Voronoi stippling as `tsp`, plus a minimum density for light areas and dots along the border), joined by a Delaunay triangulation, and every edge is drawn, chained into long strokes. Settings: `point_spacing`, `tone_gamma`, `min_density`, `max_points`, `relax_iterations`, `border`, `seed`.
+
 ## [0.2.0] - 2026-12-10
 
 Portraits without an online image model, and fewer, better styles. Background removal (`penpath cutout`, `--remove-background`) and the new `pen_and_ink` engraving style run locally; styles, presets and settings that gave weak or duplicate results are removed (see Removed: some ids from 0.1.0 now stop with a message naming the replacement).

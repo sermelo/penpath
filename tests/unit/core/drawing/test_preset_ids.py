@@ -24,6 +24,7 @@ BUILTIN_PFMS = (
     "hatch",
     "patch_hatch",
     "tsp",
+    "triangles",
     "squiggle",
     "flow_hatch",
     "pen_and_ink",
