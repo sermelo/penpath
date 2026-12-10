@@ -66,6 +66,13 @@ _SKIPPED: dict[str, str] = {
     "penpath convert family.jpg -o family.svg --pfm flow_hatch -f soft_background:mask=people": (
         "downloads the 176 MB background-removal model"
     ),
+    "penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any": (
+        "downloads the 179 MB background-removal model"
+    ),
+    "penpath convert family.jpg -o family.svg --pfm flow_hatch -f "
+    "soft_background:mask=people,strength=0.7,blur=6": (
+        "downloads the 176 MB background-removal model"
+    ),
     "penpath convert dog.jpg -o dog.svg -f soft_background:mask=any,strength=0.7,blur=6": (
         "downloads the 179 MB background-removal model"
     ),

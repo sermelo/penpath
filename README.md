@@ -123,9 +123,20 @@ of a face is hatched. The same style, with and without the cut-out:
 | ![Sunflower photo](docs/images/sources/sunflower.jpg) | ![Sunflower in colour with the leaves](docs/images/gallery/palette_sunflower.png) | ![Sunflower in colour after penpath cutout](docs/images/gallery/cutout_palette_sunflower.png) |
 
 To keep the scene but let it recede, blur and lighten the background instead
-of removing it: `-f soft_background:mask=people` (or `mask=any`). It suits
-styles that draw absolute tone (`hatch`, `patch_hatch`, `flow_hatch`); see the
-[gallery](docs/GALLERY.md#remove-the-background-first).
+of removing it (same model, same `ml` extra):
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any
+penpath convert family.jpg -o family.svg --pfm flow_hatch -f "soft_background:mask=people,strength=0.7,blur=6"
+```
+
+| Drawn as it is | Soft background | Background removed |
+|:--------------:|:---------------:|:------------------:|
+| ![Owl in patch_hatch with the branches](docs/images/gallery/patch_hatch_owl.png) | ![Owl in patch_hatch with a soft background](docs/images/gallery/soft_background_owl.png) | ![Owl in patch_hatch after penpath cutout](docs/images/gallery/cutout_patch_hatch_owl.png) |
+
+`strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
+calmer. It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
+`flow_hatch`); more in the [gallery](docs/GALLERY.md#or-keep-it-soft).
 
 It helps least when the subject already fills the frame (a close-up face) or
 the background is the picture (a landscape, a building). Make sure you may
