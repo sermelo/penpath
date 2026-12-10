@@ -20,6 +20,7 @@ from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings, sketch_li
 from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings, squiggle_strokes
 from penpath.core.drawing.pfm_stipple import StippleSettings, stipple
+from penpath.core.drawing.pfm_triangles import TrianglesSettings, triangles_strokes
 from penpath.core.drawing.pfm_tsp import TSPSettings, tsp_strokes
 from penpath.core.drawing.registry import (
     PFMRegistry,
@@ -47,6 +48,7 @@ __all__ = [
     "SquiggleSettings",
     "StippleSettings",
     "TSPSettings",
+    "TrianglesSettings",
     "contour_strokes",
     "field_help",
     "flow_hatch_strokes",
@@ -65,6 +67,7 @@ __all__ = [
     "spiral_strokes",
     "squiggle_strokes",
     "stipple",
+    "triangles_strokes",
     "tsp_strokes",
     "with_angle_offset",
     "with_layer_angle_offset",

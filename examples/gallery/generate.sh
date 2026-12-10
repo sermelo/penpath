@@ -33,6 +33,7 @@ draw stipple_lake "$REF/photo.jpg" --pfm stipple --paper 297x210
 draw spiral_sawtooth_cat "$SRC/cat.jpg" --pfm spiral_sawtooth
 draw patch_hatch_owl "$SRC/owl.jpg" --pfm patch_hatch
 draw tsp_astronaut "$REF/face.jpg" --pfm tsp
+draw triangles_astronaut "$REF/face.jpg" --pfm triangles
 draw squiggle_santa "$REF/santa.jpg" --pfm squiggle
 draw flow_hatch_astronaut "$REF/face.jpg" --pfm flow_hatch
 draw hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210
@@ -54,6 +55,7 @@ draw pen_and_ink_astronaut "$REF/face.jpg" --pfm pen_and_ink -s skin=auto
 draw cutout_pen_and_ink_astronaut "$BUILD/astronaut_cutout.png" --pfm pen_and_ink -s skin=auto
 draw cutout_pen_and_ink_owl "$BUILD/owl_cutout.png" --pfm pen_and_ink
 draw cutout_patch_hatch_owl "$BUILD/owl_cutout.png" --pfm patch_hatch
+draw cutout_triangles_owl "$BUILD/owl_cutout.png" --pfm triangles
 draw cutout_palette_sunflower "$BUILD/sunflower_cutout.png" --palette stabilo_88 --pfm hatch --paper 297x210
 
 # From SVG to the machine: the owl through the generic G-code profile.

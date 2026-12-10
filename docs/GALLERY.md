@@ -197,6 +197,33 @@ penpath convert face.jpg -o face.svg --pfm tsp
 
 - Preset `tsp:fine`: dots 0.55 mm apart instead of 0.8 mm (more detail, longer plot).
 
+### `triangles`: a triangle mesh
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Astronaut photo](../tests/fixtures/images/reference/face.jpg) | ![Astronaut drawn as a triangle mesh](images/gallery/triangles_astronaut.png) |
+
+Dots placed by darkness, as in `tsp`, joined into triangles; every triangle
+edge is drawn. Small, dense triangles read dark and large ones light, so a
+light subject on a dark background shows as open triangles inside a dense
+mesh. The edges are chained into long strokes (about 3 700 pen lifts and 84 m
+of line on this A4 page), so plan a long plot.
+
+```bash
+penpath convert face.jpg -o face.svg --pfm triangles
+```
+
+- `-s point_spacing=1.5`: bigger triangles, a faster plot, less detail;
+  `1.0` for more detail.
+- `-s min_density=0.05`: smaller triangles in the light areas.
+- `-s tone_gamma=3`: open up the mid tones.
+- With the background removed it turns around: a dense subject on a sparse
+  mesh.
+
+| Owl, background removed first |
+|:---:|
+| ![Owl cut-out drawn as a triangle mesh](images/gallery/cutout_triangles_owl.png) |
+
 ### `stipple`: dots
 
 | Photo | Drawing |

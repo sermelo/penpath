@@ -107,6 +107,9 @@ penpath convert photo.jpg --pfm patch_hatch -s seed=42 -o patch_hatch.svg
 # TSP art: one continuous line through darkness-weighted dots (one pen lift)
 penpath convert photo.jpg --pfm tsp -s seed=42 -o tsp.svg
 
+# Triangles: a mesh over darkness-weighted dots, small triangles where it's dark
+penpath convert photo.jpg --pfm triangles -s seed=42 -s point_spacing=1.5 -o triangles.svg
+
 # Squiggle: one wavy line per row, taller and tighter waves in dark areas
 penpath convert photo.jpg --pfm squiggle -o squiggle.svg
 # Pen and ink: engraving-style cross-hatching made from the photo itself
