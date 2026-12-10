@@ -6,7 +6,7 @@ writes the G-code for your machine, all from one command-line tool. It is free
 software (GPL-3.0-or-later).
 
 [![PyPI](https://img.shields.io/pypi/v/penpath.svg)](https://pypi.org/project/penpath/)
-[![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Build status](https://github.com/sermelo/penpath/workflows/CI/badge.svg)](https://github.com/sermelo/penpath/actions)
 
@@ -40,7 +40,7 @@ its source photo and the command that made it.
 
 ## Quickstart
 
-penpath needs Python 3.14 or newer:
+penpath needs Python 3.11 or newer (tested on 3.11, 3.12, 3.13 and 3.14):
 
 ```bash
 pip install "penpath[vpype]"

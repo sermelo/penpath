@@ -7,7 +7,7 @@ name = "penpath"
 version = "0.2.0"
 description = "Turn photos into pen-plotter drawings: plot-ready SVG, previews and G-code"
 dynamic = ["readme"]
-requires-python = ">=3.14"
+requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [
@@ -23,6 +23,9 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Artistic Software",
     "Topic :: Multimedia :: Graphics :: Graphics Conversion",
@@ -100,7 +103,7 @@ packages = ["src/penpath"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -148,7 +151,8 @@ line-ending = "lf"
 
 [tool.mypy]
 strict = true
-python_version = "3.14"
+# No python_version: numpy ships different stubs per Python version, so mypy
+# checks against the interpreter it runs on (CI runs it on 3.14 and on 3.11).
 warn_return_any = true
 warn_unused_ignores = true
 

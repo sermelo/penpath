@@ -9,7 +9,7 @@
 
 | Item | Version / Tool | Notes |
 |------|----------------|-------|
-| Python | ≥3.14 | `tomllib`, `zoneinfo`, `dataclasses`, `typing.Self` |
+| Python | ≥3.11 | `tomllib`, `zoneinfo`, `dataclasses`, `typing.Self`; no 3.12+ syntax (`type X = ...`, PEP 695 generics, unparenthesised `except A, B`): use `X: TypeAlias = ...` |
 | Package Manager | `uv` (preferred) or `pip` | `uv sync` for reproducible installs |
 | Build Backend | `hatchling` | `pyproject.toml` only, no `setup.py` |
 | Formatter | `ruff format` | 100-char line length |
@@ -21,7 +21,7 @@
 | Pre-commit | `pre-commit` | `.pre-commit-config.yaml`: `ruff format`, `ruff check`, `mypy`, `vulture` (tests run in CI) |
 | Package check | `twine check --strict` | Built wheel and sdist metadata render on PyPI |
 
-**CI Matrix**: Python 3.14 on Ubuntu latest
+**CI Matrix**: Ubuntu latest. Lint, mypy, unit, integration and build run on Python 3.14; the `Older Python` jobs run the unit tests on 3.11, 3.12 and 3.13, and mypy and the integration tests on 3.11 (the floor). mypy has no `python_version`: numpy ships different stubs per Python version, so it checks against the interpreter it runs on.
 
 ---
 
@@ -58,7 +58,7 @@ penpath/
 
 ### Formatting (ruff)
 - Line length: 100
-- Target version: py314
+- Target version: py311 (the `requires-python` floor)
 - Quote style: double
 - Indent: 4 spaces
 - Trailing commas: always (where valid)
@@ -208,7 +208,7 @@ name = "penpath"
 version = "0.1.0"
 description = "Photo to plottable SVG CLI"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [
@@ -218,6 +218,9 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
@@ -242,14 +245,13 @@ docs = ["mkdocs", "mkdocs-material"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "T20", "PTH", "SIM", "RUF"]
 ignore = ["D"]  # docstrings handled separately
 
 [tool.mypy]
 strict = true
-python_version = "3.14"
 warn_return_any = true
 warn_unused_ignores = true
 

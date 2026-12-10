@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import cast
+from typing import TypeAlias, cast
 
 from penpath.core.convert import Drawing
 from penpath.core.output.gcode import (
@@ -47,8 +47,8 @@ from penpath.core.simulation import (
 )
 from penpath.core.svg_parse import get_svg_paper_size, parse_svg_layers, parse_svg_strokes
 
-type Coordinate = tuple[float, float]
-type Bounds = tuple[Coordinate, Coordinate]
+Coordinate: TypeAlias = tuple[float, float]
+Bounds: TypeAlias = tuple[Coordinate, Coordinate]
 
 FRAME_SUMMARY_COLOR: str = "#000000"
 FRAME_SUMMARY_WIDTH_MM: float = 0.3
