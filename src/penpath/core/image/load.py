@@ -95,6 +95,34 @@ def load_image(path: str | Path, *, auto_orient: bool = True) -> Image.Image:
         raise ImageLoadError(f"Failed to load image: {path}") from e
 
 
+def flatten_alpha(image: Image.Image, background: str = "white") -> Image.Image:
+    """Composite a transparent image onto a solid colour (default white paper).
+
+    Transparent pixels mean "nothing here", so they become paper, not ink. Images
+    without an alpha channel are returned unchanged.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Any image; only ``RGBA``, ``LA`` and ``P`` with transparency are changed.
+    background : str
+        Colour behind the transparent parts (default ``"white"``).
+
+    Returns
+    -------
+    PIL.Image.Image
+        ``RGB`` (or ``L`` for ``LA``) when there was transparency, else ``image``.
+    """
+    if image.mode == "P" and "transparency" in image.info:
+        image = image.convert("RGBA")
+    if image.mode not in ("RGBA", "LA"):
+        return image
+    mode = "L" if image.mode == "LA" else "RGB"
+    out = Image.new(mode, image.size, background)
+    out.paste(image.convert(mode), mask=image.getchannel("A"))
+    return out
+
+
 def _apply_exif_orientation(img: Image.Image) -> Image.Image:
     """Apply EXIF orientation correction to an image.
 

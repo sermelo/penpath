@@ -99,19 +99,16 @@ cross-hatching. The model does the artistic part (which lines describe the
 face, where the shading goes, what to leave white), and penpath only has to
 follow lines that are already there.
 
-1. **Remove the background.** Any tool works (the image model itself, an image
-   editor or a background-removal service). A plain white background plots as
-   paper; a busy or dark one gets hatched.
+1. **Remove the background.** `penpath cutout photo.jpg` does it locally (see
+   [Remove the background](#remove-the-background-optional-ml-extra)); the
+   image model itself or an image editor work too. A plain white or transparent
+   background plots as paper; a busy or dark one gets hatched.
 2. **Ask for an engraving.** A prompt along these lines: *"Redraw this photo as
    a black-and-white pen-and-ink engraving with fine cross-hatching, white
    background, no grey wash, keep the face exactly as in the photo."* Check
    the face: image models can drift from the real likeness, so regenerate
    until it is right.
-3. **Flatten transparency onto white.** penpath reads transparent pixels as
-   black, so a cut-out PNG with an alpha channel turns its background into
-   solid hatching. Flatten it first, for example
-   `magick engraving_cutout.png -background white -flatten engraving.png`.
-4. **Convert with a preset that keeps strokes off the white areas**, so
+3. **Convert with a preset that keeps strokes off the white areas**, so
    isolated details (eyes, glasses, mouth) are drawn as separate islands with
    no lines across the skin:
 
@@ -147,8 +144,10 @@ vpype dependency. To try the latest unreleased code, install from GitHub
 instead: `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
 
 The `ml` extra (`penpath[ml]`, adds onnxruntime) is also optional:
-it lets `penpath depth` and `depth=auto` make depth maps with a small model
-downloaded on first use (see [Depth fade](#depth-fade-optional-depth-map)).
+it lets `penpath depth` and `depth=auto` make depth maps, and `penpath cutout`
+remove a photo's background, with small models downloaded on first use (see
+[Depth fade](#depth-fade-optional-depth-map) and
+[Remove the background](#remove-the-background-optional-ml-extra)).
 
 ### From source (development)
 
@@ -210,6 +209,7 @@ writes the final SVG: vpype contributes geometry only.
 | `penpath compare` | Draw every PFM and preset on one labelled contact sheet |
 | `penpath evaluate` | Score an SVG's likeness to the original image and its machine cost |
 | `penpath depth` | Make a depth map of a photo for `depth_fade` and Engraving `ridge` (optional `ml` extra) |
+| `penpath cutout` | Remove a photo's background, keeping the people or the main subject (optional `ml` extra) |
 | `penpath gcode` | Turn a reviewed SVG into machine G-code with a machine profile |
 | `penpath info` | List presets and machine profiles, show image details, inspect config |
 | `penpath config` | Manage user configuration (~/.config/penpath/config.toml) |
@@ -217,6 +217,22 @@ writes the final SVG: vpype contributes geometry only.
 See [docs/CLI.md](docs/CLI.md) for complete reference.
 
 ---
+
+## Remove the background (optional `ml` extra)
+
+A busy background costs ink and plotting time and pulls the eye away from the
+people. `penpath cutout` removes it with a small local model (no online
+service; Apache-2.0, downloaded once), and `convert` treats the transparent
+part as blank paper:
+
+```bash
+penpath cutout family.jpg                       # writes family_cutout.png
+penpath convert family_cutout.png -o family.svg
+penpath cutout dog.jpg --subject any            # not people: toys, animals, objects
+```
+
+Cut-outs made with any other tool work the same way: transparent pixels are
+never drawn.
 
 ## Common options
 

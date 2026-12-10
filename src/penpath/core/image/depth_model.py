@@ -28,8 +28,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-class DepthModelError(RuntimeError):
-    """The depth model is unavailable (extra not installed, download failed, bad file)."""
+class ModelError(RuntimeError):
+    """A local model is unavailable (extra not installed, download failed, bad file)."""
+
+
+DepthModelError = ModelError
+"""Former name of :class:`ModelError`, kept so existing ``except`` clauses still work."""
 
 
 @dataclass(frozen=True)
@@ -112,7 +116,7 @@ def model_path(
 
     Raises
     ------
-    DepthModelError
+    ModelError
         If the file is missing and ``download`` is False, the download fails,
         or the checksum does not match (the partial file is deleted).
     """
@@ -120,8 +124,8 @@ def model_path(
     if target.exists():
         return target
     if not download:
-        raise DepthModelError(
-            f"depth model not downloaded yet ({model.size_bytes / 1e6:.0f} MB); "
+        raise ModelError(
+            f"model {model.name} not downloaded yet ({model.size_bytes / 1e6:.0f} MB); "
             "run without --no-download once"
         )
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -136,28 +140,30 @@ def model_path(
                     progress(done, model.size_bytes)
     except OSError as error:
         partial.unlink(missing_ok=True)
-        raise DepthModelError(
-            f"cannot download the depth model from {model.url}: {error}"
-        ) from error
+        raise ModelError(f"cannot download model {model.name} from {model.url}: {error}") from error
     digest = _sha256(partial)
     if digest != model.sha256:
         partial.unlink(missing_ok=True)
-        raise DepthModelError(
-            f"depth model checksum mismatch (got {digest}, expected {model.sha256}); "
+        raise ModelError(
+            f"model {model.name} checksum mismatch (got {digest}, expected {model.sha256}); "
             "the download was deleted, try again"
         )
     partial.replace(target)
     return target
 
 
-def _session(path: Path) -> Any:
+def onnx_session(path: Path, purpose: str = "making depth maps") -> Any:
+    """CPU onnxruntime session for a model file; ``purpose`` names the feature in the error."""
     try:
         import onnxruntime  # type: ignore[import-untyped,import-not-found,unused-ignore]
     except ImportError as error:
-        raise DepthModelError(
-            "making depth maps needs the optional 'ml' extra: pip install 'penpath[ml]'"
+        raise ModelError(
+            f"{purpose} needs the optional 'ml' extra: pip install 'penpath[ml]'"
         ) from error
     return onnxruntime.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+
+
+_session = onnx_session
 
 
 def _infer(session: Any, image: Image.Image) -> NDArray[np.float64]:
@@ -242,7 +248,7 @@ def estimate_depth(
 
     Raises
     ------
-    DepthModelError
+    ModelError
         If onnxruntime is missing or the model cannot be obtained.
     """
     session = _session(model_path(download=download, progress=progress))
@@ -281,10 +287,12 @@ __all__ = [
     "DEPTH_MODEL",
     "INPUT_LONG_SIDE",
     "DepthModelError",
+    "ModelError",
     "ModelFile",
     "auto_depth_path",
     "cache_dir",
     "estimate_depth",
     "model_path",
+    "onnx_session",
     "save_depth",
 ]

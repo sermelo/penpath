@@ -56,6 +56,8 @@ _SKIPPED: dict[str, str] = {
     "penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto": (
         "downloads the 99 MB depth model"
     ),
+    "penpath cutout family.jpg": "downloads the 176 MB background-removal model",
+    "penpath cutout dog.jpg --subject any": "downloads the 179 MB background-removal model",
 }
 
 _REDIRECT = re.compile(r"^(?P<fd>2)?(?P<op>>>|>)(?P<target>.*)$")
@@ -220,6 +222,11 @@ def _seed_workspace(work: Path) -> None:
     image.save(source, format="JPEG")
     for name in ("photo.jpg", "input.jpg", "face.jpg", "engraving.png"):
         shutil.copyfile(source, work / name)
+    # What `penpath cutout` writes: the subject on a transparent background.
+    cutout = image.convert("RGBA")
+    cutout.putalpha(Image.new("L", image.size, 0))
+    cutout.paste(image.crop((30, 20, 90, 70)), (30, 20))
+    cutout.save(work / "family_cutout.png")
     # Depth map for the depth examples: the dark square is the near subject.
     depth = Image.new("L", (120, 90), 0)
     depth.paste(255, (30, 20, 90, 70))
@@ -387,4 +394,4 @@ class TestReadmeCommandParsing:
     def test_skip_list_is_external_only_and_matches_the_readme(self) -> None:
         normalized = {_normalize(command) for command in _documented_commands()}
         assert set(_SKIPPED) <= normalized
-        assert all("jq" in key or "depth" in key for key in _SKIPPED)
+        assert all(any(word in key for word in ("jq", "depth", "cutout")) for key in _SKIPPED)
