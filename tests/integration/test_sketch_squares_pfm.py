@@ -243,6 +243,7 @@ class TestInfoPFMs:
             "flow_hatch",
             "property_hatch",
             "depth_blend_hatch",
+            "pen_and_ink",
         }
         assert rows["sketch_lines"]["settings_model"] == "SketchLinesSettings"
         assert rows["sketch_lines"]["presets"]  # legacy bare names still listed
