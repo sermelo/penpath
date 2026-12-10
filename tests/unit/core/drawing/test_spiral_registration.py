@@ -16,14 +16,7 @@ from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.pipeline import FilterPipeline
 from penpath.core.models import ImageRef, Paper, Pen, Project, SpiralPFM
 from penpath.core.project import load_yaml, save_yaml
-from penpath.presets.pfms import (
-    PFM_PRESET_TYPES,
-    PFM_PRESETS,
-    SPIRAL_PRESETS,
-    get_pfm_preset_by_id,
-    list_pfm_preset_ids,
-    list_presets_for_pfm,
-)
+from penpath.presets.pfms import PFM_PRESETS, get_pfm_preset_by_id
 
 
 class TestSpiralRegistration:
@@ -40,50 +33,31 @@ class TestSpiralRegistration:
         assert pfm.pfm_type == "spiral_sawtooth"
         assert pfm.to_typed_settings() == pfm.settings
 
-    def test_info_lists_spiral_with_its_qualified_presets(self) -> None:
+    def test_info_lists_spiral_without_presets(self) -> None:
         result = CliRunner().invoke(main, ["info", "pfms", "--format", "json"])
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         row = next(p for p in data["available_pfms"] if p["name"] == "spiral_sawtooth")
         assert row["settings_model"] == "SpiralSettings"
-        assert row["preset_ids"] == [
-            "spiral_sawtooth:bold",
-            "spiral_sawtooth:fine",
-            "spiral_sawtooth:parabolic",
-        ]
-        assert set(row["preset_ids"]) <= set(data["preset_ids"])
+        assert row["preset_ids"] == []
+        assert row["default_settings"]["ring_spacing"] == 5.0
 
 
 class TestSpiralPresets:
-    """Qualified ids resolve to the right PFM and settings model."""
+    """The 0.2.0 defaults are the old ``fine`` preset; the presets are gone."""
 
-    def test_legacy_presets_are_unchanged(self) -> None:
-        assert len(PFM_PRESETS) == 8
-        assert PFM_PRESETS["fine"].line_density == 0.8
-        assert get_pfm_preset_by_id("fine") == ("sketch_lines", PFM_PRESETS["fine"])
+    def test_sketch_lines_keeps_only_its_default(self) -> None:
+        assert list(PFM_PRESETS) == ["default"]
 
-    @pytest.mark.parametrize("preset_id", sorted(SPIRAL_PRESETS))
-    def test_every_preset_resolves_to_its_model(self, preset_id: str) -> None:
-        qualified_id = f"spiral_sawtooth:{preset_id}"
-        pfm_type, settings = get_pfm_preset_by_id(qualified_id)
-        assert pfm_type == "spiral_sawtooth"
-        assert isinstance(settings, SpiralSettings)
-        assert settings == SPIRAL_PRESETS[preset_id]
-        assert PFM_PRESET_TYPES[qualified_id] == "spiral_sawtooth"
-        assert qualified_id in list_pfm_preset_ids()
-        assert qualified_id in list_presets_for_pfm("spiral_sawtooth")
+    def test_defaults_are_the_old_fine_values(self) -> None:
+        settings = SpiralSettings()
+        assert (settings.ring_spacing, settings.amplitude) == (5.0, 0.8)
+        assert (settings.min_velocity, settings.max_velocity) == (40.0, 100.0)
 
-    def test_presets_are_independent_copies(self) -> None:
-        _, settings = get_pfm_preset_by_id("spiral_sawtooth:fine")
-        settings.ring_spacing = 999.0
-        assert SPIRAL_PRESETS["fine"].ring_spacing == 5.0
-
-    def test_parabolic_preset_uses_the_parabolic_branch(self) -> None:
-        assert SPIRAL_PRESETS["parabolic"].spiral_type == "parabolic"
-
-    def test_bare_parabolic_is_rejected_with_the_qualified_id(self) -> None:
-        with pytest.raises(ValueError, match="spiral_sawtooth:parabolic"):
-            get_pfm_preset_by_id("parabolic")
+    @pytest.mark.parametrize("preset_id", ["spiral_sawtooth:fine", "spiral_sawtooth:parabolic"])
+    def test_removed_presets_are_explained(self, preset_id: str) -> None:
+        with pytest.raises(ValueError, match=r"removed in penpath 0\.2\.0"):
+            get_pfm_preset_by_id(preset_id)
 
 
 class TestSpiralProjectFile:
@@ -139,11 +113,11 @@ class TestSpiralSettingOverrides:
         assert isinstance(pfm, SpiralPFM)
         assert getattr(pfm.settings, key) == expected
 
-    def test_preset_plus_override(self) -> None:
-        pfm = _resolve_pfm("spiral_sawtooth:fine", {"ring_spacing": "9"})
+    def test_override_keeps_the_other_defaults(self) -> None:
+        pfm = _resolve_pfm("spiral_sawtooth", {"ring_spacing": "9"})
         assert isinstance(pfm, SpiralPFM)
         assert pfm.settings.ring_spacing == 9.0
-        assert pfm.settings.amplitude == SPIRAL_PRESETS["fine"].amplitude
+        assert pfm.settings.amplitude == SpiralSettings().amplitude
 
     @pytest.mark.parametrize(
         ("key", "value"),

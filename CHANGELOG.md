@@ -11,8 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `penpath cutout` (optional `ml` extra): remove a photo's background with a small local model, keeping the people (U²-Net human segmentation) or any main subject (`--subject any`, IS-Net), both Apache-2.0 and run on the CPU. Writes a transparent PNG, or fills the background with `--background white`. Library: `penpath.core.image.cutout.subject_mask` and `apply_mask`.
 - `penpath convert --remove-background[=any]`: remove the background and draw in one step (project files: `remove_background: people|any` in the image section).
-- `pen_and_ink` PFM (presets `soft` and `bold`): engraving-style cross-hatching made from the photo itself, the look people asked image models for. Each hatch family covers a share of the subject's darkest pixels, so light skin stays paper on any exposure; a white or cut-out background stays paper and the subject gets an outline; with `-s depth=auto` the lines bow over the subject's forms; `soft` staggers line ends so tones blend. Works on an internal grid of at least 8 px/mm whatever the working resolution.
+- `pen_and_ink` PFM (preset `bold`): engraving-style cross-hatching made from the photo itself, the look people asked image models for. Each hatch family covers a share of the subject's darkest pixels, so light skin stays paper on any exposure; a white or cut-out background stays paper and the subject gets an outline; with `-s depth=auto` the lines bow over the subject's forms; `soft` staggers line ends so tones blend. Works on an internal grid of at least 8 px/mm whatever the working resolution.
 - `pen_and_ink` faces: feature lines (eyes, mouths, folds) as whole strokes (XDoG with hysteresis, traced and joined), and `-s skin=auto`, which finds skin by colour without a model (`penpath.core.image.skin`) so each face is ranked against itself and only its shadow side is hatched; greyer hair is split off the skin. `-s busy=0.25` drops short marks in busy textures.
+
+### Removed
+
+- **Breaking:** the `engraving`, `property_hatch` and `depth_blend_hatch` PFMs. `engraving`'s straight layout was a weaker `hatch` and its swirl and contour layouts gave unreadable blobs; `property_hatch` drew the same as `flow_hatch`; `depth_blend_hatch`'s default drew the same as `property_hatch`. Use `pen_and_ink` (also with `-s depth=auto`) or `flow_hatch`.
+- **Breaking:** presets that looked like the default, filled the white background or failed: every `sketch_lines` preset except `default` (the bare names `fine`, `bold`, `shaded`, `squiggly`, `crosshatch`, `hatch_horizontal`, `hatch_vertical` too), `sketch_squares:coarse`/`:fine`, all `spiral_sawtooth`, `hatch`, `patch_hatch` and `squiggle` presets, `flow_hatch:default`/`:fine`/`:bold`/`:light`/`:dense`, `tsp:default`, `pen_and_ink:soft` (now the default) and `stipple_default`/`stipple_bold`. A removed id stops with a message naming what to use; the defaults and `-s` settings replace them (for example `-s spiral_type=parabolic`, `-s angle=45` for diagonal squiggles, `-s join_lines=true` for fast patch hatch).
+- **Breaking:** the `--style hatch` look (a Sketch Lines bundle that duplicated presets); `sketch` and `outline` remain.
+- Settings that changed nothing: `squiggle` `serpentine` (rows always alternate) and `flow_hatch` `min_tone` (the pen width always overrode it).
+
+### Changed
+
+- `spiral_sawtooth` defaults are the old `fine` preset (`ring_spacing=5`, `amplitude=0.8`, velocity 40 - 100): the old default rings were too coarse to read a photo.
 
 ### Fixed
 

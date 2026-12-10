@@ -7,7 +7,6 @@ import pytest
 from PIL import Image
 
 from penpath.core.drawing.pfm_contour import ContourSettings
-from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, layer_thresholds
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
@@ -74,12 +73,6 @@ def test_patch_hatch_targets_follow_pen_width() -> None:
     settings = PatchHatchSettings()
     assert pfm_tone_targets(settings, 0.3) == pytest.approx(layer_thresholds(4, 0.8, 0.3))
     assert pfm_tone_targets(settings, 0.5) != pfm_tone_targets(settings, 0.3)
-
-
-def test_engraving_targets_one_per_stroke() -> None:
-    targets = pfm_tone_targets(EngravingSettings(), 0.3)  # 1.5 mm / 0.3 mm: 5 strokes
-    assert len(targets) == 5
-    assert targets[0] == pytest.approx(0.05 + 0.95 * 0.2)
 
 
 def test_contour_targets_are_its_levels() -> None:

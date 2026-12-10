@@ -26,11 +26,6 @@ from penpath.core.coverage import (
     tone_feedback,
 )
 from penpath.core.drawing.key_layer import key_layer_strokes
-from penpath.core.drawing.pfm_depth_blend import (
-    DepthBlendSettings,
-    depth_blend_with_angle_offset,
-)
-from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_flow_hatch import with_angle_offset as flow_with_angle_offset
 from penpath.core.drawing.pfm_hatch import (
@@ -40,12 +35,6 @@ from penpath.core.drawing.pfm_hatch import (
 )
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, with_layer_angle_offset
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
-from penpath.core.drawing.pfm_property_hatch import (
-    PropertyHatchSettings,
-)
-from penpath.core.drawing.pfm_property_hatch import (
-    with_angle_offset as property_with_angle_offset,
-)
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_spiral import SpiralSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
@@ -263,7 +252,6 @@ class Drawing:
 _CALIBRATED_SETTINGS = (
     HatchSettings,
     PatchHatchSettings,
-    EngravingSettings,
     FlowHatchSettings,
     SquiggleSettings,
     SpiralSettings,
@@ -292,13 +280,8 @@ def _draw_capped(
     pen_width_mm: float,
     calibrate: bool,
     feedback_passes: int = 0,
-    calibration_draw: Callable[[Image.Image], list[LineString]] | None = None,
 ) -> list[LineString]:
     """Draw ``image`` so black covers at most ``max_coverage`` of the paper.
-
-    ``calibration_draw`` draws the black test patch instead of ``draw`` when
-    the real drawing needs image-specific input (Engraving ``ridge`` reads a
-    depth map of the photo, which a test patch does not have).
 
     With ``feedback_passes`` the image is first corrected so the real ink
     follows its tone (:func:`penpath.core.coverage.tone_feedback`), after the
@@ -318,9 +301,7 @@ def _draw_capped(
         return draw(image)
     original = image
     if calibrate:
-        scale = calibrate_darkness_scale(
-            calibration_draw or draw, max_coverage, pixels_per_mm, pen_width_mm
-        )
+        scale = calibrate_darkness_scale(draw, max_coverage, pixels_per_mm, pen_width_mm)
         if scale < 1.0:
             image = scale_darkness(image, scale)
     if feedback_passes > 0:
@@ -631,8 +612,8 @@ def _draw_pen(
     """Draw one pen's filtered image with its own settings and coverage cap."""
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
-    # Hatch, Patch Hatch, TSP, Squiggle, Engraving, Flow Hatch, Property Hatch,
-    # Depth Blend Hatch and Pen-and-ink need the physical scale,
+    # Hatch, Patch Hatch, TSP, Squiggle, Flow Hatch and Pen-and-ink need the
+    # physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
     # single pen keeps the original angles.
@@ -643,10 +624,7 @@ def _draw_pen(
             PatchHatchSettings,
             TSPSettings,
             SquiggleSettings,
-            EngravingSettings,
             FlowHatchSettings,
-            PropertyHatchSettings,
-            DepthBlendSettings,
             PenAndInkSettings,
         ),
     ):
@@ -656,10 +634,6 @@ def _draw_pen(
             pen_settings = with_layer_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
         elif use_palette and isinstance(pen_settings, FlowHatchSettings):
             pen_settings = flow_with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
-        elif use_palette and isinstance(pen_settings, PropertyHatchSettings):
-            pen_settings = property_with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
-        elif use_palette and isinstance(pen_settings, DepthBlendSettings):
-            pen_settings = depth_blend_with_angle_offset(pen_settings, index)
         pfm_kwargs = {
             "pixels_per_mm": pixels_per_mm,
             "pen_width_mm": pens[index].width_mm,
@@ -674,17 +648,6 @@ def _draw_pen(
         kwargs=pfm_kwargs,
         outline_method=project.image.outline_method,
     )
-    calibration_draw = None
-    if isinstance(pen_settings, EngravingSettings) and pen_settings.layout == "ridge":
-        # Ridge lines keep the straight lines' spacing (the depth's slope is
-        # capped), so straight lines calibrate the cap on the test patch.
-        calibration_draw = partial(
-            _draw_with,
-            pfm_fn=plan.draw,
-            settings=pen_settings.model_copy(update={"layout": "straight"}),
-            style=project.style,
-            kwargs=pfm_kwargs,
-        )
     return _draw_capped(
         image,
         draw_pen,
@@ -693,7 +656,6 @@ def _draw_pen(
         pens[index].width_mm,
         isinstance(pen_settings, _CALIBRATED_SETTINGS),
         project.image.tone_feedback,
-        calibration_draw,
     )
 
 

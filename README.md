@@ -13,17 +13,17 @@ It is free software (GPL-3.0-or-later).
 | Image-model engraving | `flow_hatch` | `spiral_sawtooth` | Multi-pen palette |
 |:---:|:---:|:---:|:---:|
 | ![Santa engraving drawn with sketch_squares](docs/images/llm-input/santa_engraving_plot.png) | ![Santa drawn with flow_hatch](docs/images/flow-hatch/flow_hatch_plot.png) | ![Santa drawn as one sawtooth spiral](docs/images/spiral-sawtooth/spiral_sawtooth_plot.png) | ![Christmas tree drawn with a Stabilo palette](docs/images/palette/palette_plot.png) |
-| `squiggle` | `engraving:swirl` | `tsp` (one line) | `patch_hatch` |
-| ![Santa drawn with squiggle](docs/images/squiggle/squiggle_plot.png) | ![Santa engraving with swirl layout](docs/images/engraving/santa_swirl.png) | ![Santa drawn as one continuous line](docs/images/tsp/tsp_plot.png) | ![Santa drawn with patch_hatch](docs/images/patch-hatch/patch_hatch_plot.png) |
+| `squiggle` | `stipple` | `tsp` (one line) | `patch_hatch` |
+| ![Santa drawn with squiggle](docs/images/squiggle/squiggle_plot.png) | ![Santa drawn with stipple](docs/images/stipple/stipple_plot.png) | ![Santa drawn as one continuous line](docs/images/tsp/tsp_plot.png) | ![Santa drawn with patch_hatch](docs/images/patch-hatch/patch_hatch_plot.png) |
 
 Every picture above is a simulated plot made by penpath from a photo; see
 [how each one was made](#one-example-per-algorithm).
 
 ## Why penpath
 
-- **Thirteen drawing styles** (we call them PFMs): sketchy hatching, flowing
-  cross-hatching, engraving lines, stippling, spirals, squiggles, one
-  continuous line, and more. Each comes with ready-made presets.
+- **Eleven drawing styles** (we call them PFMs): sketchy hatching, flowing
+  cross-hatching, pen-and-ink engraving, stippling, spirals, squiggles, one
+  continuous line, and more. Defaults that work, a few presets where they help.
 - **Simple by default, deep when you want it**: `penpath convert photo.jpg`
   gives a good result; every setting can be tuned from the command line or a
   YAML project file.
@@ -68,8 +68,8 @@ paper size:
 # Flowing cross-hatching that follows the shapes in the photo
 penpath convert photo.jpg -o flow.svg --pfm flow_hatch
 
-# Engraving lines that swirl around the picture
-penpath convert photo.jpg -o swirl.svg --pfm engraving:swirl
+# A pen-and-ink engraving made from the photo itself
+penpath convert photo.jpg -o ink.svg --pfm pen_and_ink
 
 # The whole picture as one continuous line
 penpath convert photo.jpg -o line.svg --pfm tsp
@@ -191,7 +191,7 @@ writes the final SVG: vpype contributes geometry only.
 
 | Concept | Description |
 |---------|-------------|
-| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line), `squiggle` (rows of waves that grow with darkness), `engraving` (lines that swell where the image is darker), `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading), `property_hatch` (per-pixel density, direction and length from tone and depth) `depth_blend_hatch` (photo tone blended with a contrast-stretched inverse depth map before hatching) and `pen_and_ink` (engraving-style cross-hatching made from the photo itself, no image model needed). Run `penpath info pfms` for the full list. |
+| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line), `squiggle` (rows of waves that grow with darkness), `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading) and `pen_and_ink` (engraving-style cross-hatching made from the photo itself, no image model needed). Run `penpath info pfms` for the full list. |
 | **Palette** | An ordered set of pens. Each pixel is drawn by its nearest palette colour; each used pen becomes one SVG layer. |
 | **Filters** | Image preprocessing: grayscale, threshold, blur, contrast, etc. Applied in order before PFM. |
 | **Geometry optimization** | Simplify (RDP), merge (collinear join), sort (greedy NN + 2-opt) — runs automatically. |
@@ -208,7 +208,7 @@ writes the final SVG: vpype contributes geometry only.
 | `penpath preview` | Simulate an SVG or G-code file and save a preview image |
 | `penpath compare` | Draw every PFM and preset on one labelled contact sheet |
 | `penpath evaluate` | Score an SVG's likeness to the original image and its machine cost |
-| `penpath depth` | Make a depth map of a photo for `depth_fade` and Engraving `ridge` (optional `ml` extra) |
+| `penpath depth` | Make a depth map of a photo for `depth_fade` and `pen_and_ink` (optional `ml` extra) |
 | `penpath cutout` | Remove a photo's background, keeping the people or the main subject (optional `ml` extra) |
 | `penpath gcode` | Turn a reviewed SVG into machine G-code with a machine profile |
 | `penpath info` | List presets and machine profiles, show image details, inspect config |
@@ -246,7 +246,7 @@ an outline round the subject. `-s skin=auto` finds faces and hands by colour and
 keeps them light (see the PFM table below).
 
 ```bash
-penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink:soft -s skin=auto
+penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink -s skin=auto
 ```
 
 ## Common options
@@ -452,11 +452,11 @@ plot (SSIM 0.4917, only 41% of the placement width covered). Compare the
 the [gate table](docs/TESTING.md#enforced-gates).
 ### One example per algorithm
 
-All ten use the free [Santa portrait](tests/fixtures/images/reference/santa.jpg)
+All nine use the free [Santa portrait](tests/fixtures/images/reference/santa.jpg)
 as the source. Presets were picked after opening the rendered previews: the
 hatching and contour read as a face, stipple keeps the beard as paper, and
-`spiral_sawtooth:fine` is the cleanest of that PFM's three presets (an abstract
-continuous-line reading rather than a portrait). Spiral rings are round by
+`spiral_sawtooth` gives an abstract continuous-line reading rather than a
+portrait. Spiral rings are round by
 default (`shape=circle`); `shape=cover` fills a landscape photo's corners and
 `shape=ellipse` keeps the old stretched look.
 
@@ -474,7 +474,7 @@ penpath gcode build/gallery/sketch_lines.svg --profile generic -o build/gallery/
 penpath preview build/gallery/sketch_lines.gcode -o docs/images/sketch-lines/sketch_lines_gcode.png --px-per-mm 2.86
 ```
 
-#### `sketch_squares:fine`
+#### `sketch_squares:crosshatch-grid`
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
@@ -482,7 +482,7 @@ penpath preview build/gallery/sketch_lines.gcode -o docs/images/sketch-lines/ske
 | Santa's red hat, white beard and glasses on a dark background. | Short grid-aligned strokes bend around the face; dark hat and coat, open beard. | The grid strokes placed on the A4 page, with travel hidden. |
 
 ```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_squares.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:fine
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_squares.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:crosshatch-grid
 penpath preview build/gallery/sketch_squares.svg -o docs/images/sketch-squares/sketch_squares_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/sketch_squares.svg --profile generic -o build/gallery/sketch_squares.gcode
 penpath preview build/gallery/sketch_squares.gcode -o docs/images/sketch-squares/sketch_squares_gcode.png --px-per-mm 2.86
@@ -502,7 +502,7 @@ penpath gcode build/gallery/contour.svg --profile generic -o build/gallery/conto
 penpath preview build/gallery/contour.gcode -o docs/images/contour/contour_gcode.png --px-per-mm 2.86
 ```
 
-#### `stipple_default`
+#### `stipple`
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
@@ -510,13 +510,13 @@ penpath preview build/gallery/contour.gcode -o docs/images/contour/contour_gcode
 | Santa's red hat, white beard and glasses on a dark background. | Short dashes cluster in hat, background and coat; the beard stays clear paper. | The same stipple marks placed on the page, with pen-up travel hidden. |
 
 ```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/stipple.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm stipple_default
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/stipple.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm stipple
 penpath preview build/gallery/stipple.svg -o docs/images/stipple/stipple_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/stipple.svg --profile generic -o build/gallery/stipple.gcode
 penpath preview build/gallery/stipple.gcode -o docs/images/stipple/stipple_gcode.png --px-per-mm 2.86
 ```
 
-#### `spiral_sawtooth:fine`
+#### `spiral_sawtooth`
 
 | Original | Simulated SVG plot | Simulated G-code |
 |:--------:|:------------------:|:----------------:|
@@ -534,7 +534,7 @@ look. The gallery image above uses the default `circle`; compare
 floors for this PFM are in the [gate table](docs/TESTING.md#enforced-gates).
 
 ```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_sawtooth.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm spiral_sawtooth:fine
+penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_sawtooth.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm spiral_sawtooth
 penpath preview build/gallery/spiral_sawtooth.svg -o docs/images/spiral-sawtooth/spiral_sawtooth_plot.png --px-per-mm 2.86
 penpath gcode build/gallery/spiral_sawtooth.svg --profile generic -o build/gallery/spiral_sawtooth.gcode
 penpath preview build/gallery/spiral_sawtooth.gcode -o docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png --px-per-mm 2.86
@@ -599,44 +599,6 @@ penpath preview build/gallery/squiggle.svg -o docs/images/squiggle/squiggle_plot
 penpath gcode build/gallery/squiggle.svg --profile generic -o build/gallery/squiggle.gcode
 penpath preview build/gallery/squiggle.gcode -o docs/images/squiggle/squiggle_gcode.png --px-per-mm 2.86
 ```
-
-#### `engraving`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![engraving SVG plot](docs/images/engraving/santa_default.png) | ![engraving G-code preview](docs/images/engraving/engraving_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Copper-plate look: 45° lines 1.5 mm apart that swell to five pen widths in the dark background and thin out over the beard. | The same lines on the A4 page. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/engraving_default.svg --paper a4 --max-resolution 800 -q --pfm engraving:default
-penpath preview build/gallery/engraving_default.svg -o docs/images/engraving/santa_default.png --px-per-mm 2.86
-penpath gcode build/gallery/engraving_default.svg --profile generic -o build/gallery/engraving.gcode
-penpath preview build/gallery/engraving.gcode -o docs/images/engraving/engraving_gcode.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/engraving_swirl.svg --paper a4 --max-resolution 800 -q --pfm engraving:swirl
-penpath preview build/gallery/engraving_swirl.svg -o docs/images/engraving/santa_swirl.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/engraving_contour.svg --paper a4 --max-resolution 800 -q --pfm engraving:contour
-penpath preview build/gallery/engraving_contour.svg -o docs/images/engraving/santa_contour.png --px-per-mm 2.86
-```
-
-The layout presets change how the lines run:
-[`engraving:swirl`](docs/images/engraving/santa_swirl.png) twists them around
-the centre, and [`engraving:contour`](docs/images/engraving/santa_contour.png)
-runs them parallel to the image's main edges. The
-[face test image](docs/images/engraving/face_layouts.png) shows all three side
-by side (straight, swirl, contour).
-
-With a depth map of the photo (greyscale, near = white; see
-[Depth fade](#depth-fade-optional-depth-map)), `layout=ridge` pushes the
-straight lines sideways over near forms so they bulge like a relief print.
-The depth's slope is capped (`ridge_slope`, default 0.5) so lines never fold
-back at silhouettes; `ridge_height` (default 10 mm) sets how far the nearest
-point moves a line:
-
-```bash
-penpath convert face.jpg --pfm engraving -s layout=ridge -s depth=face_depth.png -s angle=0 -o ridge.svg
-```
-
-![Original, depth map, straight and ridge engraving](docs/images/engraving/face_ridge.png)
 
 #### `flow_hatch`
 
@@ -727,19 +689,17 @@ penpath preview build/gallery/palette.gcode -o docs/images/palette/palette_gcode
 ### Saved looks (styles)
 
 `--style` changes the drawing settings before the PFM runs: `sketch` is the
-shipped default, `hatch` narrows the ray band and `outline` adds an edge pass.
+shipped default and `outline` adds an edge pass over a lighter tone pass.
 SVG plots on the same lake photo are enough to compare them.
 
-| `--style sketch` | `--style hatch` | `--style outline` |
-|:----------------:|:---------------:|:-----------------:|
-| ![sketch style plot](docs/images/styles/style_sketch_plot.png) | ![hatch style plot](docs/images/styles/style_hatch_plot.png) | ![outline style plot](docs/images/styles/style_outline_plot.png) |
-| Dense free-angle hatching with solid dark hillside. | Narrower directional strokes follow the slope of the hill. | Open paper with edge lines tracing the shoreline and ridge. |
+| `--style sketch` | `--style outline` |
+|:----------------:|:-----------------:|
+| ![sketch style plot](docs/images/styles/style_sketch_plot.png) | ![outline style plot](docs/images/styles/style_outline_plot.png) |
+| Dense free-angle hatching with solid dark hillside. | Open paper with edge lines tracing the shoreline and ridge. |
 
 ```bash
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_sketch.svg --paper a4 --max-resolution 800 -s seed=42 -q --style sketch
 penpath preview build/gallery/style_sketch.svg -o docs/images/styles/style_sketch_plot.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_hatch.svg --paper a4 --max-resolution 800 -s seed=42 -q --style hatch
-penpath preview build/gallery/style_hatch.svg -o docs/images/styles/style_hatch_plot.png --px-per-mm 2.86
 penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_outline.svg --paper a4 --max-resolution 800 -s seed=42 -q --style outline
 penpath preview build/gallery/style_outline.svg -o docs/images/styles/style_outline_plot.png --px-per-mm 2.86
 ```
@@ -783,7 +743,7 @@ penpath convert photo.jpg --pen "0.4,#000000,fineliner"
 
 ### PFM presets
 
-`--pfm` selects one of thirteen registered algorithms: `sketch_lines` (the
+`--pfm` selects one of eleven registered algorithms: `sketch_lines` (the
 default hatching), `sketch_squares` (grid hatching), `contour` (scikit-image +
 Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth`
 (one continuous sawtooth line), `hatch` (straight / cross-hatched lines,
@@ -791,46 +751,42 @@ optionally joined into continuous zig-zag strokes with `-s join_runs=true`,
 which requires `serpentine=true`), `patch_hatch` (hand-drawn style
 cross-hatching in small patches whose lines follow the image's edges), `tsp`
 (one continuous line through darkness-weighted dots), `squiggle` (one wavy line
-per row, waves taller and tighter where the image is darker), `engraving`
-(lines that swell where the image is darker), `flow_hatch` (curved hatching
-that follows the image's edges and shading), `property_hatch` (per-pixel
-density, direction and length from tone and depth), `depth_blend_hatch`
-(photo tone blended with a contrast-stretched inverse depth map before
-hatching) or `pen_and_ink` (engraving-style cross-hatching made from the
-photo itself). Each PFM accepts its own `-s KEY=VALUE` settings.
-`--pfm hatch` is different from `--style hatch`, which is a Sketch Lines look.
-Use a qualified `PFM:PRESET` id below; bare names are the legacy Sketch Lines,
-Contour and Stipple preset names. `penpath info pfms` is the source of truth: it
-lists every PFM with its description and canonical preset ids. Run
+per row, waves taller and tighter where the image is darker), `flow_hatch`
+(curved hatching that follows the image's edges and shading) or `pen_and_ink`
+(engraving-style cross-hatching made from the photo itself). Each PFM accepts
+its own `-s KEY=VALUE` settings. Each PFM's defaults are its recommended look;
+the few presets below are the alternatives that look clearly different. Use a
+qualified `PFM:PRESET` id; `contour_portrait`, `contour_silhouette` and
+`stipple_fine` still work as legacy names. `penpath info pfms` is the source of
+truth: it lists every PFM with its description and canonical preset ids. Run
 `penpath info pfm NAME` to see one PFM's settings, defaults and help.
 
 | PFM | Preset ids | Character |
 |-----|------------|-----------|
-| `sketch_lines` | `sketch_lines:default`, `sketch_lines:fine`, `sketch_lines:bold`, `sketch_lines:shaded`, `sketch_lines:squiggly`, `sketch_lines:crosshatch`, `sketch_lines:hatch_horizontal`, `sketch_lines:hatch_vertical` | Free-angle hatching. The shipped `default` is calibrated for likeness; `fine` and `bold` change stroke length and density, the rest are directional or shaded looks. |
-| `sketch_squares` | `sketch_squares:coarse`, `sketch_squares:fine`, `sketch_squares:crosshatch-grid`, `sketch_squares:clean` | Short grid-aligned strokes: open, dense, or a rotated crosshatch grid. `clean` is `crosshatch-grid` with `white_threshold=0.5`: strokes stop at light areas such as skin instead of drawing lines across them to reach eyes and mouths. |
+| `sketch_lines` | `sketch_lines:default` | Free-angle hatching, calibrated for likeness. Tune it with `-s` (`max_length`, `angle_range`, `white_threshold`, ...). |
+| `sketch_squares` | `sketch_squares:crosshatch-grid`, `sketch_squares:clean` | Short grid-aligned strokes. `crosshatch-grid` turns the grid to 0°; `clean` is `crosshatch-grid` with `white_threshold=0.5`: strokes stop at light areas such as skin instead of drawing lines across them to reach eyes and mouths. |
 | `contour` | `contour:portrait`, `contour:silhouette` | Four threshold levels for internal detail on a face; one level and a larger minimum speck size for a few bold outlines. |
-| `stipple` | `stipple:default`, `stipple:fine`, `stipple:bold` | 1–3 px dots for balanced tone and cost; finer denser texture, or fewer coarser marks. `-s dot_shape=circle\|tap` switches dots from the default `dash` to closed rings or in-place pen taps. |
-| `spiral_sawtooth` | `spiral_sawtooth:fine`, `spiral_sawtooth:bold`, `spiral_sawtooth:parabolic` | One continuous line with round rings by default (`-s shape=circle`); `-s shape=cover` grows them into all four corners, and `-s shape=ellipse` keeps the old stretched look. Presets: tight rings for fine detail, wide teeth for bold, or two opposed parabolic branches. |
-| `patch_hatch` | `patch_hatch:default`, `patch_hatch:fine`, `patch_hatch:bold`, `patch_hatch:fast` | Hand-drawn cross-hatching in 4–10 mm patches, each with its own direction along the local edges; darker tones add crossing layers. `fine` and `bold` change spacing and patch size; `fast` joins every patch into zig-zag strokes (about 2x fewer pen lifts, with visible patch borders). |
-| `squiggle` | `squiggle:default`, `squiggle:fine`, `squiggle:diagonal` | One wavy stroke per row: 2 mm horizontal rows for `default`, 1.2 mm rows with tighter waves for `fine`, 45° rows for `diagonal`. Very few pen lifts. |
-| `engraving` | `engraving:default`, `engraving:fine`, `engraving:swirl`, `engraving:contour` | Lines whose width follows darkness, drawn as up to N strokes one pen width apart: 1.5 mm straight 45° lines for `default`, 0.9 mm for `fine`, lines twisted around the centre for `swirl`, or parallel to the main edges for `contour`. `-s layout=ridge -s depth=PATH` bends the lines over a depth map. |
-| `tsp` | `tsp:default`, `tsp:fine` | One continuous line through dots placed by darkness: about 0.8 mm apart in black areas for `default`, 0.55 mm for `fine` (more detail, longer plot). One pen lift. |
-| `hatch` | `hatch:default`, `hatch:crosshatch`, `hatch:fine`, `hatch:single` | Straight parallel lines: two joined directions for `default` (`min_gap=0.5`, `join_runs=true`), four unjoined directions for `crosshatch`, 0.6 mm spacing for `fine`, or progressively tighter same-direction bands for `single`. |
-| `flow_hatch` | `flow_hatch:default`, `flow_hatch:fine`, `flow_hatch:bold`, `flow_hatch:single`, `flow_hatch:light`, `flow_hatch:dense` | Curved cross-hatching whose lines follow the image's structure tensor; presets vary spacing, number of crossing families and whether light tones are drawn. |
-| `property_hatch` | `property_hatch:default`, `property_hatch:depth` | Per-pixel hatch properties instead of one global rule: darkness sets density, image edges set direction, and detail sets stroke length. `depth` adds a depth map (`-s depth=PATH`) to fade the background, stop strokes at silhouettes, darken the near subject and use the depth slope as a fallback direction. |
-| `depth_blend_hatch` | `depth_blend_hatch:default`, `depth_blend_hatch:crosshatch`, `depth_blend_hatch:contrast2` | Combine a depth map with the photo before hatching: `-s depth=PATH` applies local contrast, inversion and a global contrast stretch, then blends the result into the photo's darkness. `default` uses property hatch, `crosshatch` uses straight crossed lines, `contrast2` uses the stronger 2.0 stretch. Tune with `-s depth_blend=0.3 -s depth_contrast=1.5 -s depth_clahe=0.03`. |
-| `pen_and_ink` | `pen_and_ink:soft`, `pen_and_ink:bold` | The look of a pen-and-ink engraving without an image model. Up to four crossing hatch families, each covering a share of the subject's pixels from the darkest (`-s shares=0.38,0.16,0.04`), so the lightest part stays paper whatever the exposure. A white background (for example from `penpath cutout --background white`) stays paper and the subject gets an outline. `soft` staggers the line ends so tones blend; `bold` is darker, denser and hard-edged. `-s depth=auto` (or a depth map) bows the lines over the subject's forms. Feature lines (eyes, mouths, folds) are drawn as whole strokes; `-s skin=auto` finds skin by colour (no model) so only each face's own shadow side is hatched, and `-s busy=0.25` drops the crowd of short marks on zips and knits. |
+| `stipple` | `stipple:fine` | 1–3 px dots for balanced tone and cost, or finer, denser dots with `fine`. `-s dot_shape=circle\|tap` switches dots from the default `dash` to closed rings or in-place pen taps. |
+| `spiral_sawtooth` | – | One continuous line with round rings by default (`-s shape=circle`); `-s shape=cover` grows them into all four corners, `-s shape=ellipse` keeps the old stretched look and `-s spiral_type=parabolic` draws two opposed branches. |
+| `patch_hatch` | – | Hand-drawn cross-hatching in 4–10 mm patches, each with its own direction along the local edges; darker tones add crossing layers. `-s join_lines=true` joins every patch into zig-zag strokes (about 2x fewer pen lifts, with visible patch borders). |
+| `squiggle` | – | One wavy stroke per 2 mm row. Very few pen lifts. `-s angle=45` turns the rows. |
+| `tsp` | `tsp:fine` | One continuous line through dots placed by darkness: about 0.8 mm apart in black areas by default, 0.55 mm for `fine` (more detail, longer plot). One pen lift. |
+| `hatch` | – | Straight parallel lines in four directions that join in as the tone darkens. |
+| `flow_hatch` | `flow_hatch:single` | Curved cross-hatching whose lines follow the image's structure tensor; `single` draws one denser family instead of crossing ones. |
+| `pen_and_ink` | `pen_and_ink:bold` | The look of a pen-and-ink engraving without an image model. Up to four crossing hatch families, each covering a share of the subject's pixels from the darkest (`-s shares=0.38,0.16,0.04`), so the lightest part stays paper whatever the exposure. A white background (for example from `penpath cutout --background white`) stays paper and the subject gets an outline. The default staggers the line ends so tones blend; `bold` is darker, denser and hard-edged. `-s depth=auto` (or a depth map) bows the lines over the subject's forms. Feature lines (eyes, mouths, folds) are drawn as whole strokes; `-s skin=auto` finds skin by colour (no model) so only each face's own shadow side is hatched, and `-s busy=0.25` drops the crowd of short marks on zips and knits. |
+
+Ids removed in 0.2.0 (`engraving`, `property_hatch`, `depth_blend_hatch` and
+presets such as `engraving:swirl` or `hatch:crosshatch`) stop with a message
+that names what to use instead.
 
 Simulated plot previews on the free Santa portrait:
-[sketch_squares:fine](docs/images/sketch-squares/sketch_squares_plot.png) ·
+[sketch_squares:crosshatch-grid](docs/images/sketch-squares/sketch_squares_plot.png) ·
 [contour_portrait](docs/images/contour/contour_portrait.png) ·
 [contour_silhouette](docs/images/contour/contour_silhouette.png) ·
-[stipple_default](docs/images/stipple/stipple_default.png) ·
-[stipple_fine](docs/images/stipple/stipple_fine.png) ·
-[stipple_bold](docs/images/stipple/stipple_bold.png) ·
+[stipple](docs/images/stipple/stipple_default.png) ·
+[stipple:fine](docs/images/stipple/stipple_fine.png) ·
 [spiral_sawtooth circle](docs/images/spiral-sawtooth/santa_circle.png) ·
-[hatch:default on the photo](docs/images/hatch/photo_hatch_default.png) ·
-[hatch:crosshatch on the face](docs/images/hatch/face_hatch_crosshatch.png) ·
+[hatch on the face](docs/images/hatch/face_hatch_crosshatch.png) ·
 [patch_hatch on the face](docs/images/patch-hatch/face_patch_hatch.png) ·
 [patch_hatch on the photo](docs/images/patch-hatch/photo_patch_hatch.png) ·
 [tsp on the face](docs/images/tsp/face_tsp.png) ·
@@ -840,28 +796,28 @@ Simulated plot previews on the free Santa portrait:
 The [gate table](docs/TESTING.md#enforced-gates) records the readability and
 plot-cost floors for the PFMs it gates: sketch lines, sketch squares, contour,
 stipple, spiral sawtooth and hatch. Acceptance is by looking at the previews,
-not by SSIM alone. Patch hatch, TSP, squiggle and engraving are measured only.
+not by SSIM alone. Patch hatch, TSP and squiggle are measured only.
 
 ```bash
-penpath convert photo.jpg --pfm sketch_lines:fine -o fine.svg
+penpath convert photo.jpg --pfm sketch_lines -s max_length=60 -o long.svg
 penpath convert photo.jpg --pfm sketch_squares:crosshatch-grid -o grid.svg
 penpath convert photo.jpg --pfm contour -o outlines.svg
 penpath convert photo.jpg --pfm contour:portrait -o portrait_contour.svg
 penpath convert photo.jpg --pfm stipple:fine --no-vpype -s seed=42 -o dots.svg
 penpath convert photo.jpg --pfm stipple -s dot_shape=circle -s seed=42 -o circles.svg
 penpath preview dots.svg -o dots.png --px-per-mm 4
-penpath convert photo.jpg --pfm spiral_sawtooth:bold -s seed=42 -o spiral.svg
-penpath convert photo.jpg --pfm hatch:crosshatch -o hatch.svg
-penpath convert photo.jpg --pfm patch_hatch:fine -s seed=42 -o patches.svg
+penpath convert photo.jpg --pfm spiral_sawtooth -s spiral_type=parabolic -o spiral.svg
+penpath convert photo.jpg --pfm hatch -o hatch.svg
+penpath convert photo.jpg --pfm patch_hatch -s join_lines=true -s seed=42 -o patches.svg
 penpath convert photo.jpg --pfm tsp:fine -s seed=42 -o one_line.svg
-penpath convert photo.jpg --pfm squiggle:diagonal -o waves.svg
-penpath convert photo.jpg --pfm engraving:contour -o engraved.svg
+penpath convert photo.jpg --pfm squiggle -s angle=45 -o waves.svg
+penpath convert photo.jpg --pfm flow_hatch:single -s seed=42 -o flow.svg
 # Every PFM and preset side by side; stdout stays empty
 penpath compare photo.jpg -o compare.png --dpi 2 --max-resolution 64
 ```
 
 The [contact sheet](docs/images/compare/contact_sheet.png) below shows the
-catalog on the Santa portrait, including the four Spiral tiles; the labels name
+catalog on the Santa portrait; the labels name
 each PFM and preset, and a failing tile would show its error instead of ink.
 
 ![Contact sheet comparing all PFM presets on Santa](docs/images/compare/contact_sheet.png)

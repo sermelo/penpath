@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 REFERENCE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "reference"
 REFERENCE_NAMES = ("face.jpg", "photo.jpg", "santa.jpg")
-PRESETS = ("coarse", "fine", "crosshatch-grid")
+PRESETS = ("crosshatch-grid",)
 DPI = 96
 MAX_RESOLUTION = 384
 SEED = 42

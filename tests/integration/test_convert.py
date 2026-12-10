@@ -362,14 +362,14 @@ class TestConvertSettings:
                 str(tmp_path / "preset.svg"),
                 "--no-vpype",
                 "--pfm",
-                "fine",
+                "default",
                 "-s",
                 "seed=42",
             ],
         )
         assert result.exit_code == 0, result.output
         assert len(seen) == 1
-        preset = PFM_PRESETS["fine"]
+        preset = PFM_PRESETS["default"]
         assert seen[0].seed == 42
         assert seen[0].line_density == preset.line_density
         assert seen[0].search_angle_step == preset.search_angle_step

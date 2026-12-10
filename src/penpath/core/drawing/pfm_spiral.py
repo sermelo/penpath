@@ -87,11 +87,11 @@ class SpiralSettings(BaseModel):
     centre_x: float = Field(default=0.5, ge=0.0, le=1.0)
     centre_y: float = Field(default=0.5, ge=0.0, le=1.0)
     spiral_size: float = Field(default=1.0, ge=0.05, le=1.0)
-    ring_spacing: float = Field(default=7.0, gt=0.0, le=1000.0)
-    amplitude: float = Field(default=1.0, ge=0.0, le=10.0)
+    ring_spacing: float = Field(default=5.0, gt=0.0, le=1000.0)
+    amplitude: float = Field(default=0.8, ge=0.0, le=10.0)
     variable_velocity: bool = True
-    min_velocity: float = Field(default=50.0, ge=1.0, le=3600.0)
-    max_velocity: float = Field(default=150.0, ge=1.0, le=3600.0)
+    min_velocity: float = Field(default=40.0, ge=1.0, le=3600.0)
+    max_velocity: float = Field(default=100.0, ge=1.0, le=3600.0)
     connected_lines: bool = True
     ignore_white: bool = False
     seed: int | None = None

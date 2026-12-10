@@ -218,67 +218,9 @@ class TestPFMRegistryPresets:
         assert "default" in PFM_PRESETS
         assert PFM_PRESETS["default"] is not None
 
-    def test_fine_preset(self):
-        """Test 'fine' preset settings."""
-        preset = PFM_PRESETS["fine"]
-        assert isinstance(preset, SketchLinesSettings)
-        assert preset.line_density == 0.8
-        assert preset.min_length == 5.0
-        assert preset.max_length == 50.0
-        assert preset.shading_enabled is True
-        assert preset.squiggle_enabled is True
-
-    def test_bold_preset(self):
-        """Test 'bold' preset settings."""
-        preset = PFM_PRESETS["bold"]
-        assert isinstance(preset, SketchLinesSettings)
-        assert preset.line_density == 1.5
-        assert preset.min_length == 15.0
-        assert preset.max_length == 150.0
-        assert preset.squiggle_enabled is False
-
-    def test_shaded_preset(self):
-        """Test 'shaded' preset settings."""
-        preset = PFM_PRESETS["shaded"]
-        assert isinstance(preset, SketchLinesSettings)
-        assert preset.line_density == 2.0
-        assert preset.shading_enabled is True
-        assert preset.search_angle_step == 3.0
-
-    def test_squiggly_preset(self):
-        """Test 'squiggly' preset settings."""
-        preset = PFM_PRESETS["squiggly"]
-        assert isinstance(preset, SketchLinesSettings)
-        assert preset.shading_enabled is False
-        assert preset.squiggle_enabled is True
-        assert preset.erase_enabled is False
-
-    def test_crosshatch_preset(self):
-        """Test 'crosshatch' preset settings."""
-        preset = PFM_PRESETS["crosshatch"]
-        assert isinstance(preset, SketchLinesSettings)
-        assert preset.angle_range == (45.0, 135.0)
-        assert preset.squiggle_enabled is False
-
-    def test_hatch_horizontal_preset(self):
-        """Test 'hatch_horizontal' preset settings."""
-        preset = PFM_PRESETS["hatch_horizontal"]
-        assert isinstance(preset, SketchLinesSettings)
-        assert preset.angle_range == (85.0, 95.0)
-        assert preset.squiggle_enabled is False
-
-    def test_hatch_vertical_preset(self):
-        """Test 'hatch_vertical' preset settings."""
-        preset = PFM_PRESETS["hatch_vertical"]
-        assert isinstance(preset, SketchLinesSettings)
-        assert preset.angle_range == (0.0, 10.0)
-        assert preset.squiggle_enabled is False
-
     def test_get_pfm_preset_returns_correct(self):
         """Test that get_pfm_preset returns correct preset."""
-        preset = get_pfm_preset("fine")
-        assert preset.line_density == 0.8
-        assert preset.min_length == 5.0
+        assert get_pfm_preset("default") == SketchLinesSettings()
 
     def test_get_pfm_preset_nonexistent_raises(self):
         """Test that get_pfm_preset for nonexistent raises ValueError."""
@@ -290,13 +232,8 @@ class TestPFMRegistryPresets:
         presets = list_pfm_presets()
         assert presets == sorted(presets)
         assert "default" in presets
-        assert "fine" in presets
-        assert "bold" in presets
-        assert "shaded" in presets
-        assert "squiggly" in presets
-        assert "crosshatch" in presets
-        assert "hatch_horizontal" in presets
-        assert "hatch_vertical" in presets
+        for removed in ("fine", "bold", "shaded", "squiggly", "crosshatch", "hatch_horizontal"):
+            assert removed not in presets
 
     def test_default_pfm_constant(self):
         """Test DEFAULT_PFM constant."""
@@ -306,14 +243,14 @@ class TestPFMRegistryPresets:
     def test_presets_are_independent(self):
         """Test that modifying one preset doesn't affect others."""
         # Pydantic models are immutable-ish, but let's verify
-        fine1 = get_pfm_preset("fine")
-        fine2 = get_pfm_preset("fine")
-        assert fine1.line_density == fine2.line_density
+        first = get_pfm_preset("default")
+        second = get_pfm_preset("default")
+        assert first.line_density == second.line_density
 
         # Create modified version - use model_copy with update
-        modified = fine1.model_copy(update={"line_density": 5.0})
+        modified = first.model_copy(update={"line_density": 5.0})
         assert modified.line_density == 5.0
-        assert fine1.line_density == 0.8  # Original unchanged
+        assert first.line_density == SketchLinesSettings().line_density  # Original unchanged
 
 
 class TestRegistryImports:

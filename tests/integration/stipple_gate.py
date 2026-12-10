@@ -40,6 +40,7 @@ from penpath.core import (
     parse_svg_strokes,
     simulate_plot,
 )
+from penpath.core.drawing.pfm_stipple import StippleSettings
 from penpath.core.models import Paper, Pen
 from penpath.core.output.svg import export_svg
 from penpath.core.simulation import PenStroke, insert_pen_up_moves
@@ -56,8 +57,8 @@ REFERENCE_NAMES = (
     "photo.jpg",
     "santa.jpg",
 )
-PRESETS = ("stipple_default", "stipple_fine", "stipple_bold")
-GATE_PRESET = "stipple_default"
+PRESETS = ("stipple", "stipple_fine")
+GATE_PRESET = "stipple"
 SEED = 42
 PAPER_SPEC = "190x190,10"
 PAPER = Paper(name="square_190", width_mm=190.0, height_mm=190.0, margin_mm=10.0)
@@ -252,7 +253,7 @@ def measure_conversion(image_path: Path, preset: str, svg_path: Path) -> Stipple
     ideal_plot = make_ideal_plot(original, algorithm_plot.size, placement_tuple)
     ideal = measure_plot(ideal_plot, original, placement_tuple)
 
-    settings = get_pfm_preset_settings(preset)
+    settings = StippleSettings() if preset == "stipple" else get_pfm_preset_settings(preset)
     return StippleReport(
         reference=image_path.name,
         preset=preset,

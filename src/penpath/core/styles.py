@@ -19,9 +19,9 @@ from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 if TYPE_CHECKING:
     from PIL import Image
 
-StyleName = Literal["sketch", "hatch", "outline"]
+StyleName = Literal["sketch", "outline"]
 
-STYLE_NAMES: tuple[StyleName, ...] = ("sketch", "hatch", "outline")
+STYLE_NAMES: tuple[StyleName, ...] = ("sketch", "outline")
 
 
 class StylePreset(BaseModel):
@@ -38,23 +38,6 @@ STYLE_PRESETS: dict[StyleName, StylePreset] = {
         name="sketch",
         description="Part 1 default: tone-adaptive sketch lines with visible tone steps.",
         sketch_lines=SketchLinesSettings(),
-    ),
-    "hatch": StylePreset(
-        name="hatch",
-        description="Directional cross-hatching with clear tone steps.",
-        sketch_lines=SketchLinesSettings(
-            line_density=0.75,
-            max_fill=78.0,
-            tone_coverage=0.55,
-            tone_exponent=0.5,
-            texture_limit=0.85,
-            min_length=5.0,
-            max_length=50.0,
-            angle_range=(45.0, 135.0),
-            shading_enabled=True,
-            shading_threshold=0.6,
-            search_angle_step=10.0,
-        ),
     ),
     "outline": StylePreset(
         name="outline",
@@ -93,7 +76,7 @@ def get_style(name: str) -> StylePreset:
     Parameters
     ----------
     name : str
-        One of ``sketch``, ``hatch`` or ``outline``.
+        Either ``sketch`` or ``outline``.
 
     Returns
     -------

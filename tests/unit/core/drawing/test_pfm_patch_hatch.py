@@ -26,20 +26,10 @@ from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.pipeline import FilterPipeline
 from penpath.core.models import ImageRef, Paper, Pen, Project, RegisteredPFM
 from penpath.core.project import load_yaml, save_yaml
-from penpath.presets.pfms import (
-    PATCH_HATCH_PRESETS,
-    get_pfm_preset_by_id,
-    list_presets_for_pfm,
-)
+from penpath.presets.pfms import get_pfm_preset_by_id
 
 PX_PER_MM = 4.0
 PEN_MM = 0.3
-_PRESET_IDS = [
-    "patch_hatch:bold",
-    "patch_hatch:default",
-    "patch_hatch:fast",
-    "patch_hatch:fine",
-]
 
 
 def _grey(level: int, size: tuple[int, int] = (160, 160)) -> Image.Image:
@@ -264,22 +254,20 @@ class TestRegistrationAndPresets:
             p for p in json.loads(result.stdout)["available_pfms"] if p["name"] == "patch_hatch"
         )
         assert row["settings_model"] == "PatchHatchSettings"
-        assert row["presets"] == _PRESET_IDS
+        assert row["presets"] == []
 
-    @pytest.mark.parametrize("preset_id", _PRESET_IDS)
-    def test_presets_resolve(self, preset_id: str) -> None:
-        pfm_type, settings = get_pfm_preset_by_id(preset_id)
-        assert pfm_type == "patch_hatch"
-        assert settings == PATCH_HATCH_PRESETS[preset_id.partition(":")[2]]
-        assert preset_id in list_presets_for_pfm("patch_hatch")
+    @pytest.mark.parametrize("preset_id", ["patch_hatch:fine", "patch_hatch:fast"])
+    def test_removed_presets_are_explained(self, preset_id: str) -> None:
+        with pytest.raises(ValueError, match=r"removed in penpath 0\.2\.0"):
+            get_pfm_preset_by_id(preset_id)
 
     def test_cli_settings_override(self) -> None:
-        pfm = _resolve_pfm("patch_hatch:fine", {"spacing": "0.6", "join_lines": "yes"})
+        pfm = _resolve_pfm("patch_hatch", {"spacing": "0.6", "join_lines": "yes"})
         assert isinstance(pfm, RegisteredPFM)
         assert isinstance(pfm.settings, PatchHatchSettings)
         assert pfm.settings.spacing == 0.6
         assert pfm.settings.join_lines is True
-        assert pfm.settings.patch_size == PATCH_HATCH_PRESETS["fine"].patch_size
+        assert pfm.settings.patch_size == PatchHatchSettings().patch_size
 
     def test_project_round_trip(self, tmp_path: Path) -> None:
         image_path = tmp_path / "input.png"

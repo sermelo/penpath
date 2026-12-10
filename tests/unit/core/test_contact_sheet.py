@@ -69,7 +69,7 @@ def _dark_pixels_in_tile(
 
 def test_list_sheet_entries_covers_every_pfm_and_preset() -> None:
     entries = list_sheet_entries()
-    assert len(entries) == 20
+    assert len(entries) == 9
     assert {entry.pfm for entry in entries} == set(list_pfms())
 
     assert "default" in list_presets_for_pfm("sketch_lines")

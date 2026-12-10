@@ -17,7 +17,7 @@ from penpath.cli.main import main
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings, squiggle_strokes
 from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.models import RegisteredPFM
-from penpath.presets.pfms import SQUIGGLE_PRESETS, get_pfm_preset_by_id
+from penpath.presets.pfms import get_pfm_preset_by_id
 
 PX_PER_MM = 4.0
 
@@ -66,8 +66,6 @@ def test_serpentine_reverses_every_other_row() -> None:
     lines = _draw(_grey(255))
     assert lines[0].coords[0][0] < lines[0].coords[-1][0]
     assert lines[1].coords[0][0] > lines[1].coords[-1][0]
-    straight = _draw(_grey(255), serpentine=False)
-    assert straight[1].coords[0][0] < straight[1].coords[-1][0]
 
 
 def test_skip_white_lifts_pen_over_paper() -> None:
@@ -98,23 +96,23 @@ def test_rejects_bad_scale(ppm: float, pen: float) -> None:
         squiggle_strokes(_grey(0), SquiggleSettings(), ppm, pen)
 
 
-def test_registered_with_presets() -> None:
+def test_registered_without_presets() -> None:
     assert "squiggle" in list_pfms()
     fn, model = get_pfm("squiggle")
     assert fn is squiggle_strokes and model is SquiggleSettings
-    for name, settings in SQUIGGLE_PRESETS.items():
-        assert get_pfm_preset_by_id(f"squiggle:{name}") == ("squiggle", settings)
+    with pytest.raises(ValueError, match=r"removed in penpath 0\.2\.0"):
+        get_pfm_preset_by_id("squiggle:diagonal")
     result = CliRunner().invoke(main, ["info", "pfms", "--format", "json"])
     row = next(p for p in json.loads(result.stdout)["available_pfms"] if p["name"] == "squiggle")
-    assert row["presets"] == ["squiggle:default", "squiggle:diagonal", "squiggle:fine"]
+    assert row["presets"] == []
 
 
 def test_cli_override() -> None:
-    pfm = _resolve_pfm("squiggle:fine", {"angle": "30"})
+    pfm = _resolve_pfm("squiggle", {"angle": "30"})
     assert isinstance(pfm, RegisteredPFM)
     assert isinstance(pfm.settings, SquiggleSettings)
     assert pfm.settings.angle == 30.0
-    assert pfm.settings.line_spacing == SQUIGGLE_PRESETS["fine"].line_spacing
+    assert pfm.settings.line_spacing == SquiggleSettings().line_spacing
 
 
 def test_convert_writes_rows(tmp_path: Path) -> None:

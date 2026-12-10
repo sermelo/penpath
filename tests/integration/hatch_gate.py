@@ -48,8 +48,8 @@ if TYPE_CHECKING:
 
 REFERENCE_NAMES = ("face.jpg", "photo.jpg", "gradient.png", "sphere.png")
 READABILITY_REFERENCES = ("face.jpg", "photo.jpg")
-PRESETS = ("hatch:default", "hatch:crosshatch")
-GATE_PRESET = "hatch:default"
+PRESETS = ("hatch",)
+GATE_PRESET = "hatch"
 SEED = 42
 PAPER_SPEC = "a5"
 PAPER = Paper(name="a5", width_mm=148.0, height_mm=210.0, margin_mm=10.0)
@@ -170,9 +170,9 @@ def strip_ink_densities(
 def band_angles(preset: str) -> tuple[float, ...]:
     """Return the band angles of a gate preset, as used by its settings."""
     from penpath.core.drawing.pfm_hatch import HatchSettings
-    from penpath.presets.pfms import get_pfm_preset_settings
+    from penpath.presets.pfms import get_pfm_preset_by_id
 
-    settings = get_pfm_preset_settings(preset)
+    settings = HatchSettings() if preset == "hatch" else get_pfm_preset_by_id(preset)[1]
     if not isinstance(settings, HatchSettings):
         raise ValueError(f"{preset} is not a hatch preset")
     return settings.angles

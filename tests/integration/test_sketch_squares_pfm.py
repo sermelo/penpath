@@ -84,7 +84,7 @@ class TestSketchSquaresCLI:
 
     def test_qualified_presets_draw_differently(self, runner: CliRunner, tmp_path: Path) -> None:
         outputs = {}
-        for preset in ("coarse", "fine", "crosshatch-grid"):
+        for preset in ("clean", "crosshatch-grid"):
             output = tmp_path / f"{preset}.svg"
             result = runner.invoke(
                 main,
@@ -107,7 +107,7 @@ class TestSketchSquaresCLI:
             outputs[preset] = _svg_paths(output)
             assert outputs[preset]
 
-        assert len(set(map(tuple, outputs.values()))) == 3
+        assert len(set(map(tuple, outputs.values()))) == 2
 
     def test_bare_square_preset_is_rejected_with_a_qualified_id(
         self, runner: CliRunner, tmp_path: Path
@@ -121,12 +121,12 @@ class TestSketchSquaresCLI:
                 "-o",
                 str(output),
                 "--pfm",
-                "coarse",
+                "clean",
                 "--no-vpype",
             ],
         )
         assert result.exit_code == 2
-        assert "sketch_squares:coarse" in result.output
+        assert "sketch_squares:clean" in result.output
         assert not output.exists()
 
     @pytest.mark.parametrize(
@@ -246,22 +246,17 @@ class TestInfoPFMs:
             "patch_hatch",
             "tsp",
             "squiggle",
-            "engraving",
             "flow_hatch",
-            "property_hatch",
-            "depth_blend_hatch",
             "pen_and_ink",
         }
         assert rows["sketch_lines"]["settings_model"] == "SketchLinesSettings"
-        assert rows["sketch_lines"]["presets"]  # legacy bare names still listed
+        assert rows["sketch_lines"]["presets"] == ["sketch_lines:default"]
         squares = rows["sketch_squares"]
         assert squares["settings_model"] == "SketchSquaresSettings"
         assert squares["default_settings"]["grid_angle"] == 45.0
         assert squares["preset_ids"] == [
             "sketch_squares:clean",
-            "sketch_squares:coarse",
             "sketch_squares:crosshatch-grid",
-            "sketch_squares:fine",
         ]
         assert data["preset_ids"] == sorted(data["preset_ids"])
 

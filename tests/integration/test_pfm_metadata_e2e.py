@@ -18,7 +18,8 @@ BUILTIN_PFMS = (
     "patch_hatch",
     "tsp",
     "squiggle",
-    "engraving",
+    "flow_hatch",
+    "pen_and_ink",
 )
 
 
@@ -52,7 +53,7 @@ def test_info_listing_is_complete_and_readable() -> None:
         assert isinstance(row, dict)
         assert isinstance(row["description"], str) and row["description"].strip()
         assert "\n" not in row["description"]
-        assert isinstance(row["preset_ids"], list) and row["preset_ids"]
+        assert isinstance(row["preset_ids"], list)
         assert all(isinstance(pid, str) and ":" in pid for pid in row["preset_ids"])
         assert isinstance(row["settings"], list)
         assert len(row["settings"]) > 0

@@ -60,11 +60,11 @@ class TestSpiralSettings:
             "centre_x": 0.5,
             "centre_y": 0.5,
             "spiral_size": 1.0,
-            "ring_spacing": 7.0,
-            "amplitude": 1.0,
+            "ring_spacing": 5.0,
+            "amplitude": 0.8,
             "variable_velocity": True,
-            "min_velocity": 50.0,
-            "max_velocity": 150.0,
+            "min_velocity": 40.0,
+            "max_velocity": 100.0,
             "connected_lines": True,
             "ignore_white": False,
             "seed": None,
@@ -100,7 +100,7 @@ class TestSpiralHelpers:
     """Tests for the extracted geometry, tooth and stroke-collection helpers."""
 
     def test_build_geometry_derives_ring_bounds(self):
-        settings = SpiralSettings()
+        settings = SpiralSettings(ring_spacing=7.0, amplitude=1.0)
         geometry = _build_geometry(settings, 160, 100)
         assert geometry is not None
         assert geometry.centre_x == 79.5
@@ -239,7 +239,10 @@ class TestSpiralStrokes:
         assert spiral_strokes(image, SpiralSettings(ignore_white=True)) == []
 
     def test_ellipse_reproduces_the_previous_geometry(self):
-        lines = spiral_strokes(_landscape_image(), SpiralSettings(shape="ellipse"))
+        old_defaults = SpiralSettings(
+            shape="ellipse", ring_spacing=7.0, amplitude=1.0, min_velocity=50.0, max_velocity=150.0
+        )
+        lines = spiral_strokes(_landscape_image(), old_defaults)
         signature = hashlib.sha256(_signature(lines).encode()).hexdigest()
         assert signature == ("218fa5caa83379c3dd017ca4448e0e915fa9668eca50e5ee064a9ea0d0ded297")
 

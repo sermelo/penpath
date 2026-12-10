@@ -17,7 +17,6 @@ from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.image.pipeline import FilterPipeline
 from penpath.core.models import ImageRef, Paper, Pen, Project, SketchLinesPFM
 from penpath.core.project import save_yaml
-from penpath.presets.pfms import PFM_PRESETS
 
 
 @pytest.fixture
@@ -84,13 +83,13 @@ def _paths(path: Path) -> int:
 
 
 class TestStyleCli:
-    """The CLI accepts exactly the three saved looks."""
+    """The CLI accepts exactly the two saved looks."""
 
     def test_help_lists_all_styles(self, runner: CliRunner) -> None:
         result = runner.invoke(main, ["convert", "--help"])
         assert result.exit_code == 0
         assert "--style" in result.output
-        for name in ("sketch", "hatch", "outline"):
+        for name in ("sketch", "outline"):
             assert name in result.output
 
     def test_unknown_style_exits_2_and_lists_valid_names(
@@ -99,11 +98,11 @@ class TestStyleCli:
         output = tmp_path / "bad.svg"
         result = _convert(runner, image, output, "--style", "scribble")
         assert result.exit_code == 2
-        for name in ("sketch", "hatch", "outline"):
+        for name in ("sketch", "outline"):
             assert name in result.output
         assert not output.exists()
 
-    @pytest.mark.parametrize("style", ["sketch", "hatch", "outline"])
+    @pytest.mark.parametrize("style", ["sketch", "outline"])
     def test_each_style_resolves_its_settings(
         self,
         runner: CliRunner,
@@ -134,34 +133,13 @@ class TestStyleCli:
             image,
             tmp_path / "override.svg",
             "--style",
-            "hatch",
+            "outline",
             "-s",
             "angle_range=10,20",
         )
         assert result.exit_code == 0, result.output
         assert seen[0].angle_range == (10.0, 20.0)
-        assert seen[0].line_density == get_style("hatch").sketch_lines.line_density
-
-    def test_explicit_non_default_pfm_wins_over_style_settings(
-        self,
-        runner: CliRunner,
-        image: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        seen = _capture_settings(monkeypatch)
-        result = _convert(
-            runner,
-            image,
-            tmp_path / "pfm.svg",
-            "--style",
-            "hatch",
-            "--pfm",
-            "fine",
-        )
-        assert result.exit_code == 0, result.output
-        assert seen[0].line_density == PFM_PRESETS["fine"].line_density
-        assert seen[0].angle_range == PFM_PRESETS["fine"].angle_range
+        assert seen[0].line_density == get_style("outline").sketch_lines.line_density
 
     def test_default_pfm_does_not_override_the_style(
         self,
@@ -176,12 +154,12 @@ class TestStyleCli:
             image,
             tmp_path / "default_pfm.svg",
             "--style",
-            "hatch",
+            "outline",
             "--pfm",
             "default",
         )
         assert result.exit_code == 0, result.output
-        assert seen[0].angle_range == get_style("hatch").sketch_lines.angle_range
+        assert seen[0].line_density == get_style("outline").sketch_lines.line_density
 
 
 class TestDefaultPath:
@@ -312,7 +290,7 @@ class TestStyleInProjectFiles:
     ) -> None:
         seen = _capture_settings(monkeypatch)
         output = tmp_path / "saved_override.svg"
-        project = self._project(image, output, "hatch")
+        project = self._project(image, output, "outline")
         result = runner.invoke(
             main,
             [

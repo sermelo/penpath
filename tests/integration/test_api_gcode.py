@@ -35,7 +35,7 @@ def test_public_gcode_emits_the_same_text_as_the_cli(tmp_path: Path) -> None:
 def test_public_gcode_accepts_a_drawing(tmp_path: Path) -> None:
     drawing = convert(
         CIRCLE,
-        pfm="sketch_lines:fine",
+        pfm="sketch_squares:clean",
         settings={"seed": 42},
         use_vpype=False,
         max_resolution_px=64,

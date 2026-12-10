@@ -124,11 +124,11 @@ def test_depth_bows_the_lines(tmp_path: Path) -> None:
     assert max(map(bend, bowed)) > 2.0
 
 
-def test_registered_with_soft_and_bold_presets() -> None:
+def test_registered_with_the_bold_preset() -> None:
     function, model = get_pfm("pen_and_ink")
     assert function is pen_and_ink_strokes
     assert model is PenAndInkSettings
-    assert set(PEN_AND_INK_PRESETS) == {"soft", "bold"}
+    assert set(PEN_AND_INK_PRESETS) == {"bold"}
     assert PEN_AND_INK_PRESETS["bold"].jitter == 0.0
 
 
@@ -211,7 +211,7 @@ def test_convert_resolves_skin_auto_from_the_colour_photo(
             "--paper",
             "a5",
             "--pfm",
-            "pen_and_ink:soft",
+            "pen_and_ink",
             "-s",
             "skin=auto",
         ],

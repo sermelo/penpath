@@ -45,6 +45,9 @@ if TYPE_CHECKING:
 
     from PIL import Image
 
+_MIN_TONE = 0.06
+"""Darkness ``1 - L/255`` below which the paper stays blank."""
+
 PALETTE_ANGLE_STEP_DEG = 30.0
 """Degrees added to ``default_angle`` for each successive palette pen."""
 
@@ -69,9 +72,6 @@ class FlowHatchSettings(BaseModel):
         [-360, 360]; 1 to 4 families, used from light to dark. Default
         ``(0, 90, 45)``: lines along the form, crossing lines, then a
         diagonal family for the deepest shadows.
-    min_tone : float
-        Darkness ``1 - L/255`` below which the paper stays blank (0 - 1).
-        Default 0.06.
     tone_gamma : float
         Tone curve exponent (greater than 0) applied to darkness before
         choosing spacing: below 1 darkens mid-tones, above 1 lightens them.
@@ -117,7 +117,6 @@ class FlowHatchSettings(BaseModel):
     spacing: float = Field(default=0.8, gt=0.0)
     max_spacing: float = Field(default=1.5, gt=0.0)
     family_angles: tuple[float, ...] = (0.0, 90.0, 45.0)
-    min_tone: float = Field(default=0.06, ge=0.0, le=1.0)
     tone_gamma: float = Field(default=1.0, gt=0.0)
     tone_blur: float = Field(default=0.5, ge=0.0, le=10.0)
     direction_blur: float = Field(default=1.5, gt=0.0)
@@ -325,9 +324,8 @@ def trace_families(
 ) -> list[LineString]:
     """Trace one family of streamlines per angle and return them as strokes.
 
-    Shared by Flow Hatch and Property Hatch. Family ``k`` covers the pixels
-    where ``count > k``, at that pixel's spacing, turned ``family_angles[k]``
-    degrees from the field direction.
+    Family ``k`` covers the pixels where ``count > k``, at that pixel's
+    spacing, turned ``family_angles[k]`` degrees from the field direction.
 
     Parameters
     ----------
@@ -424,7 +422,7 @@ def flow_hatch_strokes(
     check_scale(pixels_per_mm, pen_width_mm)
     darkness = darkness_map(image)
     height, width = darkness.shape
-    if height < 2 or width < 2 or float(darkness.max()) <= settings.min_tone:
+    if height < 2 or width < 2 or float(darkness.max()) <= _MIN_TONE:
         return []
 
     tone = darkness
@@ -440,7 +438,7 @@ def flow_hatch_strokes(
         settings.spacing,
         settings.max_spacing,
         pen_width_mm,
-        settings.min_tone,
+        _MIN_TONE,
     )
     if not (count > 0).any():
         return []

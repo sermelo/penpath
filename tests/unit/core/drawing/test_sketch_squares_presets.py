@@ -41,12 +41,11 @@ class TestSketchSquaresRegistration:
 class TestSketchSquaresPresets:
     """Qualified ids resolve to the right PFM and settings model."""
 
-    def test_legacy_presets_are_unchanged(self) -> None:
-        assert len(PFM_PRESETS) == 8
+    def test_only_the_sketch_lines_default_is_left(self) -> None:
+        assert list(PFM_PRESETS) == ["default"]
         assert set(PFM_PRESETS) <= set(list_pfm_presets())
-        fine = get_pfm_preset("fine")
-        assert fine.line_density == 0.8
-        assert fine.search_angle_step == 5.0
+        assert get_pfm_preset("default") == PFM_PRESETS["default"]
+        assert set(SKETCH_SQUARES_PRESETS) == {"clean", "crosshatch-grid"}
 
     def test_qualified_ids_list_all_presets(self) -> None:
         ids = list_pfm_preset_ids()
@@ -64,26 +63,22 @@ class TestSketchSquaresPresets:
         assert isinstance(settings, SketchSquaresSettings)
         assert settings == SKETCH_SQUARES_PRESETS[preset_id]
 
-    def test_legacy_fine_id_resolves_to_sketch_lines(self) -> None:
-        pfm_type, settings = get_pfm_preset_by_id("sketch_lines:fine")
+    def test_qualified_default_id_resolves_to_sketch_lines(self) -> None:
+        pfm_type, settings = get_pfm_preset_by_id("sketch_lines:default")
         assert pfm_type == "sketch_lines"
-        assert settings == get_pfm_preset("fine")
+        assert settings == get_pfm_preset("default")
 
     def test_preset_lookup_returns_a_copy(self) -> None:
-        pfm_type, settings = get_pfm_preset_by_id("sketch_squares:coarse")
+        pfm_type, settings = get_pfm_preset_by_id("sketch_squares:clean")
         assert pfm_type == "sketch_squares"
         assert isinstance(settings, SketchSquaresSettings)
+        original = SKETCH_SQUARES_PRESETS["clean"].grid_angle
         settings.grid_angle = 123.0
-        assert SKETCH_SQUARES_PRESETS["coarse"].grid_angle == 45.0
+        assert SKETCH_SQUARES_PRESETS["clean"].grid_angle == original
 
     def test_bare_square_preset_names_a_qualified_id(self) -> None:
-        with pytest.raises(ValueError, match="did you mean 'sketch_squares:coarse'"):
-            get_pfm_preset_by_id("coarse")
-
-    def test_bare_fine_resolves_to_the_legacy_sketch_lines_preset(self) -> None:
-        pfm_type, settings = get_pfm_preset_by_id("fine")
-        assert pfm_type == "sketch_lines"
-        assert settings == get_pfm_preset("fine")
+        with pytest.raises(ValueError, match="did you mean 'sketch_squares:clean'"):
+            get_pfm_preset_by_id("clean")
 
     def test_unknown_pfm_is_reported(self) -> None:
         with pytest.raises(ValueError, match="Unknown PFM: 'nope'"):

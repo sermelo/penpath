@@ -92,7 +92,7 @@ unless `--quiet`.
 |--------|-------|---------|-------------|
 | `--pfm NAME` | — | `sketch_lines` | Registered PFM, legacy preset or qualified `PFM:PRESET` id (see **PFM Presets** below). Run `penpath info pfms` to list them. |
 | `--pfm-setting KEY=VALUE` | `-s` | — | Setting of the selected PFM (repeatable). See **PFM Settings** below. |
-| `--style [sketch\|hatch\|outline]` | — | — | Saved look: chooses the Sketch Lines settings, and the outline pass for `outline`. See **Saved Looks** below. |
+| `--style [sketch\|outline]` | — | — | Saved look: chooses the Sketch Lines settings, and the outline pass for `outline`. See **Saved Looks** below. |
 | `--pen SPEC` | — | `fine` | Pen preset name or inline `WIDTH[,COLOR[,TYPE]]` (see **Pens** below) |
 | `--palette NAME\|LIST` | — | — | Built-in palette name (`stabilo_88`) or inline `name=width,#hex;name2=width,#hex`. Mutually exclusive with `--pen`. |
 | `--key-layer` / `--no-key-layer` | — | mode-dependent | Trace a final black layer of edge strokes. On with `--palette`, off for a single pen; the flag overrides either mode. |
@@ -130,7 +130,7 @@ run. See [Project File Format](#project-file-format-projectyaml).
 
 #### Saved Looks (`--style`)
 
-`--style` picks one of three saved looks, so a recognisable drawing needs no
+`--style` picks one of two saved looks, so a recognisable drawing needs no
 tuning. Any other value exits 2 and lists the valid names. Leaving the flag out
 keeps the part 1 defaults exactly: the same settings, the same outline-free
 pipeline and the same SVG.
@@ -138,7 +138,6 @@ pipeline and the same SVG.
 | Style | Look |
 |-------|------|
 | `sketch` | The shipped part 1 default: tone-adaptive lines with visible tone steps. |
-| `hatch` | Directional cross-hatching (45–135°, shading on) with clear tone steps and a lighter ink budget. |
 | `outline` | The deterministic edge pass first, then a light tone pass; shapes stay readable with minimal ink. |
 
 Precedence, from strongest to weakest:
@@ -151,7 +150,7 @@ Precedence, from strongest to weakest:
 4. The built-in defaults apply when nothing else is given.
 
 The look still decides the outline pass even if a non-default `--pfm` supplies
-the tone settings: `--style outline --pfm fine` draws fine pen strokes plus
+the tone settings: `--style outline --pfm hatch` draws hatch lines plus
 edge strokes. With `--project`, adding only `-s` overrides the file's saved
 settings; adding `--style` or `--pfm` replaces them from that look or preset.
 `--style` also overrides the file's `style:` field for that run. The library
@@ -362,18 +361,22 @@ document if `penpath info pfm NAME` does not report it.
 #### PFM Presets (`--pfm NAME`)
 
 `--pfm` accepts a registered algorithm name (`sketch_lines`, `sketch_squares`,
-`contour`, `stipple`, `spiral_sawtooth`, `hatch`, `squiggle`, `engraving`, `tsp`,
-`patch_hatch`, `flow_hatch`, `property_hatch`, `depth_blend_hatch`, `pen_and_ink`), a legacy bare preset name, or a
+`contour`, `stipple`, `spiral_sawtooth`, `hatch`, `squiggle`, `tsp`,
+`patch_hatch`, `flow_hatch`, `pen_and_ink`), a legacy bare preset name, or a
 qualified `PFM:PRESET` id. A
 preset supplies a bundle of that PFM's settings and `-s` overrides individual
 values on top.
 
 Run `penpath info pfms` for the complete, canonical list of preset ids — every
 id is listed there, along with a one-line description of its PFM. Running
-`--pfm NAME` with no preset uses that algorithm's defaults. Bare names are the
-legacy Sketch Lines, Contour and Stipple preset names (`fine` still means
-`sketch_lines:fine`); a bare name that exists only for another PFM is rejected
-with the qualified id in the message. `-s` wins over the preset's value, and
+`--pfm NAME` with no preset uses that algorithm's defaults, which are its
+recommended look; only a few clearly different alternatives are presets. The
+legacy bare names `contour_portrait`, `contour_silhouette` and `stipple_fine`
+still work; a bare name that exists only as another PFM's preset is rejected
+with the qualified id in the message. Ids removed in 0.2.0 (the `engraving`,
+`property_hatch` and `depth_blend_hatch` PFMs and presets such as
+`sketch_lines:fine` or `hatch:crosshatch`) stop with a message naming what to
+use instead. `-s` wins over the preset's value, and
 an invalid key or value exits 2 naming the setting.
 
 #### Filters (Applied in Order)
@@ -417,15 +420,13 @@ penpath convert photo.jpg -o grid-clean.svg --pfm sketch_squares:clean -s seed=4
 # Strokes stay in the dark area they start in (no lines across lighter areas)
 penpath convert photo.jpg -o grid-islands.svg --pfm sketch_squares -s bridge_contrast=0.3
 penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth -s seed=42
-penpath convert photo.jpg -o crosshatch.svg --pfm hatch:crosshatch -s seed=42
+penpath convert photo.jpg -o crosshatch.svg --pfm hatch -s seed=42
 penpath convert photo.jpg -o patches.svg --pfm patch_hatch -s seed=42
 penpath convert photo.jpg -o flow.svg --pfm flow_hatch -s seed=42
-penpath convert face.jpg -o depth.svg --pfm property_hatch:depth -s depth=face_depth.png
-penpath convert face.jpg -o depth-blend.svg --pfm depth_blend_hatch:default -s depth=face_depth.png
 # Engraving-style cross-hatching; a white background stays paper
-penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink:soft -s depth=auto -s skin=auto
+penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s skin=auto
 
-# Saved looks: sketch (the default), hatch, outline
+# Saved looks: sketch (the default) or outline
 penpath convert photo.jpg --style outline -o outline.svg
 
 # Project file
@@ -471,7 +472,7 @@ penpath depth IMAGE [-o OUTPUT] [--tiles] [--no-download] [--no-auto-orient]
 ```
 
 Writes a 16-bit greyscale PNG (near = white, default `<image>_depth.png`) for
-the `depth_fade` filter and Engraving `layout=ridge`. Needs
+the `depth_fade` filter and `pen_and_ink`. Needs
 `pip install 'penpath[ml]'` (onnxruntime). The model is Depth Anything V2 Small
 (Apache-2.0, `onnx-community/depth-anything-v2-small`, pinned revision,
 SHA-256 checked), downloaded once (99 MB) into `PENPATH_CACHE_DIR` or
@@ -485,7 +486,7 @@ SHA-256 checked), downloaded once (99 MB) into `PENPATH_CACHE_DIR` or
 | `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
 
 Instead of a file, `depth=auto` (in `-f depth_fade:depth=auto` or
-`-s depth=auto` for Engraving `ridge`) makes the map during `convert`, once per
+`-s depth=auto` for `pen_and_ink`) makes the map during `convert`, once per
 photo, and caches it; filters and PFM share the same map.
 
 ### `penpath cutout` — Remove a photo's background (optional `ml` extra)
@@ -1131,7 +1132,7 @@ penpath config path
 # penpath project file
 version: 1
 
-style: hatch                 # saved look: sketch, hatch or outline (optional)
+style: outline               # saved look: sketch or outline (optional)
 
 image:
   path: "photo.jpg"            # relative to the folder you run penpath in
@@ -1214,7 +1215,7 @@ covers all sides, a four-item list is `[top, right, bottom, left]`, and `fit`
 is `fit`/`fill`/`none` (default `fit`). `--paper`, `--margin` and `--fit`
 override them, with `--margin` winning over margins in `--paper`.
 
-`style: sketch|hatch|outline` is optional; an old file without it runs the
+`style: sketch|outline` is optional; an old file without it runs the
 default path. Its values are resolved into `pfm.settings`, so saved `pfm:`
 settings win on load and an `outline` look still adds the edge pass. `--style`
 replaces the file's look and settings for that run, and `-s` overrides

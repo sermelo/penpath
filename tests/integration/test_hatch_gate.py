@@ -97,13 +97,13 @@ def hatch_report_factory(
 def test_gate_measures_every_reference_and_preset(
     hatch_report_factory: Callable[[str, str], HatchReport],
 ) -> None:
-    """The harness measures every committed image with both gate presets."""
+    """The harness measures every committed image with every gate preset."""
     reports = [
         hatch_report_factory(name, preset)
         for name in ("face.jpg", "photo.jpg", "gradient.png", "sphere.png")
         for preset in PRESETS
     ]
-    assert len(reports) == 8
+    assert len(reports) == 4 * len(PRESETS)
     print_measurement_table(reports)
 
 
@@ -185,17 +185,23 @@ def test_black_image_draws_each_band(preset: str, tmp_path: Path) -> None:
     assert set(band_spacings(strokes, band_angles(preset))) == set(band_angles(preset))
 
 
-def test_photo_hatch_uses_five_times_fewer_pen_lifts(
-    hatch_report_factory: Callable[[str, str], HatchReport],
-    tmp_path: Path,
-) -> None:
-    """Hatch should use at most one fifth of Sketch Lines' pen lifts.
+def test_photo_hatch_uses_five_times_fewer_pen_lifts(tmp_path: Path) -> None:
+    """Hatch with joined runs should use at most one fifth of Sketch Lines' pen lifts.
 
-    The comparison uses the uncapped Sketch Lines cost this gate was calibrated
-    against. The per-tone cap deliberately stops the dark tone early, so its
-    capped stroke count is not the baseline for an unrelated hatch cost gate.
+    The hatch side uses the settings of the old ``hatch:default`` preset (two
+    joined directions), which this gate was calibrated on. The comparison uses
+    the uncapped Sketch Lines cost: the per-tone cap deliberately stops the dark
+    tone early, so its capped stroke count is not the baseline for this gate.
     """
-    hatch = hatch_report_factory("photo.jpg", GATE_PRESET)
+    hatch_svg = tmp_path / "hatch_photo.svg"
+    convert_preset(
+        REFERENCE_DIR / "photo.jpg",
+        "hatch",
+        hatch_svg,
+        *("-s", "angles=45,135", "-s", "thresholds=0.25,0.5"),
+        *("-s", "min_gap=0.5", "-s", "join_runs=true"),
+    )
+    hatch_lifts = pen_lifts(parse_svg_strokes(hatch_svg))
     sketch_svg = tmp_path / "sketch_photo.svg"
     convert_preset(
         REFERENCE_DIR / "photo.jpg",
@@ -205,9 +211,9 @@ def test_photo_hatch_uses_five_times_fewer_pen_lifts(
         "max_tone_ink=1.0",
     )
     sketch_lifts = pen_lifts(parse_svg_strokes(sketch_svg))
-    click.echo(f"Measured pen lifts on photo.jpg: hatch {hatch.lifts}, Sketch Lines {sketch_lifts}")
-    assert hatch.lifts * 5 <= sketch_lifts, (
-        f"hatch {hatch.lifts} lifts, Sketch Lines {sketch_lifts} lifts"
+    click.echo(f"Measured pen lifts on photo.jpg: hatch {hatch_lifts}, Sketch Lines {sketch_lifts}")
+    assert hatch_lifts * 5 <= sketch_lifts, (
+        f"hatch {hatch_lifts} lifts, Sketch Lines {sketch_lifts} lifts"
     )
 
 

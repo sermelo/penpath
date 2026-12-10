@@ -24,7 +24,8 @@ BUILTIN_PFMS = {
     "patch_hatch",
     "tsp",
     "squiggle",
-    "engraving",
+    "flow_hatch",
+    "pen_and_ink",
 }
 
 

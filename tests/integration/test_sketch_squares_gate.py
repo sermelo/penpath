@@ -43,7 +43,7 @@ MAX_TINY_FRACTION = 0.01
 def test_gate_measures_every_reference_with_every_preset(
     squares_report_factory: Callable[[str, str], SquaresReport],
 ) -> None:
-    """The harness measures all nine reference/preset combinations once."""
+    """The harness measures every reference/preset combination once."""
     reports = [
         squares_report_factory(reference, preset)
         for reference in REFERENCE_NAMES

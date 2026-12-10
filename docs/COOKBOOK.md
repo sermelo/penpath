@@ -30,15 +30,11 @@ penpath convert photo.jpg --max-coverage 0.7
 # Measure the drawn ink against the image's tone and redraw with the difference fixed
 penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
 
-# Property Hatch: per-pixel density, direction and length, with optional depth
-penpath convert face.jpg --pfm property_hatch:depth -s depth=face_depth.png -o depth-look.svg
-
-# Depth Blend Hatch: blend the photo with an inverted, contrast-stretched depth map
-penpath convert face.jpg --pfm depth_blend_hatch:default -s depth=face_depth.png -o depth-blend.svg
-penpath convert face.jpg --pfm depth_blend_hatch:crosshatch -s depth=face_depth.png -o depth-cross.svg
+# Pen and ink with a depth map: the hatching bows over the subject's forms
+penpath convert face.jpg --pfm pen_and_ink -s depth=face_depth.png -o depth-look.svg
 
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
-penpath convert photo.jpg --pfm hatch:crosshatch --equalize-levels
+penpath convert photo.jpg --pfm hatch --equalize-levels
 
 # Palette mode masks pale paper as no ink by default; tune or override it:
 penpath convert photo.jpg --palette stabilo_88 --background-threshold 6
@@ -55,9 +51,8 @@ penpath convert photo.jpg --palette stabilo_88 --background-method global --back
 penpath convert photo.jpg --palette stabilo_88 --palette-adapt
 penpath convert photo.jpg --palette stabilo_88 --saturation 2.0
 
-# Saved looks: sketch (the default), directional hatch, or clean outlines
+# Saved looks: sketch (the default) or clean outlines
 penpath convert photo.jpg --style sketch -o sketch.svg
-penpath convert photo.jpg --style hatch -o hatch.svg
 penpath convert photo.jpg --style outline -o outline.svg
 
 # Adjust PFM (Sketch Lines) settings; -s wins over a look's value
@@ -81,15 +76,15 @@ penpath convert photo.jpg --pfm sketch_squares:clean -s seed=42
 penpath convert photo.jpg --pfm sketch_squares -s bridge_contrast=0.3 -o no-bridges.svg
 
 # Spiral Sawtooth draws one continuous line; rings are round by default (shape=circle)
-penpath convert photo.jpg --pfm spiral_sawtooth:fine -s ring_spacing=4 -o spiral.svg
+penpath convert photo.jpg --pfm spiral_sawtooth -s ring_spacing=4 -o spiral.svg
 # cover grows the round rings into all four corners; ellipse keeps the old stretched look
 penpath convert photo.jpg --pfm spiral_sawtooth -s shape=cover -o spiral-cover.svg
 penpath convert photo.jpg --pfm spiral_sawtooth -s shape=ellipse -o spiral-ellipse.svg
 
-# Hatch lays down straight, millimetre-spaced lines (not --style hatch)
-penpath convert photo.jpg --pfm hatch:crosshatch -o hatch.svg
+# Hatch lays down straight, millimetre-spaced lines
+penpath convert photo.jpg --pfm hatch -o hatch.svg
 # Fit the tone bands to a flat photo's own range
-penpath convert photo.jpg --pfm hatch:crosshatch -s auto_thresholds=true -o fitted.svg
+penpath convert photo.jpg --pfm hatch -s auto_thresholds=true -o fitted.svg
 
 # Patch Hatch: hand-drawn cross-hatching in small patches that follow the edges
 penpath convert photo.jpg --pfm patch_hatch -s seed=42 -o patch_hatch.svg
@@ -99,8 +94,8 @@ penpath convert photo.jpg --pfm tsp -s seed=42 -o tsp.svg
 
 # Squiggle: one wavy line per row, taller and tighter waves in dark areas
 penpath convert photo.jpg --pfm squiggle -o squiggle.svg
-# Engraving: parallel lines that get thicker in dark areas (straight, swirl, contour or ridge)
-penpath convert photo.jpg --pfm engraving -o engraving.svg
+# Pen and ink: engraving-style cross-hatching made from the photo itself
+penpath convert photo.jpg --pfm pen_and_ink -s skin=auto -o ink.svg
 
 # Opt into the full tonal range (solid black areas included)
 penpath convert photo.jpg -s max_fill=100 -o full-range.svg

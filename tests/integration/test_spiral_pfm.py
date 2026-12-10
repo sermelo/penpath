@@ -14,7 +14,6 @@ from penpath.cli.main import main
 from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
 from penpath.core.image.load import load_image
 from penpath.core.svg_parse import parse_svg_strokes
-from penpath.presets.pfms import SPIRAL_PRESETS
 
 SVG_NS = "{http://www.w3.org/2000/svg}"
 INKSCAPE_NS = "{http://www.inkscape.org/namespaces/inkscape}"
@@ -71,15 +70,16 @@ class TestSpiralConvert:
         assert len(strokes) == 1
 
     @pytest.mark.parametrize(
-        ("preset", "expected_strokes"),
-        [("fine", 1), ("bold", 1), ("parabolic", 2)],
+        ("spiral_type", "expected_strokes"),
+        [("archimedean", 1), ("parabolic", 2)],
     )
-    def test_qualified_preset_converts_with_expected_strokes(
-        self, runner: CliRunner, tmp_path: Path, preset: str, expected_strokes: int
+    def test_spiral_type_converts_with_expected_strokes(
+        self, runner: CliRunner, tmp_path: Path, spiral_type: str, expected_strokes: int
     ) -> None:
-        strokes = spiral_strokes(load_image(FACE), SPIRAL_PRESETS[preset])
+        settings = SpiralSettings(spiral_type=spiral_type)  # type: ignore[arg-type]
+        strokes = spiral_strokes(load_image(FACE), settings)
         assert len(strokes) == expected_strokes
-        output = tmp_path / f"{preset}.svg"
+        output = tmp_path / f"{spiral_type}.svg"
         result = runner.invoke(
             main,
             [
@@ -88,9 +88,9 @@ class TestSpiralConvert:
                 "-o",
                 str(output),
                 "--pfm",
-                f"spiral_sawtooth:{preset}",
+                "spiral_sawtooth",
                 "-s",
-                "seed=42",
+                f"spiral_type={spiral_type}",
                 "--no-vpype",
                 "--quiet",
             ],
@@ -137,16 +137,12 @@ class TestSpiralConvert:
         assert result.exit_code == 2
         assert "shape" in result.output
 
-    def test_info_lists_spiral_and_qualified_presets(self, runner: CliRunner) -> None:
+    def test_info_lists_spiral_without_presets(self, runner: CliRunner) -> None:
         result = runner.invoke(main, ["info", "pfms", "--format", "json"])
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         row = next(p for p in data["available_pfms"] if p["name"] == "spiral_sawtooth")
-        assert row["preset_ids"] == [
-            "spiral_sawtooth:bold",
-            "spiral_sawtooth:fine",
-            "spiral_sawtooth:parabolic",
-        ]
+        assert row["preset_ids"] == []
 
     def test_palette_run_writes_one_layer_per_used_pen(
         self, runner: CliRunner, tmp_path: Path

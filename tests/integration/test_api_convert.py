@@ -18,7 +18,7 @@ def test_api_writes_svg_that_parses_back_into_strokes(tmp_path: Path) -> None:
     output = tmp_path / "circle.svg"
     drawing = convert(
         CIRCLE,
-        pfm="sketch_lines:fine",
+        pfm="sketch_squares:clean",
         settings={"seed": 42},
         paper="a4",
         use_vpype=False,
@@ -61,7 +61,7 @@ def test_cli_and_api_produce_the_same_svg(tmp_path: Path) -> None:
             str(cli_output),
             "--no-vpype",
             "--pfm",
-            "sketch_lines:fine",
+            "sketch_squares:clean",
             "-s",
             "seed=42",
             "--max-resolution",
@@ -73,7 +73,7 @@ def test_cli_and_api_produce_the_same_svg(tmp_path: Path) -> None:
     api_output = tmp_path / "api.svg"
     convert(
         CIRCLE,
-        pfm="sketch_lines:fine",
+        pfm="sketch_squares:clean",
         settings={"seed": 42},
         output=api_output,
         use_vpype=False,

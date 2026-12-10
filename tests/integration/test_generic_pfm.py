@@ -104,7 +104,7 @@ def test_project_round_trips_registered_pfm(tmp_path: Path, fake_pfm: None) -> N
 def test_presets_record_their_owning_pfm(fake_pfm: None) -> None:
     assert get_pfm_for_preset("default") == "sketch_lines"
     assert list_presets_for_pfm("sketch_lines") == sorted(PFM_PRESETS)
-    assert isinstance(get_pfm_preset_settings("fine"), SketchLinesSettings)
+    assert isinstance(get_pfm_preset_settings("default"), SketchLinesSettings)
 
     assert get_pfm_for_preset("fake_fine") == "fake_dots"
     assert list_presets_for_pfm("fake_dots") == ["fake_fine"]

@@ -237,23 +237,15 @@ class TestStippleRegistryAndPresets:
         assert model().max_strokes == 10000
 
     def test_presets_are_namespaced_and_owned_by_stipple(self) -> None:
-        for name in ("stipple_default", "stipple_fine", "stipple_bold"):
-            assert get_pfm_for_preset(name) == "stipple"
-            assert isinstance(get_pfm_preset_settings(name), StippleSettings)
-            assert name in list_presets_for_pfm("stipple")
+        assert list_presets_for_pfm("stipple") == ["stipple_fine"]
+        assert get_pfm_for_preset("stipple_fine") == "stipple"
+        assert isinstance(get_pfm_preset_settings("stipple_fine"), StippleSettings)
 
-    def test_preset_radii_are_ordered_fine_default_bold(self) -> None:
+    def test_fine_preset_has_smaller_dots_than_the_default(self) -> None:
         fine = get_pfm_preset_settings("stipple_fine")
-        default = get_pfm_preset_settings("stipple_default")
-        bold = get_pfm_preset_settings("stipple_bold")
         assert isinstance(fine, StippleSettings)
-        assert isinstance(default, StippleSettings)
-        assert isinstance(bold, StippleSettings)
-        assert fine.max_radius < default.max_radius < bold.max_radius
-        assert all(
-            StippleSettings.model_validate(settings.model_dump()) == settings
-            for settings in (fine, default, bold)
-        )
+        assert fine.max_radius < StippleSettings().max_radius
+        assert StippleSettings.model_validate(fine.model_dump()) == fine
 
     def test_exports_are_available_from_core(self) -> None:
         from penpath.core import StippleSettings as CoreStippleSettings

@@ -105,7 +105,7 @@ def test_convert_caps_black(tmp_path: Path) -> None:
                 "--pen",
                 "0.5",
                 "--pfm",
-                "hatch:crosshatch",
+                "hatch",
                 "--max-coverage",
                 cap,
             ],

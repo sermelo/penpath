@@ -11,19 +11,10 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 
 from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
-from penpath.core.drawing.pfm_depth_blend import (
-    DepthBlendSettings,
-    depth_blend_hatch_strokes,
-)
-from penpath.core.drawing.pfm_engraving import EngravingSettings, engraving_strokes
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, patch_hatch_strokes
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings, pen_and_ink_strokes
-from penpath.core.drawing.pfm_property_hatch import (
-    PropertyHatchSettings,
-    property_hatch_strokes,
-)
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings, sketch_lines
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings, sketch_squares
 from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
@@ -234,28 +225,10 @@ register_pfm(
     "Wavy rows that shade quickly with oscillating strokes",
 )
 register_pfm(
-    "engraving",
-    engraving_strokes,
-    EngravingSettings,
-    "Copper-plate line-width shading in straight, swirl or contour layouts",
-)
-register_pfm(
     "flow_hatch",
     flow_hatch_strokes,
     FlowHatchSettings,
     "Curved cross-hatching whose lines follow the edges and shading of the image",
-)
-register_pfm(
-    "property_hatch",
-    property_hatch_strokes,
-    PropertyHatchSettings,
-    "Per-pixel hatching density, direction and length from tone and depth",
-)
-register_pfm(
-    "depth_blend_hatch",
-    depth_blend_hatch_strokes,
-    DepthBlendSettings,
-    "Hatch a photo blended with a contrast-stretched inverse depth map",
 )
 register_pfm(
     "pen_and_ink",
