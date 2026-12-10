@@ -205,3 +205,18 @@ def test_contrast_flattens_the_background_around_its_average(tmp_path: Path) -> 
 def test_rejects_bad_contrast(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="contrast must be in"):
         soft_background(_striped(), mask=str(_square_mask(tmp_path / "m.png")), contrast=1.5)
+
+
+def test_floor_keeps_the_background_from_fading_to_paper(tmp_path: Path) -> None:
+    mask = str(_square_mask(tmp_path / "m.png"))
+    image = _striped()
+    blank = _darkness(soft_background(image, mask=mask, strength=1.0))
+    kept = _darkness(soft_background(image, mask=mask, strength=1.0, floor=0.15))
+    assert blank[:10, :10].max() < 0.01
+    np.testing.assert_allclose(kept[:10, :10], 0.15, atol=0.01)
+    np.testing.assert_allclose(kept[25:35, 25:35], blank[25:35, 25:35], atol=0.01)
+
+
+def test_rejects_bad_floor(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="floor must be in"):
+        soft_background(_striped(), mask=str(_square_mask(tmp_path / "m.png")), floor=0.6)

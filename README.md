@@ -143,7 +143,18 @@ Strength sets how much lighter the background is, and so how few lines it gets
 | 86 m of line | 78 m | 54 m |
 
 `strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
-calmer, and `contrast` (default 1) below 1 flattens it into one even tone. It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
+calmer, and `contrast` (default 1) below 1 flattens it into one even tone.
+At high strength add `floor` so the background gets sparser but never blank:
+
+| `flow_hatch` as it is | `strength=0.8,contrast=0.5,floor=0.1` |
+|:---------------------:|:-------------------------------------:|
+| ![Owl in flow_hatch with the branches](docs/images/gallery/flow_hatch_owl.png) | ![Owl in flow_hatch with a sparse background](docs/images/gallery/soft_background_owl_floor.png) |
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch -f "soft_background:mask=any,strength=0.8,contrast=0.5,floor=0.1"
+```
+
+It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
 `flow_hatch`); more in the [gallery](docs/GALLERY.md#or-keep-it-soft).
 
 It helps least when the subject already fills the frame (a close-up face) or

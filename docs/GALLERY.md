@@ -280,6 +280,7 @@ penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any
 penpath convert face.jpg -o astronaut.svg --pfm flow_hatch -f soft_background:mask=any
 penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f "soft_background:mask=any,strength=0.7"
 penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f "soft_background:mask=any,strength=0.4,contrast=0.2"
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch -f "soft_background:mask=any,strength=0.8,contrast=0.5,floor=0.1"
 ```
 
 Strength sets how much lighter the background is, and so how few lines it gets
@@ -291,6 +292,15 @@ Strength sets how much lighter the background is, and so how few lines it gets
 | 86 m of line | 78 m | 54 m |
 
 Above about 0.75 `patch_hatch` leaves the background blank, the same as removing it.
+
+**Less dense, never blank.** At a high `strength` most styles drop the
+lightest tones to blank paper. `floor` keeps a lowest darkness so the
+background stays drawn, only sparser. With `flow_hatch` the owl's background
+becomes a few flowing lines (69 m of line instead of 133 m):
+
+| `flow_hatch` as it is | `strength=0.8,contrast=0.5,floor=0.1` |
+|:---------------------:|:-------------------------------------:|
+| ![Owl in flow_hatch with the branches](images/gallery/flow_hatch_owl.png) | ![Owl in flow_hatch with a sparse background](images/gallery/soft_background_owl_floor.png) |
 
 `contrast` (default 1 = unchanged) flattens the background towards its average
 tone: the branches and blotches become one even texture. It keeps the average,
