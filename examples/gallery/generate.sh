@@ -30,6 +30,8 @@ draw sketch_lines_cathedral "$SRC/cathedral.jpg" --pfm sketch_lines --paper 297x
 draw sketch_squares_santa "$REF/santa.jpg" --pfm sketch_squares:crosshatch-grid
 draw contour_cat "$SRC/cat.jpg" --pfm contour:portrait
 draw stipple_lake "$REF/photo.jpg" --pfm stipple --paper 297x210
+draw edge_sketch_cat "$SRC/cat.jpg" --pfm edge_sketch
+draw edge_sketch_cathedral "$SRC/cathedral.jpg" --pfm edge_sketch --paper 297x210
 draw spiral_sawtooth_cat "$SRC/cat.jpg" --pfm spiral_sawtooth
 draw patch_hatch_owl "$SRC/owl.jpg" --pfm patch_hatch
 draw tsp_astronaut "$REF/face.jpg" --pfm tsp

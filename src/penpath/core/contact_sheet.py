@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
 
 from penpath.core.drawing.pfm_contour import ContourSettings
+from penpath.core.drawing.pfm_edge_sketch import EdgeSketchSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
@@ -250,6 +251,7 @@ def render_contact_sheet(
                     PatchHatchSettings,
                     TSPSettings,
                     TrianglesSettings,
+                    EdgeSketchSettings,
                     SquiggleSettings,
                     FlowHatchSettings,
                     PenAndInkSettings,
