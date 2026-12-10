@@ -106,7 +106,9 @@ def test_convert_hatch_palette_rotates_angles_per_pen(
         source,
         output,
         "--pfm",
-        "hatch:single",
+        "hatch",
+        "-s",
+        "angles=45,45,45,45",
         "--no-background",
         "--palette",
         "red=0.4,#FF0000;blue=0.4,#0000FF",
@@ -120,14 +122,19 @@ def test_convert_hatch_palette_rotates_angles_per_pen(
     assert [kwargs["pen_width_mm"] for _, kwargs in seen] == [0.4, 0.4]
 
 
-@pytest.mark.parametrize(
-    "pfm_id", ["hatch", "hatch:default", "hatch:crosshatch", "hatch:fine", "hatch:single"]
-)
-def test_convert_each_hatch_preset_writes_svg(source: Path, tmp_path: Path, pfm_id: str) -> None:
+@pytest.mark.parametrize("pfm_id", ["hatch", "hatch:crosshatch"])
+def test_convert_hatch_writes_svg_or_names_the_removed_preset(
+    source: Path, tmp_path: Path, pfm_id: str
+) -> None:
     output = tmp_path / f"{pfm_id.replace(':', '_')}.svg"
 
     result = _convert(source, output, "--pfm", pfm_id)
 
+    if pfm_id == "hatch:crosshatch":
+        assert result.exit_code == 2
+        assert "removed in penpath 0.2.0" in result.output
+        assert not output.exists()
+        return
     assert result.exit_code == 0, result.output
     assert output.exists()
     assert "<svg" in output.read_text()
@@ -156,8 +163,8 @@ def test_compare_includes_hatch_tiles_without_errors(source: Path, tmp_path: Pat
     assert f"{len(entries)} entries" in result.stderr
     assert output.exists()
     labels = {entry.label for entry in entries}
-    assert {"hatch", "hatch:crosshatch", "hatch:fine", "hatch:single"} <= labels
-    assert "hatch:default" not in labels
+    assert "hatch" in labels
+    assert not any(label.startswith("hatch:") for label in labels)
     assert "hatch:hatch:fine" not in labels
     assert ContactSheetEntry("hatch", "hatch:fine", HatchSettings()).label == "hatch:fine"
 

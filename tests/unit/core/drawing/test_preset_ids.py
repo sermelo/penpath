@@ -12,6 +12,7 @@ from penpath.presets.pfms import (
     list_pfm_preset_ids,
     list_pfm_preset_ids_for_pfm,
     list_pfm_presets,
+    removed_pfm_message,
 )
 
 BUILTIN_PFMS = (
@@ -24,7 +25,8 @@ BUILTIN_PFMS = (
     "patch_hatch",
     "tsp",
     "squiggle",
-    "engraving",
+    "flow_hatch",
+    "pen_and_ink",
 )
 
 
@@ -34,11 +36,11 @@ class TestCanonicalPresetIds:
     @pytest.mark.parametrize(
         ("pfm", "preset", "expected"),
         [
-            ("sketch_lines", "fine", "sketch_lines:fine"),
+            ("sketch_lines", "default", "sketch_lines:default"),
             ("contour", "contour_portrait", "contour:portrait"),
             ("contour", "contour_silhouette", "contour:silhouette"),
             ("stipple", "stipple_fine", "stipple:fine"),
-            ("sketch_squares", "sketch_squares:coarse", "sketch_squares:coarse"),
+            ("sketch_squares", "sketch_squares:clean", "sketch_squares:clean"),
         ],
     )
     def test_canonical_id_rule(self, pfm: str, preset: str, expected: str) -> None:
@@ -58,16 +60,15 @@ class TestCanonicalPresetIds:
     def test_all_required_ids_are_listed(self) -> None:
         ids = set(list_pfm_preset_ids())
         assert ids >= {
-            "sketch_lines:fine",
             "sketch_lines:default",
             "contour:portrait",
             "contour:silhouette",
-            "stipple:default",
             "stipple:fine",
-            "stipple:bold",
-            "sketch_squares:coarse",
-            "hatch:fine",
-            "spiral_sawtooth:parabolic",
+            "sketch_squares:clean",
+            "sketch_squares:crosshatch-grid",
+            "tsp:fine",
+            "flow_hatch:single",
+            "pen_and_ink:bold",
         }
         assert list_pfm_preset_ids() == sorted(ids)
 
@@ -80,10 +81,8 @@ class TestLegacyAliasResolution:
         [
             ("contour:portrait", "contour_portrait", "contour"),
             ("contour:silhouette", "contour_silhouette", "contour"),
-            ("stipple:default", "stipple_default", "stipple"),
             ("stipple:fine", "stipple_fine", "stipple"),
-            ("stipple:bold", "stipple_bold", "stipple"),
-            ("sketch_lines:fine", "fine", "sketch_lines"),
+            ("sketch_lines:default", "default", "sketch_lines"),
         ],
     )
     def test_aliases_return_the_same_settings(
@@ -95,10 +94,32 @@ class TestLegacyAliasResolution:
         assert canonical[0] == pfm
         assert isinstance(canonical[1], BaseModel)
 
-    def test_bare_fine_matches_the_legacy_preset(self) -> None:
-        pfm, settings = get_pfm_preset_by_id("fine")
+    def test_bare_default_matches_the_legacy_preset(self) -> None:
+        pfm, settings = get_pfm_preset_by_id("default")
         assert pfm == "sketch_lines"
-        assert settings == get_pfm_preset("fine")
+        assert settings == get_pfm_preset("default")
+
+    @pytest.mark.parametrize(
+        ("preset_id", "replacement"),
+        [
+            ("engraving", "pen_and_ink"),
+            ("engraving:swirl", "pen_and_ink"),
+            ("property_hatch:depth", "flow_hatch"),
+            ("depth_blend_hatch", "flow_hatch or pen_and_ink"),
+            ("fine", "defaults"),
+            ("stipple_bold", "defaults"),
+            ("hatch:crosshatch", "hatch's defaults"),
+        ],
+    )
+    def test_removed_ids_name_the_replacement(self, preset_id: str, replacement: str) -> None:
+        message = removed_pfm_message(preset_id)
+        assert message is not None and replacement in message
+        with pytest.raises(ValueError, match=r"removed in penpath 0\.2\.0"):
+            get_pfm_preset_by_id(preset_id)
+
+    def test_kept_ids_are_not_reported_removed(self) -> None:
+        for preset_id in list_pfm_preset_ids():
+            assert removed_pfm_message(preset_id) is None
 
     def test_lookup_returns_a_fresh_copy(self) -> None:
         _, first = get_pfm_preset_by_id("stipple:fine")
@@ -111,5 +132,5 @@ class TestLegacyAliasResolution:
             get_pfm_preset_by_id("stipple:bogus")
 
     def test_unknown_bare_name_still_suggests_a_qualified_id(self) -> None:
-        with pytest.raises(ValueError, match="did you mean 'sketch_squares:coarse'"):
-            get_pfm_preset_by_id("coarse")
+        with pytest.raises(ValueError, match="did you mean 'sketch_squares:clean'"):
+            get_pfm_preset_by_id("clean")

@@ -33,26 +33,17 @@ def _tone_pfm(image: object, settings: BaseModel) -> list[LineString]:
 
 
 class TestStylePresets:
-    """Exactly three saved looks, each resolving to validated settings."""
+    """Exactly two saved looks, each resolving to validated settings."""
 
-    def test_names_are_exactly_sketch_hatch_outline(self) -> None:
-        assert STYLE_NAMES == ("sketch", "hatch", "outline")
-        assert list_styles() == ["sketch", "hatch", "outline"]
+    def test_names_are_exactly_sketch_and_outline(self) -> None:
+        assert STYLE_NAMES == ("sketch", "outline")
+        assert list_styles() == ["sketch", "outline"]
 
     def test_sketch_is_the_part_one_default(self) -> None:
         preset = get_style("sketch")
         assert preset.sketch_lines == SketchLinesSettings()
         assert preset.sketch_lines.model_fields_set == set()
         assert preset.outline is None
-
-    def test_hatch_is_directional_with_tone_steps(self) -> None:
-        settings = get_style("hatch").sketch_lines
-        assert settings.angle_range[1] - settings.angle_range[0] >= 60
-        assert settings.shading_enabled is True
-        assert settings.line_density < 1.0
-        assert settings.max_fill < 90.0
-        assert settings.tone_coverage > 0.0
-        assert get_style("hatch").outline is None
 
     def test_outline_has_edge_pass_before_a_light_tone_pass(self) -> None:
         preset = get_style("outline")
@@ -61,14 +52,14 @@ class TestStylePresets:
         assert preset.sketch_lines.max_fill < SketchLinesSettings().max_fill
 
     def test_unknown_name_lists_valid_names(self) -> None:
-        with pytest.raises(ValueError, match="sketch, hatch, outline"):
+        with pytest.raises(ValueError, match="sketch, outline"):
             get_style("scribble")
 
 
 class TestDrawStyledLines:
     """The outline pass runs first and only when the look asks for it."""
 
-    @pytest.mark.parametrize("style", [None, "sketch", "hatch"])
+    @pytest.mark.parametrize("style", [None, "sketch"])
     def test_without_edge_pass_only_the_pfm_draws(self, style: str | None) -> None:
         lines = draw_styled_lines(_edge_image(), _tone_pfm, SketchLinesSettings(), style)
         assert lines == [_TONE_LINE]
@@ -92,8 +83,8 @@ class TestDrawStyledLines:
             seen.append(settings)
             return _tone_pfm(image, settings)
 
-        settings = get_style("hatch").sketch_lines
-        draw_styled_lines(_edge_image(), capture, settings, "hatch")
+        settings = get_style("sketch").sketch_lines
+        draw_styled_lines(_edge_image(), capture, settings, "sketch")
         assert seen == [settings]
 
     def test_extra_kwargs_reach_only_the_pfm(self) -> None:

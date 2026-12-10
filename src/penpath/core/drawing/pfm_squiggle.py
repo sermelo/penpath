@@ -54,9 +54,6 @@ class SquiggleSettings(BaseModel):
         Lift the pen over areas lighter than ``min_tone`` instead of drawing
         a straight line through them; splits rows into several strokes.
         Default False.
-    serpentine : bool
-        Draw every other row in the opposite direction, so the next row
-        starts near where the last one ended. Default True.
     seed : int | None
         Accepted for symmetry with the other PFMs; the algorithm is
         deterministic. Default None.
@@ -70,7 +67,6 @@ class SquiggleSettings(BaseModel):
     tone_gamma: float = Field(default=1.2, gt=0.0)
     min_tone: float = Field(default=0.05, ge=0.0, le=1.0)
     skip_white: bool = False
-    serpentine: bool = True
     seed: int | None = None
 
     def model_post_init(self, __context: object) -> None:
@@ -184,7 +180,9 @@ def squiggle_strokes(
         px = np.clip(xs + nx * wave, 0.0, width - 1.0)
         py = np.clip(ys + ny * wave, 0.0, height - 1.0)
         points = np.column_stack((px, py))
-        if settings.serpentine and row_index % 2 == 1:
+        # Every other row runs backwards, so the next row starts near where
+        # the last one ended.
+        if row_index % 2 == 1:
             points = points[::-1]
             drawn = row_level[::-1] > 0.0
         else:

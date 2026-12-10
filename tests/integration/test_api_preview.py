@@ -36,7 +36,7 @@ def test_public_preview_renders_an_svg_path(tmp_path: Path) -> None:
 def test_public_preview_renders_a_converted_drawing(tmp_path: Path) -> None:
     drawing = convert(
         CIRCLE,
-        pfm="sketch_lines:fine",
+        pfm="sketch_squares:clean",
         settings={"seed": 42},
         use_vpype=False,
         max_resolution_px=64,

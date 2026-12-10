@@ -838,7 +838,7 @@ class TestStyleProjectFiles:
         data["pen"] = {"name": "fine", "width_mm": 0.3}
         assert load_yaml(_write_yaml(tmp_path, data)).style is None
 
-    @pytest.mark.parametrize("style", ["sketch", "hatch", "outline"])
+    @pytest.mark.parametrize("style", ["sketch", "outline"])
     def test_style_round_trips(self, tmp_path: Path, style: str) -> None:
         data = _yaml_data(tmp_path)
         data["pen"] = {"name": "fine", "width_mm": 0.3}

@@ -20,15 +20,15 @@ class TestResolvePFM:
         assert isinstance(pfm, SketchLinesPFM)
         assert pfm.settings == SketchLinesSettings()
 
-    def test_bare_fine_still_means_sketch_lines(self) -> None:
-        pfm = _resolve_pfm("fine", {})
+    def test_qualified_default_preset(self) -> None:
+        pfm = _resolve_pfm("sketch_lines:default", {})
         assert isinstance(pfm, SketchLinesPFM)
-        assert pfm.settings == PFM_PRESETS["fine"]
+        assert pfm.settings == PFM_PRESETS["default"]
 
-    def test_qualified_legacy_preset(self) -> None:
-        pfm = _resolve_pfm("sketch_lines:fine", {})
-        assert isinstance(pfm, SketchLinesPFM)
-        assert pfm.settings == PFM_PRESETS["fine"]
+    @pytest.mark.parametrize("spec", ["fine", "sketch_lines:fine", "engraving"])
+    def test_removed_ids_name_the_replacement(self, spec: str) -> None:
+        with pytest.raises(click.BadParameter, match=r"removed in penpath 0\.2\.0"):
+            _resolve_pfm(spec, {})
 
     def test_registered_pfm_name_uses_algorithm_defaults(self) -> None:
         pfm = _resolve_pfm("sketch_squares", {})
@@ -95,7 +95,7 @@ class TestResolvePFMErrors:
     @pytest.mark.parametrize(
         ("spec", "expected"),
         [
-            ("coarse", "did you mean 'sketch_squares:coarse'"),
+            ("clean", "did you mean 'sketch_squares:clean'"),
             ("nope", "Unknown PFM preset 'nope'"),
             ("nope:coarse", "Unknown PFM: 'nope'"),
             ("sketch_squares:bogus", "Unknown PFM preset 'sketch_squares:bogus'"),

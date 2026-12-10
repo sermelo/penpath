@@ -184,17 +184,17 @@ class TestResolvePalette:
 class TestResolvePFM:
     def test_default_and_legacy_preset(self) -> None:
         assert isinstance(resolve_pfm(None, {}), SketchLinesPFM)
-        assert resolve_pfm("fine", {}).to_typed_settings().line_density == 0.8
+        assert resolve_pfm("stipple_fine", {}).to_typed_settings().min_radius < 1.0
 
     def test_registered_name_and_qualified_preset(self) -> None:
         assert isinstance(resolve_pfm("sketch_squares", {}), SketchSquaresPFM)
-        assert isinstance(resolve_pfm("sketch_squares:coarse", {}), SketchSquaresPFM)
+        assert isinstance(resolve_pfm("sketch_squares:clean", {}), SketchSquaresPFM)
 
     def test_style_applies_to_default_but_not_explicit_pfm(self) -> None:
-        styled = resolve_pfm(None, {}, "hatch")
+        styled = resolve_pfm(None, {}, "outline")
         assert isinstance(styled, SketchLinesPFM)
-        assert styled.settings.line_density == 0.75
-        explicit = resolve_pfm("sketch_squares", {}, "hatch")
+        assert styled.settings.line_density == 0.35
+        explicit = resolve_pfm("sketch_squares", {}, "outline")
         assert isinstance(explicit, SketchSquaresPFM)
 
     def test_settings_use_the_models_field_types(self) -> None:
@@ -207,16 +207,17 @@ class TestResolvePFM:
         assert settings.seed == 42
 
     def test_saved_base_pfm_is_preserved_under_an_override(self) -> None:
-        base = resolve_pfm("sketch_lines:fine", {})
+        base = resolve_pfm("sketch_lines", {"line_density": "0.6"})
         resolved = resolve_pfm(None, {"seed": "7"}, base_pfm=base)
         assert isinstance(resolved, SketchLinesPFM)
         assert resolved.settings.seed == 7
-        assert resolved.settings.line_density == 0.8
+        assert resolved.settings.line_density == 0.6
 
     @pytest.mark.parametrize(
         ("name", "expected"),
         [
-            ("coarse", "did you mean 'sketch_squares:coarse'"),
+            ("clean", "did you mean 'sketch_squares:clean'"),
+            ("engraving:swirl", "removed in penpath 0.2.0"),
             ("nope", "Unknown PFM preset 'nope'"),
             ("nope:coarse", "Unknown PFM: 'nope'"),
             ("sketch_squares:bogus", "Unknown PFM preset 'sketch_squares:bogus'"),
@@ -289,7 +290,7 @@ class TestBuildProject:
         project = build_project(
             image_path,
             pfm="sketch_squares",
-            preset="coarse",
+            preset="clean",
             paper="190x190,20,5,20,5",
             pen="0.4,#FF0000,fineliner",
             settings={"seed": "42"},

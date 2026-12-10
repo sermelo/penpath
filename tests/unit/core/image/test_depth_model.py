@@ -191,7 +191,7 @@ def test_convert_resolves_depth_auto(monkeypatch: pytest.MonkeyPatch, tmp_path: 
         main,
         [
             "convert", str(photo), "-o", str(output), "--no-vpype", "--paper", "a5",
-            "--pfm", "engraving", "-s", "layout=ridge", "-s", "depth=auto",
+            "--pfm", "pen_and_ink", "-s", "depth=auto",
             "-f", "depth_fade:depth=auto",
         ],
     )  # fmt: skip

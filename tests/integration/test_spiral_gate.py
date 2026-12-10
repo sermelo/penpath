@@ -49,12 +49,7 @@ from penpath.presets.pfms import get_pfm_preset_by_id
 pytestmark = pytest.mark.slow
 
 REFERENCES = ("face.jpg", "photo.jpg", "santa.jpg")
-PRESETS = (
-    "spiral_sawtooth",
-    "spiral_sawtooth:fine",
-    "spiral_sawtooth:bold",
-    "spiral_sawtooth:parabolic",
-)
+PRESETS = ("spiral_sawtooth",)
 SHAPES = ("circle", "ellipse", "cover")
 DEFAULT_PRESET = "spiral_sawtooth"
 SHAPE_CASES = tuple((preset, "circle") for preset in PRESETS) + tuple(
@@ -268,9 +263,13 @@ def test_default_santa_is_one_continuous_line(
 def test_default_circle_is_round(
     spiral_report_factory: Callable[[str, str, str], SpiralReport],
 ) -> None:
-    """Default round rings reach equally far horizontally and vertically."""
+    """Default round rings reach equally far horizontally and vertically.
+
+    The outer ring's teeth swing up to one tooth reach either side of it, so one
+    axis can end a tooth out while the other ends a tooth in: two tooth reaches.
+    """
     defaults = SpiralSettings()
-    tooth_reach = defaults.ring_spacing / 2.0 * defaults.amplitude
+    tooth_reach = defaults.ring_spacing * defaults.amplitude
     for reference in REFERENCES:
         report = spiral_report_factory(reference, DEFAULT_PRESET, "circle")
         assert report.radial_reach_delta <= tooth_reach, (

@@ -72,7 +72,7 @@ def test_info_pfms_json_and_yaml_keep_machine_keys_with_canonical_ids(
         assert row["presets"] == row["preset_ids"] == list_pfm_preset_ids_for_pfm(name)
     assert "contour:portrait" in data["preset_ids"]
     assert "contour:silhouette" in data["preset_ids"]
-    assert {"stipple:default", "stipple:fine", "stipple:bold"} <= set(data["preset_ids"])
+    assert "stipple:fine" in data["preset_ids"]
 
     yaml_result = runner.invoke(main, ["info", "pfms", "--format", "yaml"])
     assert yaml_result.exit_code == 0, yaml_result.output

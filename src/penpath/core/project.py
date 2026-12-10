@@ -142,7 +142,7 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
     style = data.get("style")
     if style:
         lines.append("")
-        add_section("Saved look preset (sketch, hatch or outline)", "style", style)
+        add_section("Saved look preset (sketch or outline)", "style", style)
 
     # PFM
     pfm = data.get("pfm", {})

@@ -573,7 +573,7 @@ def _run_conversion(
     "--style",
     "style_name",
     type=click.Choice(STYLE_NAMES),
-    help="Saved look: sketch (the default), hatch or outline. -s overrides its values",
+    help="Saved look: sketch (the default) or outline. -s overrides its values",
 )
 @click.option(
     "--pfm",

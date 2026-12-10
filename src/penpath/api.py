@@ -179,7 +179,7 @@ def convert(  # ruff: ignore[complex-structure]  # existing; split when next cha
     filters : Iterable[str] | FilterPipeline | None, optional
         Filter specifications such as ``"grayscale:method=luminance"``, or a
         ready-made ``FilterPipeline``. Defaults to luminance grayscale.
-    style : {'sketch', 'hatch', 'outline'} | None, optional
+    style : {'sketch', 'outline'} | None, optional
         Saved look applied before the settings overrides.
     dpi : int, optional
         Image DPI used for the drawn size when the paper fit is ``none``.

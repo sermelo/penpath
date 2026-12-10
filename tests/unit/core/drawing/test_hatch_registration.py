@@ -21,15 +21,7 @@ from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.pipeline import FilterPipeline
 from penpath.core.models import ImageRef, Paper, Pen, Project, RegisteredPFM
 from penpath.core.project import load_yaml, save_yaml
-from penpath.presets.pfms import (
-    HATCH_PRESETS,
-    get_pfm_for_preset,
-    get_pfm_preset_by_id,
-    list_pfm_preset_ids,
-    list_presets_for_pfm,
-)
-
-_PRESET_IDS = ["hatch:crosshatch", "hatch:default", "hatch:fine", "hatch:single"]
+from penpath.presets.pfms import get_pfm_preset_by_id
 
 
 class TestHatchRegistration:
@@ -41,63 +33,24 @@ class TestHatchRegistration:
         assert fn is hatch_strokes
         assert model is HatchSettings
 
-    def test_info_pfms_lists_hatch_with_its_qualified_presets(self) -> None:
+    def test_info_pfms_lists_hatch_without_presets(self) -> None:
         result = CliRunner().invoke(main, ["info", "pfms", "--format", "json"])
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         row = next(p for p in data["available_pfms"] if p["name"] == "hatch")
         assert row["settings_model"] == "HatchSettings"
-        assert row["presets"] == _PRESET_IDS
-        assert row["preset_ids"] == _PRESET_IDS
+        assert row["presets"] == []
+        assert row["preset_ids"] == []
         assert row["default_settings"]["spacing"] == 1.0
-        assert set(_PRESET_IDS) <= set(data["preset_ids"])
 
 
 class TestHatchPresets:
-    """The four qualified ids resolve through the shared preset helper."""
+    """Hatch has no presets since 0.2.0: its defaults and -s cover them."""
 
-    @pytest.mark.parametrize("preset_id", _PRESET_IDS)
-    def test_preset_resolves_to_its_settings(self, preset_id: str) -> None:
-        pfm_type, settings = get_pfm_preset_by_id(preset_id)
-        assert pfm_type == "hatch"
-        assert isinstance(settings, HatchSettings)
-        assert settings == HATCH_PRESETS[preset_id.partition(":")[2]]
-        assert get_pfm_for_preset(preset_id) == "hatch"
-        assert preset_id in list_pfm_preset_ids()
-        assert preset_id in list_presets_for_pfm("hatch")
-
-    def test_presets_are_independent_copies(self) -> None:
-        _, settings = get_pfm_preset_by_id("hatch:fine")
-        assert isinstance(settings, HatchSettings)
-        settings.spacing = 99.0
-        assert HATCH_PRESETS["fine"].spacing == 0.6
-
-    def test_default_joins_two_directions_with_wider_gap_bridging(self) -> None:
-        settings = HATCH_PRESETS["default"]
-        assert settings.spacing == 1.0
-        assert settings.angles == (45.0, 135.0)
-        assert settings.thresholds == (0.25, 0.5)
-        assert settings.min_gap == 0.5
-        assert settings.join_runs is True
-        assert settings.serpentine is True
-
-    def test_crosshatch_uses_default_angles_and_thresholds(self) -> None:
-        settings = HATCH_PRESETS["crosshatch"]
-        assert settings == HatchSettings()
-        assert len(settings.angles) == 4
-        assert settings.thresholds == (0.2, 0.4, 0.6, 0.8)
-
-    def test_fine_uses_four_directions_at_0_6_mm(self) -> None:
-        settings = HATCH_PRESETS["fine"]
-        assert settings.spacing == 0.6
-        assert settings.angles == HatchSettings().angles
-        assert settings.thresholds == HatchSettings().thresholds
-
-    def test_single_adds_denser_lines_in_one_direction(self) -> None:
-        settings = HATCH_PRESETS["single"]
-        assert settings.angles == (45.0, 45.0, 45.0, 45.0)
-        assert settings.thresholds == HatchSettings().thresholds
-        assert settings.variable_spacing is True
+    @pytest.mark.parametrize("preset_id", ["hatch:default", "hatch:crosshatch", "hatch:fine"])
+    def test_removed_preset_names_the_replacement(self, preset_id: str) -> None:
+        with pytest.raises(ValueError, match=r"removed in penpath 0\.2\.0"):
+            get_pfm_preset_by_id(preset_id)
 
 
 class TestHatchSettingsResolution:
@@ -116,8 +69,8 @@ class TestHatchSettingsResolution:
         assert pfm.settings.spacing == 0.8
         assert pfm.settings.angles == HatchSettings().angles
 
-    def test_preset_plus_override(self) -> None:
-        pfm = _resolve_pfm("hatch:fine", {"spacing": "1.2", "variable_spacing": "yes"})
+    def test_several_overrides(self) -> None:
+        pfm = _resolve_pfm("hatch", {"spacing": "1.2", "variable_spacing": "yes"})
         assert isinstance(pfm, RegisteredPFM)
         assert isinstance(pfm.settings, HatchSettings)
         assert pfm.settings.spacing == 1.2

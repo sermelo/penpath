@@ -133,7 +133,7 @@ def test_registered_with_presets() -> None:
         assert get_pfm_preset_by_id(f"tsp:{name}") == ("tsp", settings)
     result = CliRunner().invoke(main, ["info", "pfms", "--format", "json"])
     row = next(p for p in json.loads(result.stdout)["available_pfms"] if p["name"] == "tsp")
-    assert row["presets"] == ["tsp:default", "tsp:fine"]
+    assert row["presets"] == ["tsp:fine"]
 
 
 def test_cli_override() -> None:

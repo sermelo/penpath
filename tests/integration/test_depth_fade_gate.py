@@ -27,10 +27,10 @@ DEPTH = REFERENCE_DIR / "face_depth.png"
 STRENGTH = 0.6
 # Least share of its ink the background must lose, per PFM, about 10 % under
 # the values measured when the gate was added (2026-11-29: hatch 34 %,
-# flow_hatch 64 %, engraving 68 %, sketch_lines 89 %). The filter asks for
+# flow_hatch 64 %, sketch_lines 89 %). The filter asks for
 # 60 %; Hatch draws tone in fixed steps, so a lighter background often keeps
 # one layer of lines.
-MIN_BACKGROUND_DROP = {"hatch": 0.30, "flow_hatch": 0.58, "engraving": 0.61, "sketch_lines": 0.80}
+MIN_BACKGROUND_DROP = {"hatch": 0.30, "flow_hatch": 0.58, "sketch_lines": 0.80}
 # The subject keeps its ink within this relative change (measured 0.3 - 9.7 %).
 MAX_SUBJECT_CHANGE = 0.15
 

@@ -6,145 +6,19 @@ from pydantic import BaseModel
 
 from penpath.core.contact_sheet import ContactSheetEntry
 from penpath.core.drawing.pfm_contour import ContourSettings
-from penpath.core.drawing.pfm_depth_blend import DepthBlendSettings
-from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
-from penpath.core.drawing.pfm_hatch import HatchSettings
-from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
-from penpath.core.drawing.pfm_property_hatch import PropertyHatchSettings
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings
-from penpath.core.drawing.pfm_spiral import SpiralSettings
-from penpath.core.drawing.pfm_squiggle import SquiggleSettings
 from penpath.core.drawing.pfm_stipple import StippleSettings
 from penpath.core.drawing.pfm_tsp import TSPSettings
 from penpath.core.drawing.registry import get_pfm, list_pfms
 
 PFM_PRESETS: dict[str, SketchLinesSettings] = {
-    "fine": SketchLinesSettings(
-        line_density=0.8,
-        min_length=5.0,
-        max_length=50.0,
-        angle_range=(0.0, 360.0),
-        shading_enabled=True,
-        squiggle_enabled=True,
-        erase_enabled=True,
-        max_fill=80.0,
-        tone_coverage=1.0,
-        tone_exponent=1.0,
-        texture_limit=0.0,
-        search_angle_step=5.0,
-        sample_step=8.0,
-    ),
-    "bold": SketchLinesSettings(
-        line_density=1.5,
-        min_length=15.0,
-        max_length=150.0,
-        angle_range=(0.0, 360.0),
-        shading_enabled=True,
-        squiggle_enabled=False,
-        erase_enabled=True,
-        max_fill=80.0,
-        tone_coverage=1.0,
-        tone_exponent=1.0,
-        texture_limit=0.0,
-        search_angle_step=10.0,
-        sample_step=15.0,
-    ),
-    "shaded": SketchLinesSettings(
-        line_density=2.0,
-        min_length=8.0,
-        max_length=80.0,
-        angle_range=(0.0, 360.0),
-        shading_enabled=True,
-        squiggle_enabled=True,
-        erase_enabled=True,
-        max_fill=80.0,
-        tone_coverage=1.0,
-        tone_exponent=1.0,
-        texture_limit=0.0,
-        search_angle_step=3.0,
-        sample_step=5.0,
-    ),
-    "squiggly": SketchLinesSettings(
-        line_density=1.2,
-        min_length=10.0,
-        max_length=100.0,
-        angle_range=(0.0, 360.0),
-        shading_enabled=False,
-        squiggle_enabled=True,
-        erase_enabled=False,
-        max_fill=80.0,
-        tone_coverage=1.0,
-        tone_exponent=1.0,
-        texture_limit=0.0,
-        search_angle_step=5.0,
-        sample_step=10.0,
-    ),
-    "crosshatch": SketchLinesSettings(
-        line_density=1.0,
-        min_length=20.0,
-        max_length=200.0,
-        angle_range=(45.0, 135.0),  # 45° to 135° (crosshatch angles)
-        shading_enabled=True,
-        squiggle_enabled=False,
-        erase_enabled=True,
-        max_fill=80.0,
-        tone_coverage=1.0,
-        tone_exponent=1.0,
-        texture_limit=0.0,
-        search_angle_step=2.0,
-        sample_step=10.0,
-    ),
-    "hatch_horizontal": SketchLinesSettings(
-        line_density=1.0,
-        min_length=30.0,
-        max_length=300.0,
-        angle_range=(85.0, 95.0),  # Near horizontal
-        shading_enabled=True,
-        squiggle_enabled=False,
-        erase_enabled=True,
-        max_fill=80.0,
-        tone_coverage=1.0,
-        tone_exponent=1.0,
-        texture_limit=0.0,
-        search_angle_step=1.0,
-        sample_step=10.0,
-    ),
-    "hatch_vertical": SketchLinesSettings(
-        line_density=1.0,
-        min_length=30.0,
-        max_length=300.0,
-        angle_range=(0.0, 10.0),  # Near vertical (or 170-190)
-        shading_enabled=True,
-        squiggle_enabled=False,
-        erase_enabled=True,
-        max_fill=80.0,
-        tone_coverage=1.0,
-        tone_exponent=1.0,
-        texture_limit=0.0,
-        search_angle_step=1.0,
-        sample_step=10.0,
-    ),
     "default": SketchLinesSettings(),
 }
 
 SKETCH_SQUARES_PRESETS: dict[str, SketchSquaresSettings] = {
-    "coarse": SketchSquaresSettings(
-        grid_angle=45.0,
-        line_density=0.45,
-        min_length=8.0,
-        max_length=120.0,
-        max_fill=80.0,
-    ),
-    "fine": SketchSquaresSettings(
-        grid_angle=45.0,
-        line_density=0.9,
-        min_length=2.0,
-        max_length=30.0,
-        max_fill=85.0,
-    ),
     "crosshatch-grid": SketchSquaresSettings(
         grid_angle=0.0,
         line_density=0.75,
@@ -165,71 +39,15 @@ SKETCH_SQUARES_PRESETS: dict[str, SketchSquaresSettings] = {
     ),
 }
 
-SPIRAL_PRESETS: dict[str, SpiralSettings] = {
-    "fine": SpiralSettings(
-        ring_spacing=5.0,
-        amplitude=0.8,
-        min_velocity=40.0,
-        max_velocity=100.0,
-    ),
-    "bold": SpiralSettings(
-        ring_spacing=12.0,
-        amplitude=2.0,
-        min_velocity=60.0,
-        max_velocity=200.0,
-    ),
-    "parabolic": SpiralSettings(spiral_type="parabolic"),
-}
-
-HATCH_PRESETS: dict[str, HatchSettings] = {
-    "default": HatchSettings(
-        angles=(45.0, 135.0), thresholds=(0.25, 0.5), min_gap=0.5, join_runs=True
-    ),
-    "crosshatch": HatchSettings(),
-    "fine": HatchSettings(spacing=0.6),
-    "single": HatchSettings(
-        angles=(45.0, 45.0, 45.0, 45.0),
-        variable_spacing=True,
-    ),
-}
-
-PATCH_HATCH_PRESETS: dict[str, PatchHatchSettings] = {
-    "default": PatchHatchSettings(),
-    "fine": PatchHatchSettings(spacing=0.5, patch_size=7.0, min_patch_size=3.0),
-    "bold": PatchHatchSettings(spacing=1.2, patch_size=14.0, min_patch_size=6.0),
-    "fast": PatchHatchSettings(join_lines=True),
-}
-
 TSP_PRESETS: dict[str, TSPSettings] = {
-    "default": TSPSettings(),
     "fine": TSPSettings(point_spacing=0.55, max_points=60000),
 }
 
-SQUIGGLE_PRESETS: dict[str, SquiggleSettings] = {
-    "default": SquiggleSettings(),
-    "fine": SquiggleSettings(line_spacing=1.2, max_frequency=2.5),
-    "diagonal": SquiggleSettings(angle=45.0),
-}
-
-ENGRAVING_PRESETS: dict[str, EngravingSettings] = {
-    "default": EngravingSettings(),
-    "fine": EngravingSettings(line_spacing=0.9),
-    "swirl": EngravingSettings(layout="swirl"),
-    "contour": EngravingSettings(layout="contour"),
-}
-
 FLOW_HATCH_PRESETS: dict[str, FlowHatchSettings] = {
-    "default": FlowHatchSettings(),
-    "fine": FlowHatchSettings(spacing=0.6, max_spacing=1.2, direction_blur=1.0),
-    "bold": FlowHatchSettings(spacing=1.2, max_spacing=2.5, direction_blur=2.5),
     "single": FlowHatchSettings(family_angles=(0.0,), spacing=0.5),
-    "light": FlowHatchSettings(max_spacing=3.0),
-    "dense": FlowHatchSettings(family_angles=(0.0, 90.0, 45.0, 135.0)),
 }
 
 PEN_AND_INK_PRESETS: dict[str, PenAndInkSettings] = {
-    # Lighter, staggered line ends that blend tones, whole feature lines; the default.
-    "soft": PenAndInkSettings(),
     # Darker, hard-edged tone blocks with denser lines and plain feature lines: strong
     # contrast for close-ups.
     "bold": PenAndInkSettings(
@@ -242,32 +60,82 @@ PEN_AND_INK_PRESETS: dict[str, PenAndInkSettings] = {
     ),
 }
 
-DEPTH_BLEND_PRESETS: dict[str, DepthBlendSettings] = {
-    "default": DepthBlendSettings(),
-    "crosshatch": DepthBlendSettings(engine="hatch", style="hatch:crosshatch"),
-    "contrast2": DepthBlendSettings(depth_contrast=2.0),
-}
-
-PROPERTY_HATCH_PRESETS: dict[str, PropertyHatchSettings] = {
-    "default": PropertyHatchSettings(),
-    "depth": PropertyHatchSettings(
-        spacing=0.6,
-        max_spacing=1.5,
-        family_angles=(0.0, 60.0, 120.0),
-        depth_boost=0.5,
-        background_tone=0.55,
-        edge_width=0.7,
-        depth_direction=0.8,
-        tone_blur=1.5,
-        tone_gamma=0.65,
-        direction_blur=5.0,
-        link_distance=6.0,
-        long_length=150.0,
-        short_length=20.0,
-    ),
-}
-
 DEFAULT_PFM = "default"
+
+_REMOVED_PFMS: dict[str, str] = {
+    "engraving": "pen_and_ink",
+    "property_hatch": "flow_hatch",
+    "depth_blend_hatch": "flow_hatch or pen_and_ink",
+}
+"""PFMs removed in 0.2.0 and the PFM to use instead."""
+
+_REMOVED_PRESETS: frozenset[str] = frozenset(
+    {
+        *(f"sketch_lines:{name}" for name in ("fine", "bold", "shaded", "squiggly", "crosshatch")),
+        *(f"sketch_lines:{name}" for name in ("hatch_horizontal", "hatch_vertical")),
+        "fine",
+        "bold",
+        "shaded",
+        "squiggly",
+        "crosshatch",
+        "hatch_horizontal",
+        "hatch_vertical",
+        "sketch_squares:coarse",
+        "sketch_squares:fine",
+        "spiral_sawtooth:fine",
+        "spiral_sawtooth:bold",
+        "spiral_sawtooth:parabolic",
+        "hatch:default",
+        "hatch:crosshatch",
+        "hatch:fine",
+        "hatch:single",
+        "patch_hatch:default",
+        "patch_hatch:fine",
+        "patch_hatch:bold",
+        "patch_hatch:fast",
+        "squiggle:default",
+        "squiggle:fine",
+        "squiggle:diagonal",
+        "flow_hatch:default",
+        "flow_hatch:fine",
+        "flow_hatch:bold",
+        "flow_hatch:light",
+        "flow_hatch:dense",
+        "tsp:default",
+        "pen_and_ink:soft",
+        "stipple_default",
+        "stipple_bold",
+        "stipple:default",
+        "stipple:bold",
+    }
+)
+"""Preset ids removed in 0.2.0; the PFM's defaults or ``-s`` settings replace them."""
+
+
+def removed_pfm_message(name: str) -> str | None:
+    """Explain a PFM or preset id that was removed in 0.2.0, or return ``None``.
+
+    Parameters
+    ----------
+    name : str
+        A ``--pfm`` value: a PFM name, a qualified ``PFM:PRESET`` id or a legacy name.
+
+    Returns
+    -------
+    str | None
+        A message naming what to use instead, or ``None`` when ``name`` was not removed.
+    """
+    pfm = name.partition(":")[0]
+    if pfm in _REMOVED_PFMS:
+        return f"PFM '{pfm}' was removed in penpath 0.2.0; use '{_REMOVED_PFMS[pfm]}' instead."
+    if name in _REMOVED_PRESETS:
+        owner = pfm if ":" in name else "the PFM"
+        return (
+            f"Preset '{name}' was removed in penpath 0.2.0; use {owner}'s defaults and "
+            "change them with -s (penpath info pfm NAME lists the settings)."
+        )
+    return None
+
 
 PFM_PRESET_OWNERS: dict[str, str] = dict.fromkeys(PFM_PRESETS, "sketch_lines")
 _EXTRA_PFM_PRESETS: dict[str, tuple[str, BaseModel]] = {}
@@ -327,41 +195,22 @@ register_pfm_preset(
         simplify_tolerance=1.5,
     ),
 )
-register_pfm_preset("stipple_default", "stipple", StippleSettings())
 register_pfm_preset("stipple_fine", "stipple", StippleSettings(min_radius=0.5, max_radius=1.5))
-register_pfm_preset("stipple_bold", "stipple", StippleSettings(min_radius=1.5, max_radius=5.0))
 
 for _preset_name, _preset_settings in SKETCH_SQUARES_PRESETS.items():
     register_pfm_preset(f"sketch_squares:{_preset_name}", "sketch_squares", _preset_settings)
 
-for _spiral_name, _spiral_settings in SPIRAL_PRESETS.items():
-    register_pfm_preset(f"spiral_sawtooth:{_spiral_name}", "spiral_sawtooth", _spiral_settings)
 
-for _hatch_name, _hatch_settings in HATCH_PRESETS.items():
-    register_pfm_preset(f"hatch:{_hatch_name}", "hatch", _hatch_settings)
-
-for _squiggle_name, _squiggle_settings in SQUIGGLE_PRESETS.items():
-    register_pfm_preset(f"squiggle:{_squiggle_name}", "squiggle", _squiggle_settings)
-
-for _engraving_name, _engraving_settings in ENGRAVING_PRESETS.items():
-    register_pfm_preset(f"engraving:{_engraving_name}", "engraving", _engraving_settings)
 for _flow_name, _flow_settings in FLOW_HATCH_PRESETS.items():
     register_pfm_preset(f"flow_hatch:{_flow_name}", "flow_hatch", _flow_settings)
 
 for _tsp_name, _tsp_settings in TSP_PRESETS.items():
     register_pfm_preset(f"tsp:{_tsp_name}", "tsp", _tsp_settings)
 
-for _patch_name, _patch_settings in PATCH_HATCH_PRESETS.items():
-    register_pfm_preset(f"patch_hatch:{_patch_name}", "patch_hatch", _patch_settings)
-
-for _property_name, _property_settings in PROPERTY_HATCH_PRESETS.items():
-    register_pfm_preset(f"property_hatch:{_property_name}", "property_hatch", _property_settings)
 
 for _ink_name, _ink_settings in PEN_AND_INK_PRESETS.items():
     register_pfm_preset(f"pen_and_ink:{_ink_name}", "pen_and_ink", _ink_settings)
 
-for _blend_name, _blend_settings in DEPTH_BLEND_PRESETS.items():
-    register_pfm_preset(f"depth_blend_hatch:{_blend_name}", "depth_blend_hatch", _blend_settings)
 
 PFM_PRESET_TYPES: dict[str, str] = {
     **{_canonical_preset_id(owner, name): owner for name, owner in PFM_PRESET_OWNERS.items()},
@@ -510,6 +359,9 @@ def get_pfm_preset_by_id(preset_id: str) -> tuple[str, BaseModel]:
     ValueError
         If the id is unknown or names an unregistered PFM.
     """
+    removed = removed_pfm_message(preset_id)
+    if removed is not None:
+        raise ValueError(removed)
     if ":" in preset_id:
         pfm_name = preset_id.partition(":")[0]
         if pfm_name not in list_pfms():
@@ -539,19 +391,12 @@ def get_pfm_preset_by_id(preset_id: str) -> tuple[str, BaseModel]:
 
 __all__ = [
     "DEFAULT_PFM",
-    "DEPTH_BLEND_PRESETS",
-    "ENGRAVING_PRESETS",
     "FLOW_HATCH_PRESETS",
-    "HATCH_PRESETS",
-    "PATCH_HATCH_PRESETS",
     "PEN_AND_INK_PRESETS",
     "PFM_PRESETS",
     "PFM_PRESET_OWNERS",
     "PFM_PRESET_TYPES",
-    "PROPERTY_HATCH_PRESETS",
     "SKETCH_SQUARES_PRESETS",
-    "SPIRAL_PRESETS",
-    "SQUIGGLE_PRESETS",
     "TSP_PRESETS",
     "get_pfm_for_preset",
     "get_pfm_preset",
@@ -563,4 +408,5 @@ __all__ = [
     "list_presets_for_pfm",
     "list_sheet_entries",
     "register_pfm_preset",
+    "removed_pfm_message",
 ]

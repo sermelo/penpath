@@ -16,7 +16,7 @@ from hatch_gate import REFERENCE_DIR, HatchReport, all_report_values_finite, mea
 
 pytestmark = pytest.mark.slow
 
-PRESET = "flow_hatch:default"
+PRESET = "flow_hatch"
 MAX_WALL_SECONDS = 45.0
 FLOORS: dict[str, dict[str, float]] = {
     "face.jpg": {
