@@ -108,7 +108,9 @@ penpath convert family_cutout.png -o family.svg --pfm pen_and_ink -s skin=auto
 ```
 
 Or in one step: `penpath convert family.jpg -o family.svg --remove-background`
-(`--remove-background=any` for other subjects). For people, `-s skin=auto`
+(`--remove-background=any` for other subjects). The `people` model keeps
+only people, so use `any` when a person holds something that belongs in the
+picture (the astronaut's helmet below). For people, `-s skin=auto`
 finds faces and hands by colour and keeps them light, so only the shadow side
 of a face is hatched. The same style, with and without the cut-out:
 
