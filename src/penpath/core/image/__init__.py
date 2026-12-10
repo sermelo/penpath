@@ -54,6 +54,7 @@ from penpath.core.image.separate import (
     palette_match,
     separate_palette,
 )
+from penpath.core.image.tone import channel_mix, curve, levels, shadows_highlights
 
 __all__ = [
     "DEFAULT_BACKGROUND_THRESHOLD",
@@ -78,8 +79,10 @@ __all__ = [
     "boost_saturation",
     "box_blur",
     "brightness",
+    "channel_mix",
     "clahe",
     "contrast",
+    "curve",
     "depth_fade",
     "detect_paper_color",
     "equalize",
@@ -92,6 +95,7 @@ __all__ = [
     "is_near_black_pen",
     "kernel",
     "kuwahara",
+    "levels",
     "list_filters",
     "load_depth",
     "load_image",
@@ -102,6 +106,7 @@ __all__ = [
     "posterize",
     "remove_background",
     "separate_palette",
+    "shadows_highlights",
     "soft_background",
     "subject_mask",
     "threshold",

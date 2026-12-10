@@ -367,6 +367,34 @@ It helps least when the subject already fills the frame (the cat close-up:
 the cut-out keeps 82% of it) or when the background is the picture
 (landscapes, buildings).
 
+## Adjust the tones first
+
+Photo-editing filters run before the drawing style, with `-f` (they chain in
+order; put `channel_mix` first):
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm pen_and_ink -f curve:strength=0.5
+```
+
+| Without | With an S-curve (`curve:strength=0.5`) |
+|:-------:|:--------------------------------------:|
+| ![Cat in pen_and_ink](images/gallery/pen_and_ink_cat.png) | ![Cat in pen_and_ink after an S-curve](images/gallery/curve_pen_and_ink_cat.png) |
+
+- `curve:strength=0.5`: more mid-tone contrast (negative: flatter). The one
+  that changes drawings most: punchier fur, whiskers and petals.
+- `shadows_highlights:shadows=0.6`: opens up dark regions while their detail
+  keeps its contrast; helps the cat's fur, flattens an already dark photo
+  like the owl.
+- `levels:black=30,white=220,gamma=1.3`: black and white points and a
+  mid-tone gamma. The automatic linear stretch (`--auto-equalize`, on by
+  default) undoes the points, so use the gamma, or `--no-auto-equalize`.
+- `channel_mix:filter=red` (also `orange`, `yellow`, `green`, `blue`, or
+  `red=,green=,blue=` weights): colour to grey like a filter in
+  black-and-white photography; a red filter darkens blue skies and lightens
+  skin. Subtle on photos without strong colours.
+
+All of them side by side: [comparison](images/tone/tone_comparison.png).
+
 ## Colour
 
 `--palette stabilo_88` splits the photo across twelve Stabilo Point 88 colours.
