@@ -508,8 +508,11 @@ CPU and are downloaded once into `PENPATH_CACHE_DIR` or `~/.cache/penpath`
 | `people` (default) | U²-Net human segmentation, 320 px input | Apache-2.0 | 176 MB | about 1.2 s, 1.1 GB |
 | `any` | IS-Net (DIS) general use, 1024 px input | Apache-2.0 | 179 MB | about 3 s, 1.7 GB |
 
-`people` keeps every person in a group photo, also people further back;
-use `any` for toys, animals and objects.
+`people` keeps every person in a group photo, also people further back, but
+only people: what they hold or lean on (a helmet, a ball, a pet in their arms)
+is removed as background. Use `any` for toys, animals and objects, and for a
+person with something they hold; it keeps the main subject as a whole, at the
+cost of sometimes keeping a bit of what it stands on.
 
 | Option | Description |
 |--------|-------------|

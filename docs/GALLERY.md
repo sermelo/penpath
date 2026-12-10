@@ -216,7 +216,8 @@ penpath convert photo.jpg -o lake.svg --pfm stipple --paper 297x210
 
 For most photos this helps more than any setting. `penpath cutout` removes the
 background on your computer (optional `ml` extra): the default model is made
-for people, `--subject any` finds any main subject. The transparent part
+for people and keeps only people; `--subject any` finds any main subject,
+including what a person holds (the astronaut's helmet). The transparent part
 stays paper, and `pen_and_ink` gives the subject an outline. For people,
 `-s skin=auto` keeps the face light and draws the features as whole lines.
 Each row is the same style and settings, with and without the cut-out.
@@ -230,7 +231,7 @@ Each row is the same style and settings, with and without the cut-out.
 | ![Sunflower photo](images/sources/sunflower.jpg) | ![Sunflower in colour with the leaves](images/gallery/palette_sunflower.png) | ![Sunflower in colour after penpath cutout](images/gallery/cutout_palette_sunflower.png) |
 
 ```bash
-penpath cutout face.jpg -o astronaut_cutout.png
+penpath cutout face.jpg -o astronaut_cutout.png --subject any
 penpath convert astronaut_cutout.png -o astronaut.svg --pfm pen_and_ink -s skin=auto
 penpath cutout owl.jpg -o owl_cutout.png --subject any
 penpath convert owl_cutout.png -o owl.svg --pfm patch_hatch
