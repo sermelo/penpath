@@ -491,7 +491,7 @@ photo, and caches it; filters and PFM share the same map.
 
 ```
 penpath cutout IMAGE [-o OUTPUT] [--subject people|any] [--background COLOUR]
-                     [--no-clean] [--no-download] [--no-auto-orient]
+                     [--no-clean] [--no-refine] [--no-download] [--no-auto-orient]
 ```
 
 Writes a PNG with a transparent background (default `<image>_cutout.png`),
@@ -515,6 +515,7 @@ use `any` for toys, animals and objects.
 | `--subject people\|any` | Which model (see above) |
 | `--background COLOUR` | Fill the removed background with a colour (e.g. `white`) instead of transparency |
 | `--no-clean` | Keep small stray parts and holes (by default parts smaller than 15 % of the largest are dropped and holes filled) |
+| `--no-refine` | Keep the model's soft edge. By default the edge is snapped to the photo's own edges (colour guided filter, no model), so a drawing of the cut-out gets one outline at the real edge |
 | `--no-download` | Fail instead of downloading the model |
 | `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
 

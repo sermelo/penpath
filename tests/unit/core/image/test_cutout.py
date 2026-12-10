@@ -13,7 +13,13 @@ from PIL import Image
 
 from penpath.cli.main import main
 from penpath.core.image import cutout
-from penpath.core.image.cutout import MODELS, apply_mask, clean_mask, subject_mask
+from penpath.core.image.cutout import (
+    MODELS,
+    apply_mask,
+    clean_mask,
+    refine_edges,
+    subject_mask,
+)
 from penpath.core.image.depth_model import ModelError
 from penpath.core.image.load import flatten_alpha
 
@@ -180,3 +186,19 @@ def test_convert_draws_nothing_on_transparent_pixels(tmp_path: Path) -> None:
     xs = [float(x) for x in re.findall(r"[ML] ([\d.]+) [\d.]+", svg)]
     assert xs
     assert min(xs) > left + width * 0.70  # nothing drawn on the transparent part
+
+
+def test_refine_edges_snaps_a_blurry_mask_to_the_photo_edge() -> None:
+    """A model mask blurred and shifted 6 px is moved back onto the colour edge."""
+    photo = np.full((80, 160, 3), (40, 90, 200), dtype=np.uint8)  # blue background
+    photo[:, 80:] = (200, 60, 50)  # red subject from x = 80
+    columns = np.arange(160, dtype=np.float64)
+    blurry = np.tile(np.clip((columns - 74 + 10) / 20, 0.0, 1.0), (80, 1))  # 0.5 at x = 74
+    refined = refine_edges(blurry, Image.fromarray(photo), model_size=40)
+    row = refined[40]
+    crossing = int(np.argmax(row >= 0.5))
+    assert abs(crossing - 80) <= 2
+    width = int(np.sum((row > 0.1) & (row < 0.9)))
+    assert width < 8  # the 16 px blurry transition is now steep
+    assert refined.min() >= 0.0
+    assert refined.max() <= 1.0
