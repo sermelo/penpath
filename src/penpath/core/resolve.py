@@ -424,7 +424,7 @@ def _convert_filter_params(filter_name: str, params: dict[str, str]) -> dict[str
     filter_fn = get_filter(filter_name)
     try:
         hints = get_type_hints(filter_fn)
-    except NameError, TypeError:
+    except (NameError, TypeError):
         hints = {}
 
     converted: dict[str, Any] = {}

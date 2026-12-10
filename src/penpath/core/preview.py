@@ -12,6 +12,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeAlias
 
 from penpath.core.convert import Drawing
 from penpath.core.gcode_preview import (
@@ -41,7 +42,7 @@ OUTLINE_COLOR = "#A0A0A0"
 OUTLINE_WIDTH_MM = 0.2
 _NO_STROKES = "No pen strokes found in drawing (check --layer if used)"
 
-type _Prepared = tuple[list[PenStroke], list[PenStroke], tuple[float, float], tuple[str, ...]]
+_Prepared: TypeAlias = tuple[list[PenStroke], list[PenStroke], tuple[float, float], tuple[str, ...]]
 
 
 class PreviewError(ValueError):

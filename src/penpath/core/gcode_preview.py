@@ -6,13 +6,13 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, TypeAlias
 
 from penpath.core.output.gcode import page_origin_mm
 from penpath.core.profiles import MachineProfile
 from penpath.core.simulation import PenStroke, insert_pen_up_moves
 
-type PenStyle = tuple[str, float]
+PenStyle: TypeAlias = tuple[str, float]
 
 HEADER_RE: Final = re.compile(r"penpath\s+gcode\s*(.*)", re.IGNORECASE)
 FIELD_RE: Final = re.compile(r"([a-z_]+)=(\S+)", re.IGNORECASE)

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -31,15 +32,29 @@ def _version(value: str) -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
+_MATRIX_PYTHON = "${{ matrix.python-version }}"
+
+
+def _job_python_versions(job: dict[str, Any]) -> list[str]:
+    """Return the Python versions a job's setup-python steps install, matrix expanded."""
+    versions: list[str] = []
+    for step in job["steps"]:
+        if not step.get("uses", "").startswith("actions/setup-python@"):
+            continue
+        pin = str(step["with"]["python-version"])
+        if pin == _MATRIX_PYTHON:
+            versions.extend(str(v) for v in job["strategy"]["matrix"]["python-version"])
+        else:
+            versions.append(pin)
+    return versions
+
+
 def _setup_python_pins() -> dict[str, list[str]]:
     pins: dict[str, list[str]] = {}
     for path in sorted(_WORKFLOWS_DIR.glob("*.y*ml")):
         workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
         pins[path.name] = [
-            step["with"]["python-version"]
-            for job in workflow["jobs"].values()
-            for step in job["steps"]
-            if step.get("uses", "").startswith("actions/setup-python@")
+            version for job in workflow["jobs"].values() for version in _job_python_versions(job)
         ]
     return pins
 
@@ -83,6 +98,23 @@ def test_python_classifiers_satisfy_requires_python() -> None:
         assert match is not None
         version = int(match.group(1)), int(match.group(2))
         assert version >= minimum, f"Classifier {classifier!r} is below requires-python {minimum}"
+
+
+def test_ci_covers_every_supported_python_minor() -> None:
+    """CI runs tests on each minor from requires-python up to every classifier version."""
+    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    classified = set()
+    for classifier in pyproject["project"]["classifiers"]:
+        match = _PYTHON_CLASSIFIER.match(classifier)
+        if match is not None:
+            classified.add((int(match.group(1)), int(match.group(2))))
+    minimum = _minimum_python()
+    newest = max(classified)
+    expected = {(3, minor) for minor in range(minimum[1], newest[1] + 1)}
+    assert classified == expected, "Classifiers must list every minor from the floor up"
+
+    tested = {_version(pin) for pin in _setup_python_pins()["ci.yml"]}
+    assert expected <= tested, f"CI does not test {sorted(expected - tested)}"
 
 
 def _ci_jobs() -> dict[str, dict[str, object]]:

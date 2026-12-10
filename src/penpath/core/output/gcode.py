@@ -12,14 +12,14 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import Final, Literal
+from typing import Final, Literal, TypeAlias
 
 from penpath.core.profiles import MachineProfile
 
-type Coordinate = tuple[float, float]
-type Polyline = Sequence[Coordinate]
-type Bounds = tuple[Coordinate, Coordinate]
-type PlacementName = Literal[
+Coordinate: TypeAlias = tuple[float, float]
+Polyline: TypeAlias = Sequence[Coordinate]
+Bounds: TypeAlias = tuple[Coordinate, Coordinate]
+PlacementName: TypeAlias = Literal[
     "center", "front-right", "front-left", "back-right", "back-left", "origin"
 ]
 
