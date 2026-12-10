@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 
 from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
+from penpath.core.drawing.pfm_edge_sketch import EdgeSketchSettings, edge_sketch_strokes
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, patch_hatch_strokes
@@ -225,6 +226,12 @@ register_pfm(
     triangles_strokes,
     TrianglesSettings,
     "Triangle mesh over weighted dots: small triangles shade dark, large ones light",
+)
+register_pfm(
+    "edge_sketch",
+    edge_sketch_strokes,
+    EdgeSketchSettings,
+    "Quick notebook sketch: short, nearly straight strokes grown along edges",
 )
 register_pfm(
     "squiggle",

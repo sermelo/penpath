@@ -23,9 +23,9 @@ its source photo and the command that made it.
 
 ## Why penpath
 
-- **Thirteen drawing styles**: engraving, flowing and straight hatching, sketchy
-  lines, outlines, stippling, spirals, squiggles, triangle meshes, a 3D relief
-  from a depth map, a single continuous line and more. Each style's defaults are its best look; change anything with `-s`.
+- **Fourteen drawing styles**: engraving, flowing and straight hatching, sketchy
+  lines, quick edge sketches, outlines, stippling, spirals, squiggles, triangle
+  meshes, a 3D relief from a depth map, a single continuous line and more. Each style's defaults are its best look; change anything with `-s`.
 - **Good results on real photos**: remove a busy background on your own
   computer, keep faces light and draw eyes and mouths as whole lines, with no
   online service and no image model.
@@ -72,6 +72,7 @@ Choose a style with `--pfm`. Different photos suit different styles:
 | `sketch_squares` | Portraits with a textured, graphic look: short strokes on a grid. | ![Santa](docs/images/gallery/sketch_squares_santa.png) |
 | `patch_hatch` | Feathers, foliage and texture: small hand-drawn patches of lines. | ![owl](docs/images/gallery/patch_hatch_owl.png) |
 | `contour` | Animals, faces and simple shapes: clean outlines only (feature lines, shape edges, silhouette), very little ink. | ![cat](docs/images/gallery/contour_cat.png) |
+| `edge_sketch` | Animals, buildings and objects with clear edges: a quick notebook sketch of short, nearly straight strokes along the edges, light areas left open. Little ink. | ![cat](docs/images/gallery/edge_sketch_cat.png) |
 | `spiral_sawtooth` | A face or animal filling the frame: one continuous spiral, no pen lifts. | ![cat](docs/images/gallery/spiral_sawtooth_cat.png) |
 | `squiggle` | Portraits with clear light and dark: one wavy line per row, fast to plot. | ![Santa](docs/images/gallery/squiggle_santa.png) |
 | `tsp` | High-contrast subjects: the whole picture as one single line. | ![astronaut](docs/images/gallery/tsp_astronaut.png) |

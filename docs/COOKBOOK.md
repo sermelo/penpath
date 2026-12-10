@@ -122,6 +122,8 @@ penpath convert photo.jpg --pfm tsp -s seed=42 -o tsp.svg
 # Triangles: a mesh over darkness-weighted dots, small triangles where it's dark
 penpath convert photo.jpg --pfm triangles -s seed=42 -s point_spacing=1.5 -o triangles.svg
 
+# Edge sketch: short, nearly straight strokes grown along the edges (after img2plot)
+penpath convert photo.jpg --pfm edge_sketch -s seed=42 -s min_length=4 -o edge_sketch.svg
 # Relief: the subject's 3D shape, parallel lines raised by a depth map (near = up)
 penpath convert face.jpg --pfm relief -s depth=face_depth.png -o relief.svg
 # Make the depth map during convert (ml extra), more of the small forms, closer lines
