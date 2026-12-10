@@ -566,6 +566,46 @@ def info_filters(fmt: str) -> None:
                 "black_lift": "float 0-0.5, how much lighter black becomes (default: 0)",
             },
         },
+        "depth_fade": {
+            "description": "Lighten what is far, so the near subject stands out",
+            "params": {
+                "depth": "depth map PATH or auto (required)",
+                "strength": "float 0-1 (default: 0.6)",
+                "softness": "float, width of the near/far transition (default: 0.03)",
+            },
+        },
+        "kuwahara": {
+            "description": "Painterly smoothing that keeps edges and their direction",
+            "params": {
+                "radius": "float 1-12, pixels (default: 4.0)",
+                "sharpness": "float 1-20 (default: 8.0)",
+            },
+        },
+        "soft_background": {
+            "description": "Blur and lighten the background so the subject stands out",
+            "params": {
+                "mask": "PATH, people or any (or give depth)",
+                "depth": "depth map PATH or auto (or give mask)",
+                "strength": "float 0-1 (default: 0.5)",
+                "blur": "float 0-50, pixels (default: 3.0)",
+                "contrast": "float 0-1, 1 keeps the background contrast (default: 1.0)",
+                "floor": "float 0-0.5, lowest background darkness (default: 0)",
+            },
+        },
+        "kernel": {
+            "description": "Convolution kernel: sharpen, edges, relief, motion blur or a matrix",
+            "params": {
+                "name": "sharpen|unsharp|motion_blur|emboss|laplacian|log|dog|sobel|prewitt|scharr",
+                "matrix": "rows ';' values spaces, odd square up to 9x9 (instead of name)",
+                "mix": "float 0-3, blend / edge darkness (default: 1.0)",
+                "sigma": "float 0.3-20, for unsharp, log, dog, emboss (default: 1.0)",
+                "size": "int 2-51, motion_blur length (default: 9)",
+                "angle": "float degrees, motion_blur and emboss (default: 0)",
+                "gain": "float 0.1-20, edge strength (default: 1.0)",
+                "normalize": "bool, divide a tone matrix by its sum (default: true)",
+                "keep_image": "bool, false gives edges alone (default: true)",
+            },
+        },
     }
 
     filter_data = []

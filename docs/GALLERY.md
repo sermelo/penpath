@@ -146,6 +146,22 @@ penpath convert cat.jpg -o cat.svg --pfm contour:portrait
 
 Rebuilt in 0.3.0; [before and after](images/contour/contour_before_after.png).
 
+Sharpen the photo first for finer lines (the whiskers, the fur at the ears):
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"
+```
+
+| Without | With the `kernel` unsharp mask |
+|:-------:|:------------------------------:|
+| ![Cat outlines](images/gallery/contour_cat.png) | ![Cat outlines after sharpening](images/gallery/kernel_contour_cat.png) |
+
+The `kernel` filter also takes edge kernels (Laplacian, DoG, Sobel), emboss,
+motion blur or a matrix of your own; in the
+[comparison](images/kernel/kernel_comparison.png) only sharpening clearly
+helps, and only line styles: edge kernels and emboss add busy darkness that
+the tone styles hatch over.
+
 ### `spiral_sawtooth`: one spiral
 
 | Photo | Drawing |

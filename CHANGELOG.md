@@ -9,11 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-<<<<<<< HEAD
-- `--palette` now mixes colours like printed inks (#231): each colour is drawn with the best mix of at most two colour pens plus black, and each pen's layer is its ink coverage, so hatching from several pens overlaps and blends. Photos keep their colours (bright petals, dark green leaves) instead of splitting into pale flat areas with the wrong pen. `--palette-split nearest` (project `image.palette_split`) restores the one-pen-per-pixel split. `info palette-match` takes `--palette-split` and reports `split`; with `mix` its rows can add up to more than 100 %. Library: `separate_palette(..., method=)`, `mix_coverage`.
-=======
 - **`contour` rebuilt** (#230): clean outlines from the `pen_and_ink` line code instead of grey-level iso-lines, which came out jagged and full of small blobs. It draws feature lines (XDoG with hysteresis, traced, joined and smoothed), the smoothed edges of big dark areas, and the subject's silhouette on a white or cut-out background; segments under 0.5 mm are thinned out. New settings: `lines`, `line_scale`, `line_threshold`, `line_weak`, `line_join`, `line_min`, `busy`, `shape_levels`, `shape_blur`, `shape_min`, `silhouette`, `grid`. **Breaking:** `threshold`, `levels`, `turn_policy`, `turd_size`, `alpha_max`, `opticurve`, `smoothing` and `simplify_tolerance` are gone; using one stops with a message naming the replacement. The `portrait` and `silhouette` presets are kept with new values. `contour_strokes` now takes `pixels_per_mm` and `pen_width_mm` like the other scaled PFMs.
->>>>>>> origin/main
+- `--palette` now mixes colours like printed inks (#231): each colour is drawn with the best mix of at most two colour pens plus black, and each pen's layer is its ink coverage, so hatching from several pens overlaps and blends. Photos keep their colours (bright petals, dark green leaves) instead of splitting into pale flat areas with the wrong pen. `--palette-split nearest` (project `image.palette_split`) restores the one-pen-per-pixel split. `info palette-match` takes `--palette-split` and reports `split`; with `mix` its rows can add up to more than 100 %. Library: `separate_palette(..., method=)`, `mix_coverage`.
 
 ### Fixed
 
@@ -21,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `kernel` filter: convolution kernels before drawing (#238). Named kernels (`sharpen`, `unsharp`, `motion_blur`, `emboss`, and edge kernels `laplacian`, `log`, `dog`, `sobel`, `prewitt`, `scharr`) or your own matrix (`-f "kernel:matrix=0 -1 0;-1 5 -1;0 -1 0"`, up to 9x9). Edge kernels darken the image along edges or give the edge map alone (`keep_image=false`); `mix` blends. `kernel:name=unsharp,sigma=2,mix=1.5` gives finer lines with `contour` and `pen_and_ink`. `info filters` now also describes `depth_fade`, `kuwahara` and `soft_background`.
 - `soft_background` filter: keep the background but blur and lighten it, so the subject stands out like in a photo with a shallow depth of field (#233). The subject comes from a mask (`mask=PATH`, or `mask=people` / `mask=any` to make it with the cut-out model during convert, cached) or a depth map (`depth=PATH|auto`). Settings: `strength` (default 0.5), `blur` (default 3 px), `contrast` (default 1; lower flattens the background towards its average tone), `floor` (default 0; a lowest background darkness so a high strength makes it sparser but never blank). Library: `penpath.core.image.cutout.load_mask` and `auto_mask_path`.
 - `triangles` PFM: the picture as a triangle mesh. Dots are placed with density following darkness (the same weighted Voronoi stippling as `tsp`, plus a minimum density for light areas and dots along the border), joined by a Delaunay triangulation, and every edge is drawn, chained into long strokes. Settings: `point_spacing`, `tone_gamma`, `min_density`, `max_points`, `relax_iterations`, `border`, `seed`.
 
