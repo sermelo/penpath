@@ -29,6 +29,7 @@ draw() {
 draw sketch_lines_cathedral "$SRC/cathedral.jpg" --pfm sketch_lines --paper 297x210
 draw sketch_squares_santa "$REF/santa.jpg" --pfm sketch_squares:crosshatch-grid
 draw contour_cat "$SRC/cat.jpg" --pfm contour:portrait
+draw kernel_contour_cat "$SRC/cat.jpg" --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"
 draw stipple_lake "$REF/photo.jpg" --pfm stipple --paper 297x210
 draw spiral_sawtooth_cat "$SRC/cat.jpg" --pfm spiral_sawtooth
 draw patch_hatch_owl "$SRC/owl.jpg" --pfm patch_hatch

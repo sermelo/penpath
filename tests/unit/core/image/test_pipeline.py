@@ -30,6 +30,7 @@ class TestFilterRegistry:
             "grayscale",
             "indication",
             "invert",
+            "kernel",
             "kuwahara",
             "posterize",
             "soft_background",

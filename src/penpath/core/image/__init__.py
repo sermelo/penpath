@@ -31,6 +31,7 @@ from penpath.core.image.filters import (
     threshold,
     tone_range,
 )
+from penpath.core.image.kernel import kernel
 from penpath.core.image.load import ImageLoadError, UnsupportedFormatError, load_image
 from penpath.core.image.palette_order import is_near_black_pen, order_pens_for_drawing
 from penpath.core.image.pipeline import (
@@ -89,6 +90,7 @@ __all__ = [
     "indication",
     "invert",
     "is_near_black_pen",
+    "kernel",
     "kuwahara",
     "list_filters",
     "load_depth",
