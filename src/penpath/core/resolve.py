@@ -17,6 +17,7 @@ from typing import Any, Literal, Protocol, Union, get_args, get_origin, get_type
 
 from pydantic import ValidationError
 
+from penpath.core.drawing.pfm_contour import REMOVED_SETTINGS as CONTOUR_REMOVED_SETTINGS
 from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.background import DEFAULT_BACKGROUND_THRESHOLD
 from penpath.core.image.pipeline import FilterPipeline, get_filter
@@ -374,6 +375,12 @@ def resolve_pfm(
     values = base_model.model_dump()
     for key, value_str in pfm_settings.items():
         if key not in settings_model.model_fields:
+            if pfm_type == "contour" and key in CONTOUR_REMOVED_SETTINGS:
+                raise ResolutionError(
+                    f"PFM setting '{key}' was removed when contour was rebuilt in penpath "
+                    f"0.3.0; use {CONTOUR_REMOVED_SETTINGS[key]}",
+                    "-s/--pfm-setting",
+                )
             raise ResolutionError(
                 f"Unknown PFM setting: '{key}' for {pfm_type}", "-s/--pfm-setting"
             )

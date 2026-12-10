@@ -71,7 +71,7 @@ Choose a style with `--pfm`. Different photos suit different styles:
 | `hatch` | Architecture and graphic images: straight lines in up to four directions. | ![cathedral](docs/images/gallery/hatch_cathedral.png) |
 | `sketch_squares` | Portraits with a textured, graphic look: short strokes on a grid. | ![Santa](docs/images/gallery/sketch_squares_santa.png) |
 | `patch_hatch` | Feathers, foliage and texture: small hand-drawn patches of lines. | ![owl](docs/images/gallery/patch_hatch_owl.png) |
-| `contour` | Animals and simple shapes: clean outlines only, very little ink. | ![cat](docs/images/gallery/contour_cat.png) |
+| `contour` | Animals, faces and simple shapes: clean outlines only (feature lines, shape edges, silhouette), very little ink. | ![cat](docs/images/gallery/contour_cat.png) |
 | `spiral_sawtooth` | A face or animal filling the frame: one continuous spiral, no pen lifts. | ![cat](docs/images/gallery/spiral_sawtooth_cat.png) |
 | `squiggle` | Portraits with clear light and dark: one wavy line per row, fast to plot. | ![Santa](docs/images/gallery/squiggle_santa.png) |
 | `tsp` | High-contrast subjects: the whole picture as one single line. | ![astronaut](docs/images/gallery/tsp_astronaut.png) |

@@ -26,6 +26,7 @@ from penpath.core.coverage import (
     tone_feedback,
 )
 from penpath.core.drawing.key_layer import key_layer_strokes
+from penpath.core.drawing.pfm_contour import ContourSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_flow_hatch import with_angle_offset as flow_with_angle_offset
 from penpath.core.drawing.pfm_hatch import (
@@ -643,7 +644,7 @@ def _draw_pen(
     """Draw one pen's filtered image with its own settings and coverage cap."""
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
-    # Hatch, Patch Hatch, TSP, Triangles, Squiggle, Flow Hatch and Pen-and-ink need the
+    # Hatch, Patch Hatch, TSP, Triangles, Squiggle, Flow Hatch, Pen-and-ink and Contour need the
     # physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
@@ -658,6 +659,7 @@ def _draw_pen(
             SquiggleSettings,
             FlowHatchSettings,
             PenAndInkSettings,
+            ContourSettings,
         ),
     ):
         if use_palette and isinstance(pen_settings, HatchSettings):
