@@ -53,6 +53,11 @@ penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink -s skin=au
 penpath convert family.jpg -o family.svg --pfm flow_hatch -f soft_background:mask=people
 penpath convert dog.jpg -o dog.svg -f "soft_background:mask=any,strength=0.7,blur=6"
 
+# Sharpen before a line style for finer outlines (whiskers, hair):
+penpath convert photo.jpg -o lines.svg --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"
+# A kernel of your own: rows separated by ';', values by spaces
+penpath convert photo.jpg -o edges.svg --pfm contour -f "kernel:matrix=0 -1 0;-1 5 -1;0 -1 0"
+
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
 penpath convert photo.jpg --pfm hatch --equalize-levels
 
@@ -67,6 +72,8 @@ penpath convert photo.jpg --pen fine --background
 penpath convert photo.jpg --palette stabilo_88 --background-method local
 penpath convert photo.jpg --palette stabilo_88 --background-method global --background-threshold 5
 
+# Flat-colour artwork: one pen per pixel instead of mixing inks (the default):
+penpath convert photo.jpg -o flat.svg --palette stabilo_88 --palette-split nearest
 # Muted colour photos can be boosted before the palette split (1.0 is off):
 penpath convert photo.jpg --palette stabilo_88 --palette-adapt
 penpath convert photo.jpg --palette stabilo_88 --saturation 2.0

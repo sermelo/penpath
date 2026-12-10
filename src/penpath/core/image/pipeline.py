@@ -27,6 +27,7 @@ from penpath.core.image.filters import (
     threshold,
     tone_range,
 )
+from penpath.core.image.kernel import kernel
 
 
 class FilterStep(BaseModel):
@@ -58,6 +59,7 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "depth_fade": depth_fade,
     "kuwahara": kuwahara,
     "soft_background": soft_background,
+    "kernel": kernel,
 }
 
 

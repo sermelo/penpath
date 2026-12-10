@@ -95,6 +95,7 @@ unless `--quiet`.
 | `--style [sketch\|outline]` | — | — | Saved look: chooses the Sketch Lines settings, and the outline pass for `outline`. See **Saved Looks** below. |
 | `--pen SPEC` | — | `fine` | Pen preset name or inline `WIDTH[,COLOR[,TYPE]]` (see **Pens** below) |
 | `--palette NAME\|LIST` | — | — | Built-in palette name (`stabilo_88`) or inline `name=width,#hex;name2=width,#hex`. Mutually exclusive with `--pen`. |
+| `--palette-split mix\|nearest` | — | `mix` | How `--palette` splits colours: `mix` blends up to two colour pens plus black per colour, `nearest` gives each pixel one pen. |
 | `--key-layer` / `--no-key-layer` | — | mode-dependent | Trace a final black layer of edge strokes. On with `--palette`, off for a single pen; the flag overrides either mode. |
 | `--outline-method` | `canny`, `fdog` | `canny` | Edge detector for the key layer and `--style outline`. `fdog` (flow-based Difference of Gaussians, Kang et al. 2007) follows the image's edge flow and finds more connected inner lines (eyes, glasses, seams) on portraits; on busy landscapes Canny keeps long horizons better. [Comparison](images/outline/outline_methods.png) |
 | `--paper NAME` | — | `a4` | Paper preset name or `WIDTHxHEIGHT[,MARGINS]` (e.g., `a4`, `210x297,10`, `190x190,20,5,20,5`) |
@@ -202,11 +203,17 @@ Working resolution: 475x358 px (source 4080x3072 px, scale 0.116)
 
 `penpath info image` shows the planned resolution using the config defaults.
 
-`--palette NAME|LIST` splits the loaded colour image before filtering: a pixel
-with meaningful chroma goes to the pen with the closest hue angle, with chroma
-and lightness only breaking ties, while a near-neutral pixel keeps the plain
-nearest-in-CIE-Lab choice. That pen receives a full-size greyscale image
-holding the luminance of its own pixels and white elsewhere. The filters and
+`--palette NAME|LIST` splits the loaded colour image before filtering.
+`--palette-split mix` (the default) mixes colours like printed inks: for each
+colour penpath finds the best mix of at most two colour pens plus black and
+how much of each (per-channel absorbance, least squares; mixes ranked by CIE
+Lab distance with hue weighted double, plus a small ink cost). Each pen
+receives a full-size greyscale image whose darkness is that pen's coverage, so
+the pens' hatching overlaps and blends. `--palette-split nearest` (the 0.2
+behaviour) gives each pixel one pen: a pixel with meaningful chroma goes to the
+pen with the closest hue angle, with chroma and lightness only breaking ties,
+while a near-neutral pixel keeps the plain nearest-in-CIE-Lab choice; that pen
+receives the luminance of its own pixels and white elsewhere. The filters and
 the drawing algorithm then run once per pen, and geometry is simplified,
 merged and sorted **within that pen only**. Paper masking is on by default in
 palette mode so pale paper never becomes a light pen's drawing;
@@ -399,6 +406,7 @@ an invalid key or value exits 2 naming the setting.
 | `indication` | `strength=float 0-1`, `reach=float px`, `light=float 0-1` | Pen-and-ink "indication": light tones fade the farther they are from an edge, so lit surfaces stay paper while contours and shadows keep their hatching; defaults 0.7, 25 px, 0.5 |
 | `depth_fade` | `depth=PATH` or `depth=auto` (required), `strength=float 0-1`, `softness=float (0,0.5]` | Lightens what is far so the near subject stands out. Needs a depth map of the same image (greyscale, near = white, 8- or 16-bit; make it with any depth tool or `penpath depth`; `depth=auto` makes and caches it during convert, needs `penpath[ml]`). The map is split into subject and background (Otsu), and background darkness is multiplied by `1 - strength`; defaults 0.6 and 0.03. Works with every PFM. Example and comparison: [face, flow_hatch and sketch_lines](images/depth-fade/face_depth_fade.png) |
 | `soft_background` | `mask=PATH\|people\|any` or `depth=PATH\|auto` (one is required), `strength=float 0-1`, `blur=float px 0-50`, `contrast=float 0-1`, `floor=float 0-0.5` | Keeps the background but blurs and lightens it, so the subject stands out (a shallow depth of field). The subject comes from a mask (a cut-out with transparency, or greyscale with white = subject; `people` / `any` make it with the `penpath cutout` model during convert and cache it, needs `penpath[ml]`) or from a depth map, split like `depth_fade`. The blur only averages background pixels, so the subject leaves no halo; `contrast` pulls background tones towards their average (1 = unchanged, 0 = one flat tone: an even background with no dark or blank patches, same ink); background darkness is then multiplied by `1 - strength` and lifted to at least `floor`, so a high strength never fades it to blank paper (about 0.1 - 0.2 keeps a light, sparse texture); defaults 0.5, 3 px, 1 and 0. Best with styles that draw absolute tone (hatch, patch_hatch, flow_hatch, stipple); `pen_and_ink` ranks tones within the picture, so a lighter background makes it draw the subject darker. [Example](images/gallery/soft_background_astronaut.png) |
+| `kernel` | `name=sharpen\|unsharp\|motion_blur\|emboss\|laplacian\|log\|dog\|sobel\|prewitt\|scharr` or `matrix=ROWS` (one is required), `mix=float 0-3`, `sigma=float 0.3-20`, `size=int 2-51`, `angle=degrees`, `gain=float 0.1-20`, `normalize=bool`, `keep_image=bool` | Convolution kernel. A matrix is written rows separated by `;`, values by spaces (commas separate filter settings): `-f "kernel:matrix=0 -1 0;-1 5 -1;0 -1 0"`, odd and square up to 9x9, applied as written (correlation) with mirrored borders. Weights that add up to zero make an edge kernel: edges are drawn dark, darkening the image (`keep_image=true`, default) or alone on white (`false`), `mix` sets how dark and `gain` how strong an edge must be. Other kernels blend from the input (`mix=0`) to the result (`1`) and beyond; a custom matrix is divided by its sum unless `normalize=false`. `sigma` is for `unsharp`, `log`, `dog` and `emboss`; `size` and `angle` for `motion_blur` (`angle` also lights `emboss`). Best use: `kernel:name=unsharp,sigma=2,mix=1.5` before line styles (`contour`, `pen_and_ink`). [Comparison](images/kernel/kernel_comparison.png) |
 | `kuwahara` | `radius=float px 1-12`, `sharpness=float 1-20` | Anisotropic Kuwahara (Kyprianidis 2009): smooths skin, sky and water into flat, calm tone while keeping edges sharp and directional texture (hair, grain) directional; stronger and more painterly than `bilateral`. About 2 - 6 s per working image at the default radius 4 px; sharpness 8. [Comparison](images/kuwahara/kuwahara_compare.png) |
 
 **Example**: `-f grayscale -f "threshold:level=128,dither=floyd_steinberg" -f "gaussian_blur:radius=1.5"`
@@ -1057,16 +1065,19 @@ penpath info palette-match IMAGE_PATH [OPTIONS]
 
 Measures the **raw, pre-drawing** colour separation: the same `separate_palette`
 as `convert`, counting pixels each pen's layer inks (below 255). No filters,
-masking, equalization or saturation is applied and nothing is drawn. Regions
-under 8 px are dropped by separation and count as unassigned with paper pixels.
+masking, equalization or saturation is applied and nothing is drawn. With
+`--palette-split mix` (default) a pixel can be inked by up to three pens, so
+the rows can add up to more than 100 %. With `nearest`, regions under 8 px are
+dropped by separation and count as unassigned with paper pixels.
 Percentages are of all image pixels; unused pens are kept at zero.
 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--palette NAME\|LIST` | `stabilo_88` | Built-in palette name or inline `name=width,#hex;...` (same parser as `convert --palette`) |
+| `--palette-split mix\|nearest` | `mix` | Split method, as `convert --palette-split` |
 | `--format json\|yaml\|table` | `table` | Output format; table columns are Order, Pen name, Colour, Pixels, Percent and end with an unassigned row |
 
-JSON and YAML contain `path`, `palette`, `width`, `height`, `rows` (`order`,
+JSON and YAML contain `path`, `palette`, `split`, `width`, `height`, `rows` (`order`,
 `name`, `color`, `pixels`, full-precision `percent`) in drawing order, plus
 `unassigned_pixels` and `unassigned_percent`; table percentages are rounded to
 one decimal. An invalid palette is exit 2, an unreadable image exit 1.
@@ -1149,6 +1160,7 @@ image:
   key_layer: null              # final black edge layer (palette on, single pen off)
   saturation: 1.0              # Lab chroma multiplier (0-3; 1.0 = off)
   palette_adapt: false         # choose the multiplier from image and palette
+  palette_split: mix           # mix (inks blend) or nearest (one pen per pixel)
   filters:
     steps:
       - name: grayscale

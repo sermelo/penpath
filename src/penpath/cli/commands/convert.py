@@ -626,6 +626,16 @@ def _run_conversion(
     ),
 )
 @click.option(
+    "--palette-split",
+    "palette_split_opt",
+    type=click.Choice(["mix", "nearest"]),
+    default=None,
+    help=(
+        "How --palette splits colours across pens: mix (default) blends up to two colour "
+        "pens plus black, so colours mix like printed inks; nearest gives each pixel one pen"
+    ),
+)
+@click.option(
     "--outline-method",
     "outline_method_opt",
     type=click.Choice(["canny", "fdog"]),
@@ -716,6 +726,7 @@ def convert_cmd(
     palette_spec: str | None,
     key_layer_flag: bool | None,
     outline_method_opt: Literal["canny", "fdog"] | None,
+    palette_split_opt: Literal["mix", "nearest"] | None,
     remove_background_opt: Literal["people", "any"] | None,
     paper_spec: str | None,
     margin_spec: str | None,
@@ -816,6 +827,8 @@ def convert_cmd(
 
     if remove_background_opt is not None:
         project.image.remove_background = remove_background_opt
+    if palette_split_opt is not None:
+        project.image.palette_split = palette_split_opt
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,
