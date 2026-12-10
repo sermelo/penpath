@@ -42,6 +42,15 @@ console = Console()
 PFM_TABLE_WIDTH = 80
 
 
+def _plain(value: Any) -> Any:
+    """Tuples (list settings such as ``shares``) as lists, so YAML stays portable."""
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
+
+
 def _output_format(data: dict[str, Any], fmt: str) -> None:
     """Output data in the specified format."""
     if fmt == "json":
@@ -49,7 +58,10 @@ def _output_format(data: dict[str, Any], fmt: str) -> None:
     elif fmt == "yaml":
         import yaml
 
-        console.print(yaml.dump(data, default_flow_style=False, sort_keys=False), soft_wrap=True)
+        console.print(
+            yaml.safe_dump(_plain(data), default_flow_style=False, sort_keys=False),
+            soft_wrap=True,
+        )
     else:  # table
         _print_table(data)
 

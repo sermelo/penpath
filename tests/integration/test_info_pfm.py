@@ -110,10 +110,10 @@ def test_info_pfm_sketch_lines_shows_every_setting_default_and_help(
 def test_info_pfm_contour_shows_its_own_settings_and_presets(runner: CliRunner) -> None:
     result = runner.invoke(main, ["info", "pfm", "contour"])
     assert result.exit_code == 0, result.output
-    assert "Trace clean vector outlines" in result.output
+    assert "Clean outlines only" in result.output
     assert "contour:portrait" in result.output
     assert "contour:silhouette" in result.output
-    for setting in ("threshold", "levels", "turn_policy", "seed"):
+    for setting in ("line_threshold", "shape_levels", "busy", "seed"):
         assert setting in result.output
 
     yaml_result = runner.invoke(main, ["info", "pfm", "contour", "--format", "yaml"])
@@ -137,3 +137,13 @@ def test_info_help_lists_the_pfm_subcommand(runner: CliRunner) -> None:
     assert result.exit_code == 0, result.output
     assert "pfm" in result.output
     assert "Show a registered PFM's description" in result.output
+
+
+def test_info_pfm_yaml_writes_list_settings_as_plain_lists(runner: CliRunner) -> None:
+    """Tuple settings (pen_and_ink shares, contour shape_levels) load with safe_load."""
+    for name in ("pen_and_ink", "contour"):
+        result = runner.invoke(main, ["info", "pfm", name, "--format", "yaml"])
+        assert result.exit_code == 0, result.output
+        assert "!!python" not in result.output
+        data = yaml.safe_load(result.output)
+        assert all(not isinstance(row["default"], tuple) for row in data["settings"])

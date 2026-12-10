@@ -7,7 +7,7 @@ every step about the same share of the image's inked pixels, so a dark or a
 washed-out photo still uses every tone the algorithm can draw.
 
 Algorithms with discrete steps report them: Hatch its band thresholds, Patch
-Hatch its layer thresholds (from pen width and spacing), Contour its trace
+Hatch its layer thresholds (from pen width and spacing), Contour its shape
 levels.
 Continuous algorithms (Sketch Lines, Sketch Squares, Stipple, Spiral, TSP, Triangles,
 Squiggle, and Flow Hatch, whose spacing follows tone smoothly) get
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from penpath.core.drawing.pfm_contour import ContourSettings, _contour_levels
+from penpath.core.drawing.pfm_contour import ContourSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, layer_thresholds
 from penpath.core.image.tone_levels import uniform_targets
@@ -59,8 +59,8 @@ def pfm_tone_targets(settings: BaseModel, pen_width_mm: float) -> tuple[float, .
         return _increasing(
             list(layer_thresholds(len(settings.layer_angles), spacing, pen_width_mm))
         )
-    if isinstance(settings, ContourSettings):
-        return _increasing([1.0 - level / 255.0 for level in _contour_levels(settings)])
+    if isinstance(settings, ContourSettings) and settings.shape_levels:
+        return _increasing(list(settings.shape_levels))
     return uniform_targets(CONTINUOUS_LEVELS)
 
 

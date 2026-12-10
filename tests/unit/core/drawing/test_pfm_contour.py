@@ -1,4 +1,4 @@
-"""Tests for the library-only contour stroke tracer."""
+"""Tests for the contour PFM (feature lines, shape outlines, silhouette)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from shapely import LineString
 
 from penpath.core import ContourSettings, contour_strokes, load_image
 from penpath.core.drawing import contour_strokes as drawing_contour_strokes
-from penpath.core.drawing.pfm_contour import ContourSettings as ModuleContourSettings
 from penpath.core.drawing.pfm_contour import contour_strokes as module_contour_strokes
 from penpath.core.image.resolution import apply_working_resolution, plan_working_resolution
 from penpath.core.models import Paper
@@ -50,27 +49,27 @@ def _disc() -> np.ndarray:
     return np.asarray(image)
 
 
-def _tones() -> np.ndarray:
-    image = _blank()
-    image[20:50, 20:50] = 50
-    yy, xx = np.ogrid[:128, :128]
-    distance = (xx - 90) ** 2 + (yy - 90) ** 2
-    image[(distance <= 25**2) & (distance >= 15**2)] = 200
-    return image
+def _grey_with_line() -> np.ndarray:
+    """Mid-grey everywhere (no white paper), one thin dark diagonal line."""
+    image = Image.fromarray(_blank(170))
+    ImageDraw.Draw(image).line((20, 30, 108, 90), fill=20, width=2)
+    return np.asarray(image)
 
 
-def _frame() -> Image.Image:
-    image = _image(_blank())
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 127, 127), fill=0)
-    draw.rectangle((30, 30, 90, 90), fill=255)
-    return image
+def _grey_with_square() -> np.ndarray:
+    """Mid-grey everywhere, a big dark square in the middle."""
+    image = Image.fromarray(_blank(170))
+    ImageDraw.Draw(image).rectangle((30, 30, 98, 98), fill=10)
+    return np.asarray(image)
 
 
-def _edge_square() -> Image.Image:
-    image = _image(_blank())
-    ImageDraw.Draw(image).rectangle((0, 20, 40, 100), fill=0)
-    return image
+PX_PER_MM = 4.0
+"""Working-image scale of the synthetic images: 128 px = 32 mm."""
+
+
+def _draw(gray: np.ndarray | Image.Image, settings: ContourSettings | None = None) -> list:
+    image = gray if isinstance(gray, Image.Image) else _image(gray)
+    return contour_strokes(image, settings or ContourSettings(), PX_PER_MM, 0.3)
 
 
 def _assert_clean(strokes: list[LineString], image: Image.Image) -> None:
@@ -106,139 +105,99 @@ def _border_run_fraction(stroke: LineString, width: float, height: float) -> dic
 class TestContourSettings:
     def test_defaults(self) -> None:
         assert ContourSettings().model_dump() == {
-            "threshold": 128,
-            "levels": 1,
-            "turn_policy": "minority",
-            "turd_size": 20,
-            "alpha_max": 1.0,
-            "opticurve": True,
-            "smoothing": 0.5,
-            "simplify_tolerance": 0.75,
+            "lines": True,
+            "line_scale": 0.3,
+            "line_threshold": 0.005,
+            "line_weak": 0.45,
+            "line_join": 1.0,
+            "line_min": 2.0,
+            "busy": 0.0,
+            "shape_levels": (0.55,),
+            "shape_blur": 0.6,
+            "shape_min": 25.0,
+            "silhouette": True,
+            "grid": 8.0,
             "seed": None,
         }
 
     @pytest.mark.parametrize(
         ("field", "value"),
         [
-            ("threshold", -1),
-            ("threshold", 256),
-            ("levels", 0),
-            ("levels", 9),
-            ("turn_policy", "up"),
-            ("turd_size", -1),
-            ("turd_size", 10001),
-            ("alpha_max", -0.1),
-            ("alpha_max", 1.3335),
-            ("smoothing", -0.1),
-            ("smoothing", 1.1),
-            ("simplify_tolerance", -0.1),
-            ("simplify_tolerance", 10.1),
+            ("line_scale", 0.0),
+            ("line_threshold", 0.0),
+            ("line_weak", 1.0),
+            ("line_join", -1.0),
+            ("line_min", -1.0),
+            ("busy", 1.1),
+            ("shape_levels", (1.2,)),
+            ("shape_levels", (0.0,)),
+            ("shape_levels", tuple(0.1 * k for k in range(1, 10))),
+            ("shape_blur", -0.1),
+            ("shape_min", -1.0),
+            ("grid", 1.0),
         ],
     )
     def test_out_of_range_values_are_rejected(self, field: str, value: object) -> None:
         with pytest.raises(ValidationError):
             ContourSettings(**{field: value})
 
+    def test_shape_levels_are_sorted(self) -> None:
+        assert ContourSettings(shape_levels=(0.7, 0.3)).shape_levels == (0.3, 0.7)
+
 
 class TestContourStrokes:
     def test_public_exports_point_to_same_function(self) -> None:
         assert contour_strokes is drawing_contour_strokes is module_contour_strokes
-        assert ContourSettings is ModuleContourSettings
 
     def test_blank_and_empty_images_return_no_strokes(self) -> None:
-        assert contour_strokes(_image(_blank()), ContourSettings()) == []
-        assert contour_strokes(Image.new("L", (0, 0), 255), ContourSettings()) == []
+        assert _draw(_blank()) == []
+        assert _draw(Image.new("L", (0, 0), 255)) == []
 
-    def test_turd_size_removes_single_pixel_speck(self) -> None:
-        speck = _blank()
-        speck[10, 10] = 0
-        assert contour_strokes(_image(speck), ContourSettings()) == []
-        assert len(contour_strokes(_image(speck), ContourSettings(turd_size=0))) == 1
+    def test_bad_scale_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="pixels_per_mm"):
+            contour_strokes(_image(_square()), ContourSettings(), 0.0, 0.3)
 
-    def test_black_square_yields_closed_contour(self) -> None:
-        strokes = contour_strokes(_image(_square()), ContourSettings())
+    @pytest.mark.parametrize("shape", [_square, _disc])
+    def test_a_dark_shape_on_paper_gets_its_silhouette(
+        self, shape: Callable[[], np.ndarray]
+    ) -> None:
+        strokes = _draw(shape())
+        _assert_clean(strokes, _image(shape()))
+        longest = max(strokes, key=lambda line: line.length)
+        assert longest.length == pytest.approx(math.pi * 80 if shape is _disc else 4 * 80, rel=0.1)
+        assert _draw(shape(), ContourSettings(silhouette=False, shape_levels=())) == []
+
+    def test_a_thin_dark_line_becomes_one_feature_line(self) -> None:
+        strokes = _draw(_grey_with_line())
+        _assert_clean(strokes, _image(_grey_with_line()))
         assert len(strokes) == 1
-        stroke = strokes[0]
-        assert stroke.coords[0] == stroke.coords[-1]
-        assert stroke.bounds == (19.5, 19.5, 100.5, 100.5)
+        assert strokes[0].length == pytest.approx(math.hypot(88, 60), rel=0.15)
+        assert _draw(_grey_with_line(), ContourSettings(lines=False)) == []
 
-    def test_all_dark_image_yields_no_border_rectangle(self) -> None:
-        dark = Image.fromarray(np.zeros((64, 64), dtype=np.uint8))
-        assert contour_strokes(dark, ContourSettings()) == []
+    def test_line_min_drops_short_lines(self) -> None:
+        assert _draw(_grey_with_line(), ContourSettings(line_min=40.0)) == []
 
-    def test_dark_frame_keeps_the_hole_outline_and_drops_the_frame(self) -> None:
-        image = _frame()
-        strokes = contour_strokes(image, ContourSettings())
-        _assert_clean(strokes, image)
+    def test_a_dark_area_gets_its_shape_outline(self) -> None:
+        settings = ContourSettings(lines=False)
+        strokes = _draw(_grey_with_square(), settings)
         assert len(strokes) == 1
-        assert strokes[0].coords[0] == strokes[0].coords[-1]
-        assert strokes[0].bounds == (29.5, 29.5, 90.5, 90.5)
+        assert strokes[0].length == pytest.approx(4 * 68, rel=0.15)
+        assert _draw(_grey_with_square(), settings.model_copy(update={"shape_levels": ()})) == []
+        big = settings.model_copy(update={"shape_min": 400.0})  # the square is 17 x 17 mm
+        assert _draw(_grey_with_square(), big) == []
 
-    def test_square_touching_one_edge_stays_open_along_that_edge(self) -> None:
-        image = _edge_square()
-        strokes = contour_strokes(image, ContourSettings())
-        _assert_clean(strokes, image)
-        assert len(strokes) == 1
-        stroke = strokes[0]
-        assert stroke.coords[0] != stroke.coords[-1]
-        assert stroke.bounds == (0.0, 19.5, 40.5, 100.5)
-        runs = _border_run_fraction(stroke, *image.size)
-        assert runs["left"] < MAX_BORDER_RUN
-        assert runs["right"] < MAX_BORDER_RUN
+    def test_an_all_dark_image_draws_no_border_rectangle(self) -> None:
+        assert _draw(_blank(0)) == []
 
-    def test_black_disc_yields_closed_contour(self) -> None:
-        strokes = contour_strokes(_image(_disc()), ContourSettings())
-        _assert_clean(strokes, _image(_disc()))
-        assert any(stroke.coords[0] == stroke.coords[-1] for stroke in strokes)
-
-    def test_strokes_are_valid_in_bounds_and_non_zero(self) -> None:
-        image = _image(_tones())
-        for settings in (
-            ContourSettings(),
-            ContourSettings(levels=3),
-            ContourSettings(turn_policy="random", seed=42),
-            ContourSettings(alpha_max=0.0, simplify_tolerance=0.0, smoothing=0.0),
-            ContourSettings(turd_size=0, simplify_tolerance=10.0),
-        ):
-            _assert_clean(contour_strokes(image, settings), image)
-
-    @pytest.mark.parametrize(
-        "policy", ["black", "white", "left", "right", "minority", "majority", "random"]
-    )
-    def test_seed_is_deterministic_for_every_turn_policy(self, policy: str) -> None:
-        image = _image(_tones())
-        options = {"turn_policy": policy, "seed": 42, "turd_size": 5}
-        first = contour_strokes(image, ContourSettings(**options))
-        second = contour_strokes(image, ContourSettings(**options))
-        _assert_clean(first, image)
-        assert [list(stroke.coords) for stroke in first] == [
-            list(stroke.coords) for stroke in second
-        ]
-        if policy != "random":
-            other = contour_strokes(image, ContourSettings(**{**options, "seed": 7}))
-            assert [list(stroke.coords) for stroke in first] == [
-                list(stroke.coords) for stroke in other
-            ]
-
-    def test_three_levels_add_contours_over_one_level(self) -> None:
-        image = _image(_tones())
-        single = contour_strokes(image, ContourSettings(turd_size=5))
-        multi = contour_strokes(image, ContourSettings(levels=3, turd_size=5))
-        assert len(multi) > len(single)
-
-    def test_smoothing_changes_the_simplified_polygon(self) -> None:
-        image = _image(_disc())
-        plain = contour_strokes(image, ContourSettings(smoothing=0.0))
-        smoothed = contour_strokes(image, ContourSettings(smoothing=0.5))
-        assert [list(stroke.coords) for stroke in smoothed] != [
-            list(stroke.coords) for stroke in plain
-        ]
+    def test_output_is_deterministic_and_ignores_seed(self) -> None:
+        first = _draw(_disc(), ContourSettings(seed=1))
+        second = _draw(_disc(), ContourSettings(seed=7))
+        assert [line.coords[:] for line in first] == [line.coords[:] for line in second]
 
     @pytest.mark.parametrize("name", ["face.jpg", "photo.jpg"])
     def test_reference_images_give_valid_in_bounds_strokes(self, name: str) -> None:
         image = load_image(REFERENCE_IMAGES / name)
-        strokes = contour_strokes(image, ContourSettings())
-        _assert_clean(strokes, image)
+        _assert_clean(contour_strokes(image, ContourSettings(), 2.0, 0.3), image)
 
 
 @pytest.mark.parametrize(
@@ -263,7 +222,7 @@ def test_no_stroke_follows_the_image_border(path: Path, preset: str) -> None:
     resolution = plan_working_resolution(source.size, A4, pen_width_mm=0.3, max_longest_px=512)
     working = apply_working_resolution(source, resolution)
     width, height = working.size
-    strokes = contour_strokes(working, settings)
+    strokes = contour_strokes(working, settings, width / 190.0, 0.3)
     _assert_clean(strokes, working)
 
     failures: list[str] = []
