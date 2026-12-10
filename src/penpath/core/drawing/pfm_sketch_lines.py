@@ -237,7 +237,7 @@ def _box_mean(values: NDArray[np.float64], radius: int) -> NDArray[np.float64]:
         - integral[size : size + height, :width]
         + integral[:height, :width]
     )
-    return total / (size * size)
+    return np.asarray(total / (size * size), dtype=np.float64)
 
 
 def _local_std(source: NDArray[np.float64], radius: int) -> NDArray[np.float64]:

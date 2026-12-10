@@ -92,7 +92,7 @@ def _motion_matrix(length: int, angle: float) -> Array:
         col = round(centre + float(step) * float(np.cos(radians)))
         row = round(centre - float(step) * float(np.sin(radians)))
         matrix[row, col] = 1.0
-    return matrix / matrix.sum()
+    return np.asarray(matrix / matrix.sum(), dtype=np.float64)
 
 
 def _gradient(channel: Array, name: str) -> tuple[Array, Array]:

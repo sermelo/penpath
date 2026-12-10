@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import hypot
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -19,8 +19,8 @@ if TYPE_CHECKING:
 
 
 # Type aliases for machine cost metrics
-type LayerMetrics = dict[str, float | int]
-type MachineCostResult = dict[str, dict[str, LayerMetrics] | LayerMetrics]
+LayerMetrics: TypeAlias = dict[str, float | int]
+MachineCostResult: TypeAlias = dict[str, dict[str, LayerMetrics] | LayerMetrics]
 
 CONTIGUITY_EPSILON_MM = 0.01
 MAX_RENDER_MEGAPIXELS = 40.0
