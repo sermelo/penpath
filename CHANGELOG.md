@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `penpath cutout` (optional `ml` extra): remove a photo's background with a small local model, keeping the people (U²-Net human segmentation) or any main subject (`--subject any`, IS-Net), both Apache-2.0 and run on the CPU. Writes a transparent PNG, or fills the background with `--background white`. Library: `penpath.core.image.cutout.subject_mask` and `apply_mask`.
+- `penpath convert --remove-background[=any]`: remove the background and draw in one step (project files: `remove_background: people|any` in the image section).
+- `pen_and_ink` PFM (presets `soft` and `bold`): engraving-style cross-hatching made from the photo itself, the look people asked image models for. Each hatch family covers a share of the subject's darkest pixels, so light skin stays paper on any exposure; a white or cut-out background stays paper and the subject gets an outline; with `-s depth=auto` the lines bow over the subject's forms; `soft` staggers line ends so tones blend. Works on an internal grid of at least 8 px/mm whatever the working resolution.
+- `pen_and_ink` faces: feature lines (eyes, mouths, folds) as whole strokes (XDoG with hysteresis, traced and joined), and `-s skin=auto`, which finds skin by colour without a model (`penpath.core.image.skin`) so each face is ranked against itself and only its shadow side is hatched; greyer hair is split off the skin. `-s busy=0.25` drops short marks in busy textures.
+
+### Fixed
+
+- `penpath cutout`: the models' masks are made at 320 or 1024 px and were blurry and a few pixels off the real edge, so a drawing of the cut-out showed the outline twice (at the mask's edge and at the real one). The edge is now snapped to the photo's own edges with a colour guided filter (`--no-refine` keeps the old edge; library: `refine_edges`).
+- `penpath convert` printed "SVG saved to" but wrote no file when nothing was drawn (a blank or very light image); it now writes a blank page of the paper's size, after the "No lines generated" warning. `Drawing.to_svg` does the same.
+- `penpath convert` drew transparent parts of an image as if they were their (often black) hidden colour; transparent pixels are now blank paper.
+
+## [0.1.0] - 2026-12-09
+
+First release on PyPI.
+
+### Added
+
+- `penpath convert`: photo to plot-ready SVG with thirteen pen follower modules (`sketch_lines`, `sketch_squares`, `contour`, `stipple`, `spiral_sawtooth`, `hatch`, `patch_hatch`, `tsp`, `squiggle`, `engraving`, `flow_hatch`, `property_hatch`, `depth_blend_hatch`) and their presets, image filters, saved looks, pen and paper presets, multi-pen palettes with one SVG layer per pen, YAML project files and seeded, reproducible output.
+- `penpath preview`, `compare` and `evaluate`: simulated plot images, a contact sheet of every PFM and preset, and likeness, tone and machine-cost scores.
+- `penpath gcode`: SVG to G-code for converted 3D printers and pen plotters, with machine profiles for a Z-axis or servo/solenoid pen lift, page placement, pen-change pauses and an optional frame to check the paper position. Built-in templates `marlin_pen` (any Marlin printer with a pen holder), `servo`, `generic` and the tested `aquila`; `penpath info profile NAME --as NEW_NAME` copies one to edit, and [docs/MACHINES.md](docs/MACHINES.md) explains the setup.
+- `penpath depth` (optional `ml` extra): depth maps for `depth_fade` and depth-aware hatching.
+- `penpath info` and `penpath config`.
+- `sketch_squares:clean` preset: `crosshatch-grid` with `white_threshold=0.5`, so strokes stop at light areas such as skin instead of drawing lines across them to reach isolated dark parts (eyes, mouths). The `white_threshold` help now says it controls this.
+- `bridge_contrast` setting for `sketch_lines` and `sketch_squares`: a stroke stops before areas more than that much lighter than the pixel it started on, so it no longer draws lines across lighter skin or mid grey to reach isolated dark parts (eyes, mouths). Off by default (1.0); 0.25 - 0.4 suits portraits.
+
+### Changed
+
+- Declare the package licence as GPL-3.0-or-later so the published metadata matches the GPLv3 text in [LICENSE](LICENSE).
+
+[Unreleased]: https://github.com/sermelo/penpath/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/sermelo/penpath/releases/tag/v0.1.0

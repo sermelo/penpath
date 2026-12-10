@@ -1,7 +1,7 @@
 # The Aquila plot workflow
 
-This is the operator path from an image to a finished plot on sergio's Voxelab
-Aquila (Marlin, pen holder on the toolhead, G-code from SD card). Penpath writes
+This is the operator path from an image to a finished plot on a Voxelab
+Aquila 3D printer used as a pen plotter (Marlin, pen holder on the toolhead, G-code from SD card). Penpath writes
 the G-code itself with `penpath gcode --profile aquila`; the working scripts in
 `reference/aquila_gcode/` on the read-only branch `origin/aquila-gcode-reference`
 are provenance, not a second implementation and not part of this package.
@@ -111,7 +111,7 @@ Taken from `reference/aquila_gcode/README.md` and `aquila_plot.py`
       against the usable area.
 - [ ] With `--frame`, the first pen-down stroke is the rectangle around the
       page. If `--frame-pause` is on, it stops with
-      `M0 Frame drawn: check paper position, press knob to plot`: check that all
+      `M0 Frame drawn: check paper position, then resume`: check that all
       four sides sit where you want the paper, then press the knob to plot the
       card. The summary's length, travel and time include the frame; its layer
       count does not.
@@ -139,7 +139,7 @@ Run on 2026-11-26 with vpype 1.15 and the read-only scripts from
 `origin/aquila-gcode-reference` (extracted to a temporary directory, never into
 penpath's source tree). The input was
 `tests/fixtures/svg/gcode/aquila_two_layers.svg`: a 190 × 190 mm SVG with two
-pen layers in document order. Sergio's script ran without a safety margin, so
+pen layers in document order. The reference script ran without a safety margin, so
 the regression test generates penpath's side with
 `with_margin_mm(load_profile("aquila"), 0.0)`; the shipped profile keeps its
 10 mm margin and would fit or reject that 190 mm page. The same check was run on
@@ -160,7 +160,7 @@ differs — so check which path `convert` took before comparing these numbers.
 python /tmp/aquila-ref/svg_plot.py tests/fixtures/svg/gcode/aquila_two_layers.svg /tmp/reference.gcode
 ```
 
-`sergio`'s output is kept verbatim in
+The reference output is kept verbatim in
 `tests/fixtures/golden/gcode/aquila_reference_two_layers.gcode`; the regression
 test `tests/integration/test_aquila_equivalence.py` compares it on every run
 with penpath's output from the same SVG and the margin-0 profile copy.
@@ -232,7 +232,7 @@ stroke; it is a state change, not a different landing.
    `M0 Pen N: <pen>. Fit pen, touch paper, tighten clamp, press knob`: `Fit pen`
    covers both the first fit before `G28` and a later swap, and `tighten clamp`
    names the part on the Aquila's inline holder. The `M117` status messages are
-   unchanged (LUC-143). Sergio's output stays verbatim in
+   unchanged (LUC-143). The reference output stays verbatim in
    `tests/fixtures/golden/gcode/aquila_reference_two_layers.gcode`; the
    equivalence test strips the human `M117`/`M0` text when comparing the
    pen-change commands, moves, beeps and pause in order, and separately asserts
@@ -244,64 +244,8 @@ built-in `aquila` profile, whose numbers were copied from the reference script
 (LUC-65). The 10 mm safety margin is penpath's own addition; the equivalence
 check removes it so the historical comparison stays meaningful.
 
-## First real plot with a penpath-generated `.gcode`
+## Tested on the machine
 
-**Confirmed on 2026-11-26.** sergio plotted a Santa image on the Aquila from
-`santa_130.gcode`, written by `penpath gcode --profile aquila` from a penpath
-SVG. The size and position were as expected. This is operator evidence, not a
-CI result: the photo is attached to LUC-112. The reference's test 4 on
-2026-11-18 used sergio's `svg_plot.py`, not penpath's G-code, so it does not
-count.
-
-- **Date and commit.** Plotted 2026-11-26 (photo taken 14:35). The files were
-  generated about 14:00–14:11 with `uv run` from a clone of `main` at `2f7db3f`.
-- **Source image and SVG.** `santa.jpg`, a 588 × 330 px mono JPEG (one pen, no
-  palette). Two page sizes were generated; the 130 × 73 mm one was plotted,
-  replacing the 190 × 107 mm `santa.gcode` of the same name on the SD card at
-  `/santa.gcode`. The reviewed SVG was `santa_130.svg`.
-  This is a record of that plot only: the 588 × 330 photo was **not** free to
-  use and has been replaced. The Santa source now used for tests and previews
-  is the free-to-use 498 × 646 px portrait committed at
-  `tests/fixtures/images/reference/santa.jpg` (LUC-146). Do not reuse or
-  commit the old photo.
-- **Commands**, all with the built-in `aquila` profile:
-
-  ```sh
-  penpath convert santa.jpg -o santa_130.svg --paper 130x73,0 --pen 0.4,#000000,fineliner -s seed=42
-  penpath gcode santa_130.svg --profile aquila -o santa_130.gcode
-  penpath preview santa_130.gcode -o santa_130.png
-  penpath evaluate santa.jpg santa_130.svg
-  ```
-
-  `evaluate` reported SSIM 0.46 and coverage 51.5 %. The G-code was 121,917
-  bytes: one layer, drawing 14,371 mm, pen-up 501 mm, 69 lifts, estimated 629 s.
-  In pen coordinates the ink spans X 66.6..196.9, Y 0.8..73.3 mm — front-right
-  of the reachable area, 0.8 mm from the front bed edge.
-- **Paper and pen.** Stabilo Point 88, 0.4 mm, blue ink, on the magnetic bed
-  (paper type not recorded).
-- **`M0` and end.** There was one `M0`, at the touch spot: nozzle X212.7 Y40.6
-  (pen 190, 12 plus the pen offset). The pen was fitted there as in the
-  checklist; sergio reports it worked. The start block showed the pen-out
-  warning and homed with `G28`; the end block ran `G1 Z80`, then X0 Y220, with
-  no `M25` and no `M2`, and the head parked as documented.
-
-### Gaps found in this run
-
-These were filed as separate follow-up tickets; no fixes were bundled into the
-validation run.
-
-- The page is always parked at the front-right corner, with no way to centre
-  it: LUC-117.
-- There is no margin, so the plot came 0.8 mm from the front bed edge: LUC-119.
-- There was no frame to preview the plotted size: LUC-118 added the optional
-  `--frame` and `--frame-pause` described above after this run.
-- Travel and Z moves were emitted as bare `G0` with no feedrate, so they ran at
-  the last draw speed F1500: LUC-97 (fixed on `main` after this run).
-- Dark, high-contrast photos became a solid scribble with an unreadable face:
-  LUC-96.
-- The 130 mm drawing is not a scaled copy of the 190 mm one because the working
-  resolution depends on paper size. That is the intended behaviour and is
-  tracked as LUC-142: with `--max-resolution` fixed, the same settings draw the
-  same strokes scaled into the smaller page. The other gaps noted in this run
-  (a bed/page in the G-code preview and an outline/contour mode for portraits)
-  have their own follow-ups or remain open checks.
+The built-in profile has been used for real plots on a Voxelab Aquila with a
+printed pen holder (first plot 2026-11-26): size, position, the `M0` pen fit at
+the touch spot and the end park all worked as described above.

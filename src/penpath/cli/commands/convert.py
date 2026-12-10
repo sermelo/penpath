@@ -4,134 +4,30 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from dataclasses import replace
 from pathlib import Path
-from types import NoneType, UnionType
-from typing import Any, Literal, Union, get_args, get_origin
+from typing import Literal
 
 import click
 from click.core import ParameterSource
-from pydantic import ValidationError
 from rich.console import Console
-from shapely import LineString
 
+from penpath.api import convert
 from penpath.cli.config import Config, load_config
 from penpath.cli.palettes import resolve_palette as _resolve_palette
 from penpath.cli.progress import StageReporter
-from penpath.core.drawing.key_layer import key_layer_strokes
-from penpath.core.drawing.pfm_engraving import EngravingSettings
-from penpath.core.drawing.pfm_hatch import (
-    PALETTE_ANGLE_STEP_DEG,
-    HatchSettings,
-    with_angle_offset,
-)
-from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, with_layer_angle_offset
-from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
-from penpath.core.drawing.pfm_squiggle import SquiggleSettings
-from penpath.core.drawing.pfm_tsp import TSPSettings
-from penpath.core.drawing.registry import get_pfm, list_pfms
-from penpath.core.geometry.pipeline import optimize
-from penpath.core.image.background import DEFAULT_BACKGROUND_THRESHOLD, mask_background
-from penpath.core.image.filters import auto_equalize
-from penpath.core.image.load import ImageLoadError, load_image
-from penpath.core.image.palette_order import is_near_black_pen, order_pens_for_drawing
-from penpath.core.image.pipeline import FilterPipeline, get_filter
-from penpath.core.image.resolution import apply_working_resolution, plan_working_resolution
-from penpath.core.image.saturation import NO_BOOST_FACTOR, adapt_saturation, boost_saturation
-from penpath.core.image.separate import separate_palette
-from penpath.core.models import (
-    ImageRef,
-    Palette,
-    Paper,
-    Pen,
-    PFMSettingsUnion,
-    Project,
-    make_pfm_settings,
-)
-from penpath.core.output.svg import (
-    ImagePlacement,
-    export_pen_layers,
-    fit_image_placement,
-    write_penpath_svg,
-)
-from penpath.core.output.vpype import optimize_with_vpype
+from penpath.core import resolve as _resolve
+from penpath.core.image.background import DEFAULT_BACKGROUND_THRESHOLD
+from penpath.core.image.load import ImageLoadError
+from penpath.core.image.pipeline import FilterPipeline
+from penpath.core.models import Palette, Paper, Pen, PFMSettingsUnion, Project
 from penpath.core.project import ProjectLoadError, load_yaml
-from penpath.core.styles import STYLE_NAMES, StyleName, draw_styled_lines, get_style
+from penpath.core.styles import STYLE_NAMES, StyleName
 from penpath.presets.palettes import list_palettes
-from penpath.presets.papers import get_paper
-from penpath.presets.pens import get_pen
-from penpath.presets.pfms import (
-    DEFAULT_PFM,
-    get_pfm_for_preset,
-    get_pfm_preset_by_id,
-    get_pfm_preset_settings,
-    list_pfm_presets,
-)
-
-_VALID_PEN_TYPES: tuple[str, ...] = tuple(
-    str(item) for item in get_args(Pen.model_fields["pen_type"].annotation)
-)
-_PEN_FIELD_HINTS: dict[str, str] = {
-    "width_mm": "a width in millimetres greater than 0 and at most 10",
-    "color": "a #RRGGBB hex colour or a named CSS colour",
-    "pen_type": f"one of {', '.join(_VALID_PEN_TYPES)}",
-}
-_PEN_FORMAT = "WIDTH[,COLOR[,TYPE]]"
 
 
-def _parse_filter_spec(spec: str) -> tuple[str, dict[str, str]]:
-    """Parse a filter specification string like 'threshold:levels=4,dither=floyd_steinberg'."""
-    if ":" in spec:
-        name, params_str = spec.split(":", 1)
-        params = {}
-        for param in params_str.split(","):
-            if "=" in param:
-                key, value = param.split("=", 1)
-                params[key.strip()] = value.strip()
-        return name.strip(), params
-    return spec.strip(), {}
-
-
-def _convert_filter_params(filter_name: str, params: dict[str, str]) -> dict[str, Any]:
-    """Convert filter parameter strings to appropriate types based on filter signature."""
-    from typing import get_type_hints
-
-    filter_fn = get_filter(filter_name)
-    try:
-        hints = get_type_hints(filter_fn)
-    except Exception:
-        hints = {}
-
-    converted: dict[str, Any] = {}
-    for key, value_str in params.items():
-        if key in hints:
-            annotation = hints[key]
-            # Handle basic types
-            if annotation is int:
-                converted[key] = int(value_str)
-            elif annotation is float:
-                converted[key] = float(value_str)
-            elif annotation is bool:
-                converted[key] = value_str.lower() in ("true", "1", "yes", "on")
-            else:
-                converted[key] = value_str
-        else:
-            converted[key] = value_str
-    return converted
-
-
-def _build_filter_pipeline(filter_specs: list[str]) -> FilterPipeline:
-    """Build a filter pipeline from filter specifications."""
-    pipeline = FilterPipeline()
-    for spec in filter_specs:
-        name, params = _parse_filter_spec(spec)
-        try:
-            get_filter(name)  # Validate filter exists
-        except ValueError as e:
-            raise click.BadParameter(str(e), param_hint="filter") from e
-        converted_params = _convert_filter_params(name, params)
-        pipeline.add_step(name, **converted_params)
-    return pipeline
+def _click_error(error: _resolve.ResolutionError) -> click.BadParameter:
+    """Render a core resolution error as a Click usage error."""
+    return click.BadParameter(error.message, param_hint=error.param_hint)
 
 
 def _parse_pfm_settings(settings: Iterable[str]) -> dict[str, str]:
@@ -145,64 +41,20 @@ def _parse_pfm_settings(settings: Iterable[str]) -> dict[str, str]:
     return result
 
 
+def _build_filter_pipeline(filter_specs: list[str]) -> FilterPipeline:
+    """Build a filter pipeline from filter specifications."""
+    try:
+        return _resolve.build_filter_pipeline(filter_specs)
+    except _resolve.ResolutionError as e:
+        raise _click_error(e) from e
+
+
 def _resolve_pen(pen_spec: str | None, config: Config) -> Pen:
-    """Resolve a preset name or inline 'WIDTH[,COLOR[,TYPE]]' to a Pen.
-
-    Preset names win over inline parsing. The three inline fields are validated by
-    ``Pen``; an invalid field becomes a BadParameter naming that field and what it
-    accepts instead of a generic "Unknown pen".
-    """
-    if pen_spec is None:
-        pen_spec = config.default_pen
-
-    config_pen_names = [p.name for p in config.pens.values()]
-    if pen_spec in config_pen_names:
-        pen_config = config.get_pen(pen_spec)
-        return Pen(
-            name=pen_config.name,
-            width_mm=pen_config.width,
-            color=pen_config.color,
-            opacity=pen_config.opacity,
-            pen_type="rollerball",
-        )
-
+    """Resolve a pen preset or inline spec with config presets taking precedence."""
     try:
-        pen_config = get_pen(pen_spec)
-        return Pen(
-            name=pen_config.name,
-            width_mm=pen_config.width,
-            color=pen_config.color,
-            opacity=pen_config.opacity,
-            pen_type="rollerball",
-        )
-    except ValueError:
-        pass
-
-    parts = [part.strip() for part in pen_spec.split(",")]
-    if not 1 <= len(parts) <= 3:
-        raise click.BadParameter(
-            f"expected inline format '{_PEN_FORMAT}': at most three comma-separated "
-            f"fields, got {len(parts)}",
-            param_hint="--pen",
-        )
-
-    values: dict[str, object] = {
-        "name": "-".join(parts),
-        "width_mm": parts[0],
-        "color": parts[1] if len(parts) > 1 else "#000000",
-        "pen_type": parts[2] if len(parts) > 2 else "rollerball",
-    }
-    try:
-        return Pen.model_validate(values)
-    except ValidationError as e:
-        error = e.errors()[0]
-        field = str(error["loc"][0]) if error.get("loc") else "pen"
-        value = values.get(field, pen_spec)
-        hint = _PEN_FIELD_HINTS.get(field, f"a preset name or inline '{_PEN_FORMAT}'")
-        raise click.BadParameter(
-            f"invalid {field} '{value}': {error['msg']}. Accepted: {hint}",
-            param_hint="--pen",
-        ) from e
+        return _resolve.resolve_pen(pen_spec, default_pen=config.default_pen, presets=config.pens)
+    except _resolve.ResolutionError as e:
+        raise _click_error(e) from e
 
 
 def _apply_palette(project: Project, palette: Palette) -> None:
@@ -212,148 +64,32 @@ def _apply_palette(project: Project, palette: Palette) -> None:
     project.palette_name = palette.name if palette.name in list_palettes() else None
 
 
-_MARGIN_FORMAT = "one margin in mm or four in top,right,bottom,left order"
-
-
 def _parse_margin_parts(
     parts: list[str], param_hint: str
 ) -> float | tuple[float, float, float, float]:
     """Parse one or four comma-separated, non-negative millimetre margins."""
     try:
-        values = [float(part.strip()) for part in parts]
-    except ValueError as e:
-        raise click.BadParameter(
-            f"margins must be numbers in millimetres; expected {_MARGIN_FORMAT}",
-            param_hint=param_hint,
-        ) from e
-
-    if len(values) == 1:
-        margin: float | tuple[float, float, float, float] = values[0]
-    elif len(values) == 4:
-        margin = (values[0], values[1], values[2], values[3])
-    else:
-        raise click.BadParameter(
-            f"expected {_MARGIN_FORMAT}, got {len(values)} values", param_hint=param_hint
-        )
-
-    for value in (margin,) if isinstance(margin, float) else margin:
-        if not math.isfinite(value) or value < 0:
-            raise click.BadParameter(
-                "margins must be finite and non-negative in millimetres", param_hint=param_hint
-            )
-    return margin
+        return _resolve.parse_margin_parts(parts, param_hint)
+    except _resolve.ResolutionError as e:
+        raise _click_error(e) from e
 
 
 def _check_drawable_area(paper: Paper, param_hint: str) -> None:
     """Reject margins that leave no room to draw on the resolved paper."""
-    if paper.drawable_width_mm <= 0 or paper.drawable_height_mm <= 0:
-        sides = "/".join(f"{value:g}" for value in paper.margins_mm)
-        raise click.BadParameter(
-            f"margins {sides} (top/right/bottom/left) leave no drawable area on "
-            f"{paper.width_mm:g}x{paper.height_mm:g} mm paper; "
-            "reduce the margin or use a larger paper",
-            param_hint=param_hint,
-        )
+    try:
+        _resolve.check_drawable_area(paper, param_hint)
+    except _resolve.ResolutionError as e:
+        raise _click_error(e) from e
 
 
 def _resolve_paper(paper_spec: str | None, config: Config) -> Paper:
-    """Resolve paper from a preset or inline 'WIDTHxHEIGHT[,MARGINS]'."""
-    if paper_spec is None:
-        paper_spec = config.default_paper
-
-    # Check config presets
-    if paper_spec in [p.name for p in config.papers.values()]:
-        paper_config = config.get_paper(paper_spec)
-        return Paper(
-            name=paper_config.name,
-            width_mm=paper_config.width,
-            height_mm=paper_config.height,
-            margin_mm=paper_config.margin,
-        )
-
-    # Check built-in presets
+    """Resolve paper from a preset or inline spec with config presets first."""
     try:
-        paper_config = get_paper(paper_spec)
-        return Paper(
-            name=paper_config.name,
-            width_mm=paper_config.width,
-            height_mm=paper_config.height,
-            margin_mm=paper_config.margin,
+        return _resolve.resolve_paper(
+            paper_spec, default_paper=config.default_paper, presets=config.papers
         )
-    except ValueError:
-        pass
-
-    # Parse inline format: WIDTHxHEIGHT[,MARGINS]
-    if "x" in paper_spec:
-        parts = [part.strip() for part in paper_spec.split(",")]
-        try:
-            width_str, height_str = parts[0].split("x", 1)
-            width_mm = float(width_str)
-            height_mm = float(height_str)
-        except ValueError:
-            pass
-        else:
-            if not (
-                math.isfinite(width_mm)
-                and math.isfinite(height_mm)
-                and width_mm > 0
-                and height_mm > 0
-            ):
-                raise click.BadParameter(
-                    "inline size must be two positive numbers in millimetres", param_hint="--paper"
-                )
-            margin_mm: float | tuple[float, float, float, float] = (
-                10.0 if len(parts) == 1 else _parse_margin_parts(parts[1:], "--paper")
-            )
-            return Paper(
-                name=f"inline-{width_mm}x{height_mm}",
-                width_mm=width_mm,
-                height_mm=height_mm,
-                margin_mm=margin_mm,
-            )
-
-    raise click.BadParameter(
-        f"Unknown paper: '{paper_spec}'. Use a preset name or inline format "
-        "'WIDTHxHEIGHT[,MARGINS]'"
-    )
-
-
-def _coerce_setting_value(annotation: object, value_str: str, key: str) -> object:
-    """Convert a ``KEY=VALUE`` string using the settings model's field type."""
-    origin = get_origin(annotation)
-    if origin in (Union, UnionType):
-        args = [arg for arg in get_args(annotation) if arg is not NoneType]
-        if len(args) == 1:
-            return _coerce_setting_value(args[0], value_str, key)
-        return value_str
-
-    if annotation is bool:
-        lowered = value_str.strip().lower()
-        if lowered in ("true", "1", "yes", "on"):
-            return True
-        if lowered in ("false", "0", "no", "off"):
-            return False
-        raise ValueError("expected true, 1, yes, on, false, 0, no or off")
-
-    if annotation is int:
-        return int(value_str)
-
-    if annotation is float:
-        return float(value_str)
-
-    if origin is tuple:
-        tuple_args = get_args(annotation)
-        parts = value_str.split(",")
-        if tuple_args and tuple_args[-1] is Ellipsis:
-            return tuple(_coerce_setting_value(tuple_args[0], part.strip(), key) for part in parts)
-        if tuple_args and len(tuple_args) != len(parts):
-            raise ValueError(f"expected {len(tuple_args)} comma-separated values")
-        return tuple(
-            _coerce_setting_value(arg, part.strip(), key)
-            for arg, part in zip(tuple_args, parts, strict=True)
-        )
-
-    return value_str
+    except _resolve.ResolutionError as e:
+        raise _click_error(e) from e
 
 
 def _resolve_pfm(
@@ -362,88 +98,16 @@ def _resolve_pfm(
     style_name: str | None = None,
     base_pfm: PFMSettingsUnion | None = None,
 ) -> PFMSettingsUnion:
-    """Resolve a registered id, legacy preset, saved look and ``-s`` overrides.
-
-    An explicit non-default ``--pfm`` picks the algorithm or preset. Otherwise a
-    ``--style`` picks the settings bundle, and ``-s KEY=VALUE`` wins on top of
-    either. With ``--project`` and only ``-s``, the file's saved PFM settings are
-    the base so an override does not discard the rest of the saved look.
-    """
-    if base_pfm is not None and pfm_name is None and style_name is None:
-        pfm_type = base_pfm.pfm_type
-        base_model = base_pfm.to_typed_settings()
-    else:
-        if pfm_name is None:
-            pfm_name = DEFAULT_PFM
-
-        if ":" in pfm_name:
-            try:
-                pfm_type, base_model = get_pfm_preset_by_id(pfm_name)
-            except ValueError as e:
-                raise click.BadParameter(str(e), param_hint="--pfm") from e
-        elif pfm_name in list_pfm_presets():
-            pfm_type = get_pfm_for_preset(pfm_name)
-            base_model = get_pfm_preset_settings(pfm_name)
-        elif pfm_name in list_pfms():
-            pfm_type = pfm_name
-            _, settings_model = get_pfm(pfm_type)
-            base_model = settings_model()
-        else:
-            try:
-                get_pfm_preset_by_id(pfm_name)
-            except ValueError as e:
-                raise click.BadParameter(f"Unknown PFM or preset: {e}", param_hint="--pfm") from e
-            raise click.BadParameter(f"Unknown PFM: '{pfm_name}'", param_hint="--pfm")
-
-        # "default" is not a non-default --pfm, so a style still applies to it.
-        if style_name is not None and pfm_name == DEFAULT_PFM:
-            base_model = get_style(style_name).sketch_lines
-            pfm_type = "sketch_lines"
-
-    # Keep the fields the preset, style or caller actually set so the drawing
-    # can tell an explicit value from a model default (flat images keep the
-    # calibrated legacy max_fill/line_density; see the tone rule in pfm_sketch_lines).
-    explicit_keys = set(base_model.model_fields_set) | set(pfm_settings)
-
-    _, settings_model = get_pfm(pfm_type)
-    values = base_model.model_dump()
-    for key, value_str in pfm_settings.items():
-        if key not in settings_model.model_fields:
-            raise click.BadParameter(
-                f"Unknown PFM setting: '{key}' for {pfm_type}",
-                param_hint="-s/--pfm-setting",
-            )
-        annotation = settings_model.model_fields[key].annotation
-        try:
-            values[key] = _coerce_setting_value(annotation, value_str, key)
-        except ValueError as e:
-            raise click.BadParameter(
-                f"Invalid value '{value_str}' for PFM setting '{key}': {e}",
-                param_hint="-s/--pfm-setting",
-            ) from e
-
+    """Resolve a PFM name, saved look, project base and ``-s`` overrides."""
     try:
-        settings = settings_model(
-            **{key: value for key, value in values.items() if key in explicit_keys}
-        )
-    except ValidationError as e:
-        error = e.errors()[0]
-        key = str(error["loc"][0]) if error.get("loc") else "pfm"
-        raise click.BadParameter(
-            f"Invalid value for PFM setting '{key}': {error['msg']}",
-            param_hint="-s/--pfm-setting",
-        ) from e
-    return make_pfm_settings(pfm_type, settings)
+        return _resolve.resolve_pfm(pfm_name, pfm_settings, style_name, base_pfm)
+    except _resolve.ResolutionError as e:
+        raise _click_error(e) from e
 
 
 def _determine_output_path(input_path: Path, output_path: str | None) -> Path:
     """Determine output SVG path."""
-    if output_path:
-        path = Path(output_path)
-        if path.suffix.lower() != ".svg":
-            path = path.with_suffix(".svg")
-        return path
-    return input_path.parent / f"{input_path.stem}_plot.svg"
+    return _resolve.resolve_output_path(input_path, output_path)
 
 
 def _resolve_output_path(
@@ -467,274 +131,336 @@ def _resolve_output_path(
     return positional_path if positional_path is not None else option_path
 
 
-def _run_convert_pipeline(
+def _validate_convert_args(
+    ctx: click.Context,
+    input_path: Path,
+    output_path: Path | None,
+    output_option: Path | None,
+    margin_spec: str | None,
+    max_resolution_px: int | None,
+    background_threshold: float | None,
+    saturation: float,
+    pen_spec: str | None,
+    palette_spec: str | None,
+) -> tuple[bool, bool, float | tuple[float, float, float, float] | None, Path | None]:
+    """Validate scalar flags, pen/palette exclusivity, margins and output paths."""
+    if max_resolution_px is not None and max_resolution_px <= 0:
+        raise click.BadParameter(
+            "must be a positive number of pixels", param_hint="--max-resolution"
+        )
+
+    if background_threshold is not None and (
+        not math.isfinite(background_threshold) or background_threshold < 0
+    ):
+        raise click.BadParameter(
+            "must be a finite, non-negative Lab distance", param_hint="--background-threshold"
+        )
+
+    explicit_background_method = (
+        ctx.get_parameter_source("background_method") is ParameterSource.COMMANDLINE
+    )
+    explicit_saturation = ctx.get_parameter_source("saturation") is ParameterSource.COMMANDLINE
+    if not math.isfinite(saturation) or not 0.0 <= saturation <= 3.0:
+        raise click.BadParameter("must be a finite number in [0, 3]", param_hint="--saturation")
+
+    try:
+        _resolve.check_pen_palette_conflict(pen_spec, palette_spec)
+    except _resolve.ResolutionError as e:
+        raise click.UsageError(e.message) from e
+
+    margins = (
+        _parse_margin_parts(margin_spec.split(","), "--margin") if margin_spec is not None else None
+    )
+    resolved_output = _resolve_output_path(input_path, output_path, output_option)
+    return explicit_background_method, explicit_saturation, margins, resolved_output
+
+
+def _override_project_selection(
     project: Project,
-    use_vpype: bool,
+    config: Config,
+    *,
+    filter_specs: tuple[str, ...],
+    style_name: StyleName | None,
+    pfm_name: str | None,
+    pfm_settings: tuple[str, ...],
+    pen_spec: str | None,
+    palette_spec: str | None,
+    paper_spec: str | None,
+    resolved_output: Path | None,
+) -> None:
+    """Apply filter, PFM, pen, palette, paper and output flags to a loaded project."""
+    if filter_specs:
+        project.image.filters = _build_filter_pipeline(list(filter_specs))
+    if style_name is not None:
+        project.style = style_name
+    if pfm_name or pfm_settings or style_name:
+        project.pfm = _resolve_pfm(
+            pfm_name,
+            _parse_pfm_settings(pfm_settings),
+            style_name,
+            base_pfm=project.pfm if not (pfm_name or style_name) else None,
+        )
+    if pen_spec:
+        project.pen = _resolve_pen(pen_spec, config)
+    if palette_spec:
+        _apply_palette(project, _resolve_palette(palette_spec))
+    if paper_spec:
+        project.paper = _resolve_paper(paper_spec, config)
+    if resolved_output:
+        project.output_path = resolved_output
+
+
+def _override_project_processing(
+    project: Project,
+    *,
+    dpi: int,
+    no_auto_orient: bool,
+    auto_equalize_flag: bool | None,
+    equalize_levels_flag: bool | None,
+    auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
+    max_coverage_opt: float | None,
+    key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None = None,
+) -> None:
+    """Apply image-processing flags to a loaded project."""
+    if dpi != 300:
+        project.image.dpi = dpi
+    if no_auto_orient:
+        project.image.auto_orient = False
+    if auto_equalize_flag is not None:
+        project.image.auto_equalize = auto_equalize_flag
+    if equalize_levels_flag is not None:
+        project.image.equalize_levels = equalize_levels_flag
+    if auto_levels_clip_opt is not None:
+        project.image.auto_levels_clip = auto_levels_clip_opt
+    if tone_feedback_opt is not None:
+        project.image.tone_feedback = tone_feedback_opt
+    if max_coverage_opt is not None:
+        project.image.max_coverage = max_coverage_opt
+    if key_layer_flag is not None:
+        project.image.key_layer = key_layer_flag
+    if outline_method_opt is not None:
+        project.image.outline_method = outline_method_opt
+
+
+def _override_project_background(
+    project: Project,
+    *,
+    background_flag: bool | None,
+    background_threshold: float | None,
+    explicit_background_method: bool,
+    background_method: Literal["global", "local"],
+    saturation: float,
+    explicit_saturation: bool,
+    palette_adapt: bool,
+) -> None:
+    """Apply background and saturation flags to a loaded project."""
+    if background_flag is not None:
+        project.image.background = background_flag
+    if background_threshold is not None:
+        project.image.background_threshold = background_threshold
+        if background_flag is None:
+            project.image.background = True
+    if explicit_background_method:
+        project.image.background_method = background_method
+        if background_flag is None:
+            project.image.background = True
+    if explicit_saturation:
+        project.image.saturation = saturation
+        project.image.palette_adapt = False
+    elif palette_adapt:
+        project.image.palette_adapt = True
+        project.image.saturation = 1.0
+
+
+def _load_project_with_overrides(
+    project_path: Path,
+    input_path: Path,
+    config: Config,
+    *,
+    filter_specs: tuple[str, ...],
+    style_name: StyleName | None,
+    pfm_name: str | None,
+    pfm_settings: tuple[str, ...],
+    pen_spec: str | None,
+    palette_spec: str | None,
+    paper_spec: str | None,
+    resolved_output: Path | None,
+    dpi: int,
+    no_auto_orient: bool,
+    auto_equalize_flag: bool | None,
+    equalize_levels_flag: bool | None,
+    auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
+    max_coverage_opt: float | None,
+    background_flag: bool | None,
+    key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None = None,
+    background_threshold: float | None,
+    explicit_background_method: bool,
+    background_method: Literal["global", "local"],
+    saturation: float,
+    explicit_saturation: bool,
+    palette_adapt: bool,
+) -> Project:
+    """Load a project YAML and override its settings with CLI flags."""
+    try:
+        project = load_yaml(project_path)
+    except ProjectLoadError as e:
+        raise click.ClickException(f"Failed to load project: {e}") from e
+
+    _override_project_selection(
+        project,
+        config,
+        filter_specs=filter_specs,
+        style_name=style_name,
+        pfm_name=pfm_name,
+        pfm_settings=pfm_settings,
+        pen_spec=pen_spec,
+        palette_spec=palette_spec,
+        paper_spec=paper_spec,
+        resolved_output=resolved_output,
+    )
+    _override_project_processing(
+        project,
+        dpi=dpi,
+        no_auto_orient=no_auto_orient,
+        auto_equalize_flag=auto_equalize_flag,
+        equalize_levels_flag=equalize_levels_flag,
+        auto_levels_clip_opt=auto_levels_clip_opt,
+        tone_feedback_opt=tone_feedback_opt,
+        max_coverage_opt=max_coverage_opt,
+        key_layer_flag=key_layer_flag,
+        outline_method_opt=outline_method_opt,
+    )
+    _override_project_background(
+        project,
+        background_flag=background_flag,
+        background_threshold=background_threshold,
+        explicit_background_method=explicit_background_method,
+        background_method=background_method,
+        saturation=saturation,
+        explicit_saturation=explicit_saturation,
+        palette_adapt=palette_adapt,
+    )
+    project.image.path = input_path  # Always use CLI input path
+    return project
+
+
+def _build_project_from_args(
+    input_path: Path,
+    config: Config,
+    *,
+    pfm_name: str | None,
+    paper_spec: str | None,
+    palette_spec: str | None,
+    pen_spec: str | None,
+    pfm_settings: tuple[str, ...],
+    filter_specs: tuple[str, ...],
+    style_name: StyleName | None,
+    dpi: int,
+    resolved_output: Path | None,
+    background_flag: bool | None,
+    background_threshold: float | None,
+    background_method: Literal["global", "local"],
+    explicit_background_method: bool,
+    saturation: float,
+    explicit_saturation: bool,
+    palette_adapt: bool,
+    key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None = None,
+    no_auto_orient: bool,
+    auto_equalize_flag: bool | None,
+    equalize_levels_flag: bool | None,
+    auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
+    max_coverage_opt: float | None,
+) -> Project:
+    """Build a project from CLI flags when no project file is given."""
+    try:
+        return _resolve.build_project(
+            input_path,
+            pfm=pfm_name,
+            paper=paper_spec,
+            palette=palette_spec,
+            pen=pen_spec,
+            settings=_parse_pfm_settings(pfm_settings),
+            filters=list(filter_specs) if filter_specs else None,
+            style=style_name,
+            dpi=dpi,
+            output_path=resolved_output,
+            background=background_flag,
+            background_threshold=background_threshold,
+            background_method=background_method if explicit_background_method else None,
+            saturation=saturation if explicit_saturation else None,
+            palette_adapt=palette_adapt,
+            key_layer=key_layer_flag,
+            outline_method=outline_method_opt or "canny",
+            auto_orient=not no_auto_orient,
+            auto_equalize=True if auto_equalize_flag is None else auto_equalize_flag,
+            equalize_levels=bool(equalize_levels_flag),
+            auto_levels_clip=auto_levels_clip_opt or 0.0,
+            tone_feedback=tone_feedback_opt or 0,
+            max_coverage=0.8 if max_coverage_opt is None else max_coverage_opt,
+            default_pen=config.default_pen,
+            default_paper=config.default_paper,
+            pen_presets=config.pens,
+            paper_presets=config.papers,
+        )
+    except _resolve.ResolutionError as e:
+        raise _click_error(e) from e
+
+
+def _finalize_paper(
+    project: Project,
+    margins: float | tuple[float, float, float, float] | None,
+    fit_mode: Literal["fit", "fill", "none"] | None,
+    paper_spec: str | None,
+) -> None:
+    """Apply margin and fit overrides, then check the paper has room to draw."""
+    if margins is not None:
+        project.paper.margin_mm = margins
+    if fit_mode is not None:
+        project.paper.fit = fit_mode
+    margin_hint = "--margin" if margins is not None else "--paper" if paper_spec else "paper"
+    _check_drawable_area(project.paper, margin_hint)
+
+
+def _run_conversion(
+    input_path: Path,
+    project: Project,
+    *,
+    no_vpype: bool,
     vpype_path: str,
-    reporter: StageReporter,
-    max_resolution_px: int | None = None,
-    no_downscale: bool = False,
-) -> list[list[LineString]]:
-    """Draw every pen and return its optimized lines, in pen order."""
-    pens = project.palette
-    use_palette = len(pens) > 1
-    use_background = (
-        project.image.background if project.image.background is not None else use_palette
-    )
-    saturation_active = use_palette and (
-        project.image.saturation != NO_BOOST_FACTOR or project.image.palette_adapt
-    )
-    use_key_layer = project.image.key_layer if project.image.key_layer is not None else use_palette
-
-    # Step 1: Load image and plan the working resolution. Placement is derived
-    # from the source size so the drawing rectangle does not move when the
-    # working image is downscaled.
-    reporter.start("Loading image")
-    image = load_image(project.image.path, auto_orient=project.image.auto_orient)
-    source_size_px = image.size
-    origin_x_mm, origin_y_mm = project.paper.drawable_origin_mm
-    fit_mode = project.paper.fit
-    image_placement = fit_image_placement(
-        image_size_px=source_size_px,
-        area_width_mm=project.paper.drawable_width_mm,
-        area_height_mm=project.paper.drawable_height_mm,
-        image_dpi=project.image.dpi,
-        offset_x_mm=origin_x_mm,
-        offset_y_mm=origin_y_mm,
-        mode=fit_mode,
-    )
-    clip_rect = (
-        ImagePlacement(
-            origin_x_mm,
-            origin_y_mm,
-            project.paper.drawable_width_mm,
-            project.paper.drawable_height_mm,
-        )
-        if fit_mode == "fill"
-        else None
-    )
-    resolution = plan_working_resolution(
-        source_size_px,
-        project.paper,
-        pens[0].width_mm,
-        max_longest_px=max_resolution_px,
-    )
-    if no_downscale:
-        resolution = replace(resolution, target_size_px=source_size_px, scale=1.0)
-    downscaling = resolution.target_size_px != source_size_px
-    reporter.set_total_stages(
-        5 + int(downscaling) + int(use_background) + int(saturation_active) + int(use_key_layer)
-    )
-    reporter.finish()
-
-    working_width, working_height = resolution.target_size_px
-    reporter.message(
-        f"Working resolution: {working_width}x{working_height} px "
-        f"(source {source_size_px[0]}x{source_size_px[1]} px, scale {resolution.scale:.3f})"
-    )
-
-    # Step 2: Downscale to the working resolution, only when it changes the image.
-    if downscaling:
-        reporter.start("Downscaling image")
-    working_image = apply_working_resolution(image, resolution)
-    if downscaling:
-        reporter.finish()
-    working_size_px = working_image.size
-
-    # Auto levels run once on the whole working image, before separation, so
-    # every palette channel shares one luminance range and explicit -f filters
-    # keep their current meaning.
-    if project.image.auto_equalize:
-        working_image = auto_equalize(working_image)
-
-    if use_background:
-        reporter.start("Masking paper background")
-        masked = mask_background(
-            working_image,
-            threshold=project.image.background_threshold,
-            method=project.image.background_method,
-        )
-        working_image = masked.image
-        reporter.finish()
-        reporter.message(
-            f"Paper colour: {masked.paper_color} ({project.image.background_method} method); "
-            f"masked {masked.masked_percent:.1f}% of pixels as no ink"
-        )
-
-    # Chroma boost runs on the masked working image. A single pen has no colour
-    # decision to make, so both paths are silent no-ops there.
-    if saturation_active:
-        if project.image.saturation != NO_BOOST_FACTOR:
-            factor = project.image.saturation
-            reporter.start("Boosting saturation")
-            working_image = boost_saturation(working_image, factor)
-            reporter.finish()
-            mode = "manual"
-        else:
-            reporter.start("Adapting saturation to palette")
-            factor = adapt_saturation(working_image, pens)
-            reporter.finish()
-            if factor != NO_BOOST_FACTOR:
-                working_image = boost_saturation(working_image, factor)
-            mode = "palette-adapted"
-        reporter.message(f"Saturation factor: {factor:.2f} ({mode})")
-
-    # The key pass traces the working colour image once, before separation, so
-    # it sees the same masking and chroma boost as the palette channels.
-    key_lines: list[LineString] = []
-    if use_key_layer:
-        reporter.start("Tracing key edges")
-        key_lines = key_layer_strokes(working_image)
-        reporter.finish()
-
-    # Step 3: Split before filtering, so the default grayscale filter cannot
-    # throw away the colour needed to choose a pen.
-    reporter.start("Applying filters")
-    pen_images = separate_palette(working_image, pens)
-    filtered_by_pen = [project.image.filters.apply(image) for _, image in pen_images]
-    reporter.finish()
-
-    # Step 4: Run the PFM once per pen, with settings in working-image pixels.
-    reporter.start("Generating lines (PFM)")
-    pfm_fn, _ = get_pfm(project.pfm.pfm_type)
-    pfm_settings = project.pfm.to_typed_settings()
-    if use_palette and isinstance(pfm_settings, SketchLinesSettings):
-        legacy = {
-            "max_fill": 80.0,
-            "line_density": 0.75,
-            "tone_coverage": 1.0,
-            "tone_exponent": 1.0,
-            "texture_limit": 0.0,
-        }
-        updates = {
-            key: value for key, value in legacy.items() if key not in pfm_settings.model_fields_set
-        }
-        if updates:
-            pfm_settings = pfm_settings.model_copy(update=updates)
-    # Hatch, Patch Hatch, TSP, Squiggle and Engraving need the physical scale, which the
-    # serialisable settings do not
-    # carry. A palette rotates the angle set per pen so colour layers do not
-    # sit exactly on top of one another; a single pen keeps the original angles.
-    pixels_per_mm = working_width / image_placement.width
-    lines_by_pen: list[list[LineString]] = []
-    for index, image in enumerate(filtered_by_pen):
-        pen_settings = pfm_settings
-        pfm_kwargs: dict[str, object] = {}
-        if isinstance(
-            pen_settings,
-            (HatchSettings, PatchHatchSettings, TSPSettings, SquiggleSettings, EngravingSettings),
-        ):
-            if use_palette and isinstance(pen_settings, HatchSettings):
-                pen_settings = with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
-            elif use_palette and isinstance(pen_settings, PatchHatchSettings):
-                pen_settings = with_layer_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
-            pfm_kwargs = {
-                "pixels_per_mm": pixels_per_mm,
-                "pen_width_mm": pens[index].width_mm,
-            }
-        lines_by_pen.append(
-            draw_styled_lines(image, pfm_fn, pen_settings, project.style, pfm_kwargs)
-        )
-    reporter.finish()
-
-    drawing_pens = order_pens_for_drawing(pens)
-    position_by_id = {id(pen): index for index, pen in enumerate(pens)}
-    lines_by_pen = [lines_by_pen[position_by_id[id(pen)]] for pen in drawing_pens]
-    pens = drawing_pens
-
-    # In palette mode the key strokes share the near-black pen, which drawing
-    # order puts last. A single pen or a palette without black gets its own
-    # appended "key" pen so the edges land in a separate final layer.
-    if use_key_layer:
-        if use_palette and pens and is_near_black_pen(pens[-1]):
-            lines_by_pen[-1] = [*lines_by_pen[-1], *key_lines]
-        else:
-            key_pen = Pen(
-                name="key",
-                width_mm=min(pen.width_mm for pen in pens),
-                color="#000000",
+    max_resolution_px: int | None,
+    no_downscale: bool,
+    quiet: bool,
+) -> None:
+    """Run the conversion pipeline and report stages and the result on stderr."""
+    # Report to stderr so stdout stays clean for pipelines and agents. The
+    # console is created here so its terminal detection sees the current stderr.
+    reporter = StageReporter(Console(stderr=True), quiet=quiet)
+    try:
+        with reporter:
+            convert(
+                input_path,
+                project=project,
+                dpi=project.image.dpi,
+                output=project.output_path,
+                use_vpype=not no_vpype,
+                vpype_path=vpype_path,
+                max_resolution_px=max_resolution_px,
+                no_downscale=no_downscale,
+                reporter=reporter,
             )
-            pens = [*pens, key_pen]
-            lines_by_pen = [*lines_by_pen, key_lines]
+    except ImageLoadError as e:
+        raise click.ClickException(f"Image load error: {e}") from e
+    except Exception as e:
+        raise click.ClickException(f"Conversion failed: {e}") from e
 
-    if not any(lines_by_pen):
-        reporter.message("Warning: No lines generated", style="yellow")
-        return [[] for _ in pens]
-
-    # Step 5: Optimize geometry per pen; never merge or sort across pens.
-    reporter.start("Optimizing geometry")
-    strokes_by_pen = [
-        optimize(
-            lines,
-            project.paper,
-            simplify_tol_mm=0.1,
-            merge_angle_deg=5.0,
-            merge_dist_mm=0.5,
-        )
-        for lines in lines_by_pen
-    ]
-    reporter.finish()
-
-    # Step 6: Export. vpype optimises geometry one pen at a time; penpath writes
-    # the SVG on both paths so the millimetre layout is identical.
-    reporter.start("Exporting SVG")
-    if use_vpype:
-        try:
-            strokes_mm_by_pen = optimize_with_vpype(
-                strokes_by_pen,
-                project.paper,
-                pens,
-                vpype_path,
-                image_placement,
-                working_size_px,
-                clip_rect,
-            )
-            write_penpath_svg(
-                [
-                    [LineString(stroke.polyline) for stroke in strokes]
-                    for strokes in strokes_mm_by_pen
-                ],
-                project.paper,
-                pens,
-                project.output_path,
-                image_placement,
-                resolution,
-                fit_mode,
-                clip_rect,
-            )
-        except FileNotFoundError:
-            reporter.message(
-                "vpype not found, falling back to direct SVG export "
-                '(install it with: pip install "penpath[vpype]")',
-                style="yellow",
-                markup=False,
-            )
-            export_pen_layers(
-                strokes_by_pen,
-                project.paper,
-                pens,
-                project.output_path,
-                image_placement,
-                working_size_px,
-                resolution,
-                fit_mode,
-                clip_rect,
-            )
-    else:
-        export_pen_layers(
-            strokes_by_pen,
-            project.paper,
-            pens,
-            project.output_path,
-            image_placement,
-            working_size_px,
-            resolution,
-            fit_mode,
-            clip_rect,
-        )
-
-    reporter.finish()
-    return strokes_by_pen
+    reporter.summary()
+    reporter.message(f"[green]✓[/green] SVG saved to: {project.output_path}")
 
 
 @click.command(name="convert")
@@ -763,6 +489,45 @@ def _run_convert_pipeline(
     "auto_equalize_flag",
     default=None,
     help="Normalize tonal range before drawing (default: on; use --no-auto-equalize to keep tones)",
+)
+@click.option(
+    "--max-coverage",
+    "max_coverage_opt",
+    type=click.FloatRange(0.0, 1.0, min_open=True),
+    default=None,
+    help=(
+        "Largest share of the paper ink may cover where the image is black, measured "
+        "with the pen width (default: 0.8; 1 turns the cap off)"
+    ),
+)
+@click.option(
+    "--tone-feedback",
+    "tone_feedback_opt",
+    type=click.IntRange(0, 3),
+    default=None,
+    help=(
+        "Correction passes that compare the plotted ink with the image's tone and "
+        "redraw with the difference fixed (default: 0 = off; 1 is usually enough)"
+    ),
+)
+@click.option(
+    "--auto-levels-clip",
+    "auto_levels_clip_opt",
+    type=click.FloatRange(0.0, 10.0),
+    default=None,
+    help=(
+        "Percent of pixels ignored at each end when auto equalize measures the range "
+        "(default: 0; 0.5 ignores a few extreme pixels so flat photos get stretched)"
+    ),
+)
+@click.option(
+    "--equalize-levels/--no-equalize-levels",
+    "equalize_levels_flag",
+    default=None,
+    help=(
+        "Equalise the image onto the drawing algorithm's own tone steps, so every "
+        "step gets the same share of inked pixels (default: off)"
+    ),
 )
 @click.option(
     "--background/--no-background",
@@ -849,6 +614,28 @@ def _run_convert_pipeline(
     help="Trace a final black edge layer (default: on with --palette, off for a single pen)",
 )
 @click.option(
+    "--remove-background",
+    "remove_background_opt",
+    type=click.Choice(["people", "any"]),
+    is_flag=False,
+    flag_value="people",
+    default=None,
+    help=(
+        "Remove the photo's background with a local model first (optional ml extra), "
+        "keeping the people, or any main subject with --remove-background=any"
+    ),
+)
+@click.option(
+    "--outline-method",
+    "outline_method_opt",
+    type=click.Choice(["canny", "fdog"]),
+    default=None,
+    help=(
+        "Edge detector for the key layer and --style outline: canny (default) or fdog "
+        "(flow-based Difference of Gaussians: more connected inner lines on portraits)"
+    ),
+)
+@click.option(
     "--paper",
     "paper_spec",
     help="Paper preset or inline 'WIDTHxHEIGHT[,MARGINS]' (one margin or top,right,bottom,left)",
@@ -913,6 +700,10 @@ def convert_cmd(
     filter_specs: tuple[str, ...],
     no_auto_orient: bool,
     auto_equalize_flag: bool | None,
+    equalize_levels_flag: bool | None,
+    auto_levels_clip_opt: float | None,
+    tone_feedback_opt: int | None,
+    max_coverage_opt: float | None,
     background_flag: bool | None,
     background_threshold: float | None,
     background_method: Literal["global", "local"],
@@ -924,6 +715,8 @@ def convert_cmd(
     pen_spec: str | None,
     palette_spec: str | None,
     key_layer_flag: bool | None,
+    outline_method_opt: Literal["canny", "fdog"] | None,
+    remove_background_opt: Literal["people", "any"] | None,
     paper_spec: str | None,
     margin_spec: str | None,
     fit_mode: Literal["fit", "fill", "none"] | None,
@@ -940,177 +733,99 @@ def convert_cmd(
     INPUT_PATH: Path to input image (PNG, JPG, TIFF, BMP)
     OUTPUT_PATH: Output SVG path (default: <input>_plot.svg beside input)
     """
-    if max_resolution_px is not None and max_resolution_px <= 0:
-        raise click.BadParameter(
-            "must be a positive number of pixels", param_hint="--max-resolution"
-        )
-
-    if background_threshold is not None and (
-        not math.isfinite(background_threshold) or background_threshold < 0
-    ):
-        raise click.BadParameter(
-            "must be a finite, non-negative Lab distance", param_hint="--background-threshold"
-        )
-
-    explicit_background_method = (
-        ctx.get_parameter_source("background_method") is ParameterSource.COMMANDLINE
+    (
+        explicit_background_method,
+        explicit_saturation,
+        margins,
+        resolved_output,
+    ) = _validate_convert_args(
+        ctx,
+        input_path,
+        output_path,
+        output_option,
+        margin_spec,
+        max_resolution_px,
+        background_threshold,
+        saturation,
+        pen_spec,
+        palette_spec,
     )
-    explicit_saturation = ctx.get_parameter_source("saturation") is ParameterSource.COMMANDLINE
-    if not math.isfinite(saturation) or not 0.0 <= saturation <= 3.0:
-        raise click.BadParameter("must be a finite number in [0, 3]", param_hint="--saturation")
-
-    if pen_spec is not None and palette_spec is not None:
-        raise click.UsageError(
-            "Options --pen and --palette are mutually exclusive: use one or the other."
-        )
-
-    margins = (
-        _parse_margin_parts(margin_spec.split(","), "--margin") if margin_spec is not None else None
-    )
-
-    resolved_output = _resolve_output_path(input_path, output_path, output_option)
 
     # Load config
     config = load_config(config_path)
 
-    # If project file provided, load it and override with CLI flags
     if project_path:
-        try:
-            project = load_yaml(project_path)
-        except ProjectLoadError as e:
-            raise click.ClickException(f"Failed to load project: {e}") from e
-
-        # Override with CLI flags
-        if filter_specs:
-            project.image.filters = _build_filter_pipeline(list(filter_specs))
-        if style_name is not None:
-            project.style = style_name
-        if pfm_name or pfm_settings or style_name:
-            parsed_settings = _parse_pfm_settings(pfm_settings)
-            project.pfm = _resolve_pfm(
-                pfm_name,
-                parsed_settings,
-                style_name,
-                base_pfm=project.pfm if not (pfm_name or style_name) else None,
-            )
-        if pen_spec:
-            project.pen = _resolve_pen(pen_spec, config)
-        if palette_spec:
-            _apply_palette(project, _resolve_palette(palette_spec))
-        if paper_spec:
-            project.paper = _resolve_paper(paper_spec, config)
-        if resolved_output:
-            project.output_path = resolved_output
-        if dpi != 300:
-            project.image.dpi = dpi
-        if no_auto_orient:
-            project.image.auto_orient = False
-        if auto_equalize_flag is not None:
-            project.image.auto_equalize = auto_equalize_flag
-        if background_flag is not None:
-            project.image.background = background_flag
-        if key_layer_flag is not None:
-            project.image.key_layer = key_layer_flag
-        if background_threshold is not None:
-            project.image.background_threshold = background_threshold
-            if background_flag is None:
-                project.image.background = True
-        if explicit_background_method:
-            project.image.background_method = background_method
-            if background_flag is None:
-                project.image.background = True
-        if explicit_saturation:
-            project.image.saturation = saturation
-            project.image.palette_adapt = False
-        elif palette_adapt:
-            project.image.palette_adapt = True
-            project.image.saturation = 1.0
-        project.image.path = input_path  # Always use CLI input path
+        project = _load_project_with_overrides(
+            project_path,
+            input_path,
+            config,
+            filter_specs=filter_specs,
+            style_name=style_name,
+            pfm_name=pfm_name,
+            pfm_settings=pfm_settings,
+            pen_spec=pen_spec,
+            palette_spec=palette_spec,
+            paper_spec=paper_spec,
+            resolved_output=resolved_output,
+            dpi=dpi,
+            no_auto_orient=no_auto_orient,
+            auto_equalize_flag=auto_equalize_flag,
+            equalize_levels_flag=equalize_levels_flag,
+            auto_levels_clip_opt=auto_levels_clip_opt,
+            tone_feedback_opt=tone_feedback_opt,
+            max_coverage_opt=max_coverage_opt,
+            background_flag=background_flag,
+            key_layer_flag=key_layer_flag,
+            outline_method_opt=outline_method_opt,
+            background_threshold=background_threshold,
+            explicit_background_method=explicit_background_method,
+            background_method=background_method,
+            saturation=saturation,
+            explicit_saturation=explicit_saturation,
+            palette_adapt=palette_adapt,
+        )
     else:
-        # Build project from CLI flags and config
-        if not filter_specs:
-            # Default filter pipeline: grayscale
-            filter_pipeline = FilterPipeline()
-            filter_pipeline.add_step("grayscale", method="luminance")
-        else:
-            filter_pipeline = _build_filter_pipeline(list(filter_specs))
-
-        if palette_spec:
-            palette = _resolve_palette(palette_spec)
-            pen = None
-            pens = palette.pens
-            palette_name = palette.name if palette.name in list_palettes() else None
-        else:
-            pen = _resolve_pen(pen_spec, config)
-            pens = []
-            palette_name = None
-
-        paper = _resolve_paper(paper_spec, config)
-        pfm = _resolve_pfm(pfm_name, _parse_pfm_settings(pfm_settings), style_name)
-        output = _determine_output_path(
-            input_path, str(resolved_output) if resolved_output else None
-        )
-        if background_flag is not None:
-            background = background_flag
-        elif palette_spec:
-            background = True
-        else:
-            background = background_threshold is not None or explicit_background_method
-
-        project = Project(
-            image=ImageRef(
-                path=input_path,
-                filters=filter_pipeline,
-                dpi=dpi,
-                auto_orient=not no_auto_orient,
-                auto_equalize=True if auto_equalize_flag is None else auto_equalize_flag,
-                background=background,
-                background_threshold=(
-                    DEFAULT_BACKGROUND_THRESHOLD
-                    if background_threshold is None
-                    else background_threshold
-                ),
-                background_method=background_method,
-                saturation=saturation,
-                palette_adapt=palette_adapt and not explicit_saturation,
-                key_layer=key_layer_flag,
-            ),
-            paper=paper,
-            pen=pen,
-            pens=pens,
-            palette_name=palette_name,
-            pfm=pfm,
-            style=style_name,
-            output_path=output,
+        project = _build_project_from_args(
+            input_path,
+            config,
+            pfm_name=pfm_name,
+            paper_spec=paper_spec,
+            palette_spec=palette_spec,
+            pen_spec=pen_spec,
+            pfm_settings=pfm_settings,
+            filter_specs=filter_specs,
+            style_name=style_name,
+            dpi=dpi,
+            resolved_output=resolved_output,
+            background_flag=background_flag,
+            background_threshold=background_threshold,
+            background_method=background_method,
+            explicit_background_method=explicit_background_method,
+            saturation=saturation,
+            explicit_saturation=explicit_saturation,
+            palette_adapt=palette_adapt,
+            key_layer_flag=key_layer_flag,
+            outline_method_opt=outline_method_opt,
+            no_auto_orient=no_auto_orient,
+            auto_equalize_flag=auto_equalize_flag,
+            equalize_levels_flag=equalize_levels_flag,
+            auto_levels_clip_opt=auto_levels_clip_opt,
+            tone_feedback_opt=tone_feedback_opt,
+            max_coverage_opt=max_coverage_opt,
         )
 
-    if margins is not None:
-        project.paper.margin_mm = margins
-    if fit_mode is not None:
-        project.paper.fit = fit_mode
-    margin_hint = "--margin" if margins is not None else "--paper" if paper_spec else "paper"
-    _check_drawable_area(project.paper, margin_hint)
-
-    # Report to stderr so stdout stays clean for pipelines and agents. The
-    # console is created here so its terminal detection sees the current stderr.
-    reporter = StageReporter(Console(stderr=True), quiet=quiet)
-    try:
-        with reporter:
-            _run_convert_pipeline(
-                project,
-                not no_vpype,
-                vpype_path,
-                reporter,
-                max_resolution_px=max_resolution_px,
-                no_downscale=no_downscale,
-            )
-    except ImageLoadError as e:
-        raise click.ClickException(f"Image load error: {e}") from e
-    except Exception as e:
-        raise click.ClickException(f"Conversion failed: {e}") from e
-
-    reporter.summary()
-    reporter.message(f"[green]✓[/green] SVG saved to: {project.output_path}")
+    if remove_background_opt is not None:
+        project.image.remove_background = remove_background_opt
+    _finalize_paper(project, margins, fit_mode, paper_spec)
+    _run_conversion(
+        input_path,
+        project,
+        no_vpype=no_vpype,
+        vpype_path=vpype_path,
+        max_resolution_px=max_resolution_px,
+        no_downscale=no_downscale,
+        quiet=quiet,
+    )
 
 
 __all__ = ["convert_cmd"]

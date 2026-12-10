@@ -35,9 +35,10 @@ class TestOutlineSettings:
         assert settings.min_length == 12.0
         assert settings.simplify_tolerance == 1.0
         assert settings.seed is None
+        assert settings.edge_method == "canny"
 
     @pytest.mark.parametrize(
-        "field,value",
+        ("field", "value"),
         [
             ("blur_sigma", -0.1),
             ("blur_sigma", 10.1),
@@ -56,6 +57,13 @@ class TestOutlineSettings:
             ("min_length", 10001.0),
             ("simplify_tolerance", -0.1),
             ("simplify_tolerance", 101.0),
+            ("edge_method", "sobel"),
+            ("fdog_sigma", 0.4),
+            ("fdog_sigma", 5.1),
+            ("fdog_tau", 0.0),
+            ("fdog_tau", 1.0),
+            ("fdog_flow", -0.1),
+            ("fdog_flow", 10.1),
         ],
     )
     def test_out_of_range_values_are_rejected(self, field: str, value: object) -> None:
@@ -157,3 +165,51 @@ class TestOutlineStrokes:
         default = outline_strokes(image, OutlineSettings())
         blurred = outline_strokes(image, OutlineSettings(blur_sigma=3.0))
         assert [list(line.coords) for line in default] != [list(line.coords) for line in blurred]
+
+
+class TestFdog:
+    def test_finds_a_thin_dark_line_and_nothing_on_flat_paper(self) -> None:
+        import numpy as np
+
+        from penpath.core.drawing.outline import fdog_edges
+
+        flat = np.ones((64, 64))
+        assert not fdog_edges(flat).any()
+        line = flat.copy()
+        line[:, 30:32] = 0.0
+        edges = fdog_edges(line)
+        assert edges[:, 28:34].mean() > 0.5
+        assert not edges[:, :20].any()
+        assert not edges[:, 44:].any()
+
+    def test_outline_strokes_with_fdog_trace_a_shape(self) -> None:
+        settings = OutlineSettings(edge_method="fdog", min_length=10.0, min_component_pixels=10)
+        lines = outline_strokes(_rectangle(), settings)
+        assert lines
+        total = sum(line.length for line in lines)
+        assert total > 0.8 * 4 * 80  # most of the rectangle's perimeter
+        for line in lines:
+            for x, y in line.coords:
+                assert 0 <= x <= 127 and 0 <= y <= 127
+
+    def test_fdog_is_deterministic(self) -> None:
+        settings = OutlineSettings(edge_method="fdog")
+        first = outline_strokes(_rectangle(), settings)
+        second = outline_strokes(_rectangle(), settings)
+        assert [line.coords[:] for line in first] == [line.coords[:] for line in second]
+
+    def test_key_layer_and_style_use_the_method(self) -> None:
+        from penpath.core.drawing.key_layer import key_layer_strokes
+        from penpath.core.styles import STYLE_PRESETS, draw_styled_lines
+
+        image = _rectangle()
+        expected = outline_strokes(
+            image, STYLE_PRESETS["outline"].outline.model_copy(update={"edge_method": "fdog"})
+        )
+        assert [ln.coords[:] for ln in key_layer_strokes(image, "fdog")] == [
+            ln.coords[:] for ln in expected
+        ]
+        styled = draw_styled_lines(
+            image, lambda *_a, **_k: [], object(), "outline", outline_method="fdog"
+        )
+        assert [ln.coords[:] for ln in styled] == [ln.coords[:] for ln in expected]

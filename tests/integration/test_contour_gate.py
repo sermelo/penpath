@@ -22,9 +22,12 @@ from contour_gate import (
     ContourReport,
     print_measurement_table,
 )
+from gate_cli import run_gate_convert
 from PIL import Image
 
 from penpath.cli.main import main as cli_main
+
+pytestmark = pytest.mark.slow
 
 EDGE_ALIGNMENT_MIN = 0.60
 COVERAGE_WIDTH_MIN = 0.60
@@ -99,13 +102,10 @@ def test_user_can_convert_santa_and_preview_a_plot(tmp_path: Path) -> None:
     svg_path = tmp_path / "santa.svg"
     png_path = tmp_path / "santa.png"
     runner = CliRunner()
-    converted = runner.invoke(
-        cli_main,
+    converted = run_gate_convert(
+        REFERENCE_DIR / "santa.jpg",
+        svg_path,
         [
-            "convert",
-            str(REFERENCE_DIR / "santa.jpg"),
-            "-o",
-            str(svg_path),
             "--pfm",
             "contour_portrait",
             "--paper",
@@ -119,6 +119,7 @@ def test_user_can_convert_santa_and_preview_a_plot(tmp_path: Path) -> None:
             "--no-vpype",
             "--quiet",
         ],
+        config_dir=tmp_path,
     )
     assert converted.exit_code == 0, converted.output
     previewed = runner.invoke(

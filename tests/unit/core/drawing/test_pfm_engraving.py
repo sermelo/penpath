@@ -143,3 +143,63 @@ def test_convert_cli(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert "<path" in output.read_text() or "<polyline" in output.read_text()
+
+
+def _disc_depth(path: Path, size: tuple[int, int] = (120, 120)) -> Path:
+    """Depth map: a near dome (a half sphere, white at the top) on a far background."""
+    rows, cols = np.mgrid[0 : size[1], 0 : size[0]]
+    radius_sq = ((cols - size[0] / 2) ** 2 + (rows - size[1] / 2) ** 2) / 40.0**2
+    dome = np.sqrt(np.clip(1.0 - radius_sq, 0.0, 1.0))
+    Image.fromarray(np.rint(dome * 255).astype(np.uint8)).save(path)
+    return path
+
+
+def test_ridge_needs_a_depth_map() -> None:
+    with pytest.raises(ValidationError, match="needs a depth map"):
+        EngravingSettings(layout="ridge")
+
+
+def test_ridge_with_flat_depth_matches_straight(tmp_path: Path) -> None:
+    flat = tmp_path / "flat.png"
+    Image.new("L", (120, 120), 128).save(flat)
+    straight = _draw(_grey(90), angle=0.0)
+    ridge = _draw(_grey(90), angle=0.0, layout="ridge", depth=str(flat))
+    assert [line.coords[:] for line in ridge] == [line.coords[:] for line in straight]
+
+
+def test_ridge_bends_lines_over_near_forms(tmp_path: Path) -> None:
+    depth = _disc_depth(tmp_path / "d.png")
+    ridge = _draw(_grey(90), angle=0.0, layout="ridge", depth=str(depth), ridge_height=5.0)
+    # Straight lines at angle 0 are horizontal; over the disc they bend.
+    spans = [max(y for _, y in line.coords) - min(y for _, y in line.coords) for line in ridge]
+    assert max(spans) > 3.0
+
+
+def test_ridge_shift_slope_stays_under_the_cap(tmp_path: Path) -> None:
+    from penpath.core.drawing.pfm_engraving import _ridge_shift
+
+    depth = _disc_depth(tmp_path / "d.png")
+    settings = EngravingSettings(
+        layout="ridge", depth=str(depth), ridge_height=5.0, ridge_slope=0.5
+    )
+    shift = _ridge_shift(settings, (120, 120), (240, 240), PX_PER_MM * 2)
+    grad_y, grad_x = np.gradient(shift)
+    assert float(np.hypot(grad_x, grad_y).max()) <= 0.5 * 1.1
+    assert float(shift.max()) > 5.0  # the disc still stands out
+
+
+def test_ridge_convert_cli_with_coverage_cap(tmp_path: Path) -> None:
+    source = tmp_path / "grey.png"
+    _grey(90).convert("RGB").save(source)
+    depth = _disc_depth(tmp_path / "d.png")
+    output = tmp_path / "out.svg"
+    # The default coverage cap calibrates on a square test patch; ridge must
+    # not try to read the photo's depth map there.
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert", str(source), "-o", str(output), "--no-vpype", "--pfm", "engraving",
+            "-s", "layout=ridge", "-s", f"depth={depth}", "--paper", "a5",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output

@@ -247,6 +247,10 @@ class TestInfoPFMs:
             "tsp",
             "squiggle",
             "engraving",
+            "flow_hatch",
+            "property_hatch",
+            "depth_blend_hatch",
+            "pen_and_ink",
         }
         assert rows["sketch_lines"]["settings_model"] == "SketchLinesSettings"
         assert rows["sketch_lines"]["presets"]  # legacy bare names still listed
@@ -254,6 +258,7 @@ class TestInfoPFMs:
         assert squares["settings_model"] == "SketchSquaresSettings"
         assert squares["default_settings"]["grid_angle"] == 45.0
         assert squares["preset_ids"] == [
+            "sketch_squares:clean",
             "sketch_squares:coarse",
             "sketch_squares:crosshatch-grid",
             "sketch_squares:fine",

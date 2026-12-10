@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import click
 import numpy as np
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from numpy.typing import NDArray
 from PIL import Image
 from scipy.ndimage import binary_dilation
@@ -25,7 +25,6 @@ from shapely import LineString
 from skimage.color import rgb2gray
 from skimage.feature import canny
 
-from penpath.cli.main import main as cli_main
 from penpath.core import get_image_placement, get_svg_paper_size, parse_svg_strokes
 
 if TYPE_CHECKING:
@@ -198,13 +197,10 @@ def convert_preset(
     output: Path,
 ) -> None:
     """Convert one reference with a built-in contour preset through the real CLI."""
-    result = CliRunner().invoke(
-        cli_main,
+    result = run_gate_convert(
+        image_path,
+        output,
         [
-            "convert",
-            str(image_path),
-            "-o",
-            str(output),
             "--pfm",
             preset,
             "--paper",
@@ -218,7 +214,7 @@ def convert_preset(
             "--no-vpype",
             "--quiet",
         ],
-        env={"XDG_CONFIG_HOME": str(output.parent / "config")},
+        config_dir=output.parent,
     )
     if result.exit_code != 0:
         raise RuntimeError(

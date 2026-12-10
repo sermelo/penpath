@@ -1,5 +1,6 @@
-"""Integration test for full pipeline: photo → filter → sketch lines → geometry
-optimize → vpype → penpath SVG.
+"""Integration test for the full pipeline.
+
+Photo -> filter -> sketch lines -> geometry optimize -> vpype -> penpath SVG.
 
 These tests check plumbing, not image quality, so they draw a small synthetic
 image with coarse Sketch Lines settings. Every stage and assertion stays.

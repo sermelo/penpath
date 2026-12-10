@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from PIL import Image
 from sketch_squares_gate import (
     PRESETS,
@@ -25,6 +26,8 @@ from sketch_squares_gate import (
 )
 
 from penpath.cli.main import main as cli_main
+
+pytestmark = pytest.mark.slow
 
 DARK_RECALL_MIN = 0.19
 INK_PRECISION_MIN = 0.67
@@ -120,13 +123,10 @@ def test_user_can_convert_and_preview_every_preset(tmp_path: Path) -> None:
     for preset in PRESETS:
         svg_path = tmp_path / f"santa_{preset}.svg"
         png_path = tmp_path / f"santa_{preset}.png"
-        converted = runner.invoke(
-            cli_main,
+        converted = run_gate_convert(
+            REFERENCE_DIR / "santa.jpg",
+            svg_path,
             [
-                "convert",
-                str(REFERENCE_DIR / "santa.jpg"),
-                "-o",
-                str(svg_path),
                 "--pfm",
                 f"sketch_squares:{preset}",
                 "-s",
@@ -136,6 +136,7 @@ def test_user_can_convert_and_preview_every_preset(tmp_path: Path) -> None:
                 "--no-vpype",
                 "--quiet",
             ],
+            config_dir=tmp_path,
         )
         assert converted.exit_code == 0, converted.output
         previewed = runner.invoke(

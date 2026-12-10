@@ -137,14 +137,14 @@ class Paper(BaseModel):
 
     @property
     def margins_mm(self) -> tuple[float, float, float, float]:
-        """Return the four margins in ``(top, right, bottom, left)`` order."""
+        """The four margins in ``(top, right, bottom, left)`` order."""
         if isinstance(self.margin_mm, tuple):
             return self.margin_mm
         return (self.margin_mm, self.margin_mm, self.margin_mm, self.margin_mm)
 
     @property
     def drawable_origin_mm(self) -> tuple[float, float]:
-        """Return the drawable area's top-left corner as (left, top) in paper millimetres."""
+        """The drawable area's top-left corner as (left, top) in paper millimetres."""
         top, _, _, left = self.margins_mm
         return (left, top)
 
@@ -180,9 +180,33 @@ class ImageRef(BaseModel):
         Apply the image's EXIF orientation when loading. True by default;
         false keeps the stored pixel orientation, so old project files load
         with rotation applied.
+    remove_background : {"people", "any"} | None
+        Remove the photo's background with a local model before drawing
+        (:mod:`penpath.core.image.cutout`, optional ``ml`` extra): ``people``
+        keeps the people, ``any`` the main subject. The background becomes
+        blank paper. None (the default) keeps the photo as it is.
     auto_equalize : bool
         Stretch the working image's luminance range to 0-255 once, before
         palette separation. True by default; old project files load as true.
+    equalize_levels : bool
+        Equalise each pen's image onto the drawing algorithm's own tone steps
+        just before drawing, so every step gets about the same share of the
+        inked pixels (see ``penpath.core.drawing.tone_targets``). False by
+        default.
+    auto_levels_clip : float
+        Percent of pixels ignored at each end when auto equalize measures the
+        tonal range (0 - 10, default 0 = darkest and lightest pixel). 0.5
+        makes it robust to a few extreme pixels.
+    tone_feedback : int
+        Correction passes (0 - 3, default 0 = off): after drawing, the real ink
+        (pen-wide strokes, blurred) is compared with the image's tone and the
+        image is darkened or lightened where they differ before drawing again
+        (see ``penpath.core.coverage.tone_feedback``).
+    max_coverage : float
+        Largest share of the paper ink may cover where the source is black,
+        measured with the pen width (0 - 1, default 0.8). Lighter tones scale
+        down in proportion; 1.0 turns the cap off. See
+        :mod:`penpath.core.coverage`.
     background : bool | None
         Mask paper-level pixels before palette separation. ``None`` follows
         the mode: on for a palette, off for a single pen, so old project files
@@ -205,13 +229,22 @@ class ImageRef(BaseModel):
         Trace a final black layer of edge/contour strokes on top of the colour
         layers. ``None`` follows the mode: on with more than one pen, off for a
         single pen. Old project files load as ``None``, so they keep one layer.
+    outline_method : {"canny", "fdog"}
+        Edge detector for the key layer and the ``outline`` style
+        (:class:`penpath.core.drawing.outline.OutlineSettings.edge_method`).
+        Default ``canny``.
     """
 
     path: Path
     filters: FilterPipeline
     dpi: int = Field(default=300, ge=72, le=2400)
     auto_orient: bool = True
+    remove_background: Literal["people", "any"] | None = None
     auto_equalize: bool = True
+    equalize_levels: bool = False
+    auto_levels_clip: float = Field(default=0.0, ge=0.0, le=10.0, allow_inf_nan=False)
+    tone_feedback: int = Field(default=0, ge=0, le=3)
+    max_coverage: float = Field(default=0.8, gt=0.0, le=1.0, allow_inf_nan=False)
     background: bool | None = None
     background_threshold: float = Field(
         default=DEFAULT_BACKGROUND_THRESHOLD, ge=0.0, allow_inf_nan=False
@@ -220,6 +253,7 @@ class ImageRef(BaseModel):
     saturation: float = Field(default=1.0, ge=0.0, le=3.0, allow_inf_nan=False)
     palette_adapt: bool = False
     key_layer: bool | None = None
+    outline_method: Literal["canny", "fdog"] = "canny"
 
     @field_validator("path")
     @classmethod

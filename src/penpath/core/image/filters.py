@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 
 import numpy as np
+from numpy.typing import NDArray
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 _WIDE_RANGE_MIN_SPAN = 224
@@ -29,21 +31,29 @@ class DitherMethod(StrEnum):
     ORDERED = "ordered"
 
 
-def auto_equalize(image: Image.Image) -> Image.Image:
-    """Stretch the image's luminance range to 0-255 (linear auto levels).
+def auto_equalize(image: Image.Image, clip_percent: float = 0.0) -> Image.Image:
+    """Stretch the image's luminance range to 0-255 (robust linear auto levels).
 
-    The range is measured with the same BT.601 luminance as :func:`grayscale`.
-    One lookup table maps ``[lo, hi]`` to ``[0, 255]`` and is applied to every
-    colour channel; an alpha channel is copied through unchanged. A copy is
-    returned unchanged when the image already spans 0-255, when its range is
-    narrower than 16 levels (blank or near-uniform input), or when it already
-    spans at least 7/8 of 0-255 (224 levels), where the largest possible
-    stretch is 255/224 and a calibrated plot is left undisturbed.
+    The range is measured with the same BT.601 luminance as :func:`grayscale`,
+    as the ``clip_percent`` and ``100 - clip_percent`` percentiles. With the
+    default 0 these are the single darkest and lightest pixel (the original
+    behaviour); with ``clip_percent=0.5`` a few
+    extreme pixels (a dark speck, a specular highlight, which nearly every
+    JPEG photo has) no longer hide a flat photo's narrow range. One lookup table maps
+    ``[lo, hi]`` to ``[0, 255]`` (clipping the few pixels outside) and is
+    applied to every colour channel; an alpha channel is copied through
+    unchanged. A copy is returned unchanged when the measured range is
+    narrower than 16 levels (blank or near-uniform input) or already spans at
+    least 7/8 of 0-255 (224 levels), where the largest possible stretch is
+    255/224 and a calibrated plot is left undisturbed.
 
     Parameters
     ----------
     image : PIL.Image.Image
         Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    clip_percent : float, optional
+        Percent of pixels ignored at each end when measuring the range
+        (0 - 10). Default 0.
 
     Returns
     -------
@@ -55,6 +65,8 @@ def auto_equalize(image: Image.Image) -> Image.Image:
     TypeError
         If the mode is not ``L``, ``LA``, ``RGB`` or ``RGBA``.
     """
+    if not 0.0 <= clip_percent <= 10.0:
+        raise ValueError(f"clip_percent must be in 0 - 10, got {clip_percent}")
     if image.mode not in ("L", "LA", "RGB", "RGBA"):
         raise TypeError(
             "auto_equalize supports L, LA, RGB and RGBA images, got "
@@ -63,16 +75,17 @@ def auto_equalize(image: Image.Image) -> Image.Image:
 
     arr = np.asarray(image)
     if image.mode in ("L", "LA"):
-        luminance = arr if image.mode == "L" else arr[:, :, 0]
-        lo = int(luminance.min())
-        hi = int(luminance.max())
+        luminance = (arr if image.mode == "L" else arr[:, :, 0]).astype(np.float32)
     else:
         rgb = arr[:, :, :3].astype(np.float32)
         luminance = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
-        lo = int(np.floor(luminance.min()))
-        hi = int(np.ceil(luminance.max()))
+    low_value, high_value = np.percentile(
+        luminance, [clip_percent, 100.0 - clip_percent], method="nearest"
+    )
+    lo = int(np.floor(low_value))
+    hi = int(np.ceil(high_value))
 
-    if (lo == 0 and hi == 255) or hi - lo < 16 or hi - lo >= _WIDE_RANGE_MIN_SPAN:
+    if hi - lo < 16 or hi - lo >= _WIDE_RANGE_MIN_SPAN:
         return image.copy()
 
     scale = 255.0 / (hi - lo)
@@ -447,10 +460,418 @@ def gamma(image: Image.Image, gamma: float = 1.0) -> Image.Image:
 
     if image.mode == "L":
         return image.point(table)
-    elif image.mode in ("RGB", "RGBA"):
+    if image.mode in ("RGB", "RGBA"):
         return image.point(table * (3 if image.mode == "RGB" else 4))
-    else:
-        return image.convert("RGB").point(table * 3).convert(image.mode)
+    return image.convert("RGB").point(table * 3).convert(image.mode)
+
+
+def _on_luminance(
+    image: Image.Image, transform: Callable[[Image.Image], Image.Image]
+) -> Image.Image:
+    """Apply a greyscale ``transform`` to the image's luminance, keeping colour."""
+    if image.mode == "L":
+        return transform(image)
+    if image.mode == "LA":
+        lightness, la_alpha = image.split()
+        return Image.merge("LA", (transform(lightness), la_alpha))
+    rgba_alpha = image.getchannel("A") if image.mode == "RGBA" else None
+    y, cb, cr = image.convert("RGB").convert("YCbCr").split()
+    result = Image.merge("YCbCr", (transform(y), cb, cr)).convert("RGB")
+    if rgba_alpha is not None:
+        result.putalpha(rgba_alpha)
+    return result
+
+
+def equalize(image: Image.Image) -> Image.Image:
+    """Global histogram equalisation of the luminance.
+
+    Spreads the image's grey levels so every level is about equally used,
+    which brings out mid-tone detail in flat or low-contrast photos. Colour
+    images are equalised on their luminance (YCbCr), so hues do not shift.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+
+    Returns
+    -------
+    PIL.Image.Image
+        The equalised image, same mode.
+    """
+    from PIL import ImageOps
+
+    return _on_luminance(image, ImageOps.equalize)
+
+
+def clahe(image: Image.Image, clip_limit: float = 0.01, tiles: int = 8) -> Image.Image:
+    """Local contrast equalisation (CLAHE) of the luminance.
+
+    Contrast Limited Adaptive Histogram Equalization evens out contrast
+    region by region, so detail in both shadows and highlights shows, while
+    ``clip_limit`` stops it from amplifying noise in flat areas.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    clip_limit : float
+        Contrast limit, 0 - 1 (default 0.01). Higher means stronger local
+        contrast and more noise.
+    tiles : int
+        Number of regions across the longest side (2 - 64, default 8).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The equalised image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If ``clip_limit`` or ``tiles`` is out of range.
+    """
+    if not 0.0 < clip_limit <= 1.0:
+        raise ValueError(f"clip_limit must be in (0, 1], got {clip_limit}")
+    if not 2 <= int(tiles) <= 64:
+        raise ValueError(f"tiles must be in 2 - 64, got {tiles}")
+    from skimage.exposure import equalize_adapthist
+
+    def transform(gray: Image.Image) -> Image.Image:
+        values = np.asarray(gray, dtype=np.float64) / 255.0
+        kernel = max(8, round(max(values.shape) / int(tiles)))
+        out = equalize_adapthist(values, kernel_size=kernel, clip_limit=clip_limit)
+        return Image.fromarray(np.clip(np.rint(np.asarray(out) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def bilateral(
+    image: Image.Image, sigma_color: float = 0.08, sigma_space: float = 2.0
+) -> Image.Image:
+    """Edge-preserving smoothing of the luminance (bilateral filter).
+
+    Averages each pixel with neighbours of similar grey only, so flat areas
+    (skin, sky, water) lose their noise and texture while edges stay sharp.
+    Hatching then draws calm tone in flat areas instead of scattered marks.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    sigma_color : float
+        Grey difference (0 - 1 of the full range) still averaged together,
+        in (0, 1] (default 0.08). Larger values smooth across weaker edges.
+    sigma_space : float
+        Neighbourhood size in working-image pixels, in (0, 20] (default 2.0).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The smoothed image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 0.0 < sigma_color <= 1.0:
+        raise ValueError(f"sigma_color must be in (0, 1], got {sigma_color}")
+    if not 0.0 < sigma_space <= 20.0:
+        raise ValueError(f"sigma_space must be in (0, 20], got {sigma_space}")
+    from skimage.restoration import denoise_bilateral
+
+    def transform(gray: Image.Image) -> Image.Image:
+        values = np.asarray(gray, dtype=np.float64) / 255.0
+        out = denoise_bilateral(values, sigma_color=sigma_color, sigma_spatial=sigma_space)
+        return Image.fromarray(np.clip(np.rint(np.asarray(out) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def tone_range(image: Image.Image, white_cut: float = 0.0, black_lift: float = 0.0) -> Image.Image:
+    """Keep highlights as paper and lift the deepest shadows.
+
+    Works on darkness ``d = 1 - L/255``: darkness below ``white_cut`` becomes
+    paper, and the rest is stretched linearly so black ends at
+    ``1 - black_lift``. Keeping a little paper in the shadows stops dense
+    hatching from merging into a flat black patch that hides edges, and
+    cutting near-whites leaves glare and lit surfaces open.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    white_cut : float
+        Darkness (0 - 0.5) at or below which the result is paper (default 0).
+    black_lift : float
+        How much lighter black becomes, 0 - 0.5 (default 0).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The remapped image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 0.0 <= white_cut <= 0.5:
+        raise ValueError(f"white_cut must be in [0, 0.5], got {white_cut}")
+    if not 0.0 <= black_lift <= 0.5:
+        raise ValueError(f"black_lift must be in [0, 0.5], got {black_lift}")
+
+    def transform(gray: Image.Image) -> Image.Image:
+        darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+        stretched = np.clip((darkness - white_cut) / (1.0 - white_cut), 0.0, 1.0)
+        mapped = stretched * (1.0 - black_lift)
+        return Image.fromarray(np.clip(np.rint((1.0 - mapped) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def indication(
+    image: Image.Image, strength: float = 0.7, reach: float = 25.0, light: float = 0.5
+) -> Image.Image:
+    """Fade light tones away from edges, as pen-and-ink illustrators do.
+
+    "Indication" (Winkenbach and Salesin): an illustrator hatches near
+    contours, shadows and focal edges, and lets strokes fade out across lit
+    surfaces, so empty paper reads as light. Darkness ``d`` below ``light``
+    is reduced the farther the pixel is from an edge (Canny on the
+    luminance): ``d * (1 - strength * far * lightness)``, where ``far`` grows
+    from 0 at an edge to 1 at ``reach`` pixels and ``lightness`` is 1 for
+    white and 0 at ``light``. Dark tones are never touched.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    strength : float
+        How much light tones fade far from edges, 0 - 1 (default 0.7).
+    reach : float
+        Distance in working-image pixels over which the fade builds up,
+        in (0, 500] (default 25).
+    light : float
+        Darkness (0 - 1) below which tones may fade (default 0.5).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The faded image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 0.0 <= strength <= 1.0:
+        raise ValueError(f"strength must be in [0, 1], got {strength}")
+    if not 0.0 < reach <= 500.0:
+        raise ValueError(f"reach must be in (0, 500], got {reach}")
+    if not 0.0 < light <= 1.0:
+        raise ValueError(f"light must be in (0, 1], got {light}")
+    from scipy import ndimage  # type: ignore[import-untyped]
+    from skimage.feature import canny
+
+    def transform(gray: Image.Image) -> Image.Image:
+        values = np.asarray(gray, dtype=np.float64) / 255.0
+        edges = canny(values, sigma=2.0)  # type: ignore[no-untyped-call]
+        if edges.any():
+            distance = ndimage.distance_transform_edt(~edges)
+        else:
+            distance = np.full(values.shape, reach)
+        far = np.clip(np.asarray(distance, dtype=np.float64) / reach, 0.0, 1.0)
+        darkness = 1.0 - values
+        lightness = np.clip((light - darkness) / light, 0.0, 1.0)
+        faded = darkness * (1.0 - strength * far * lightness)
+        return Image.fromarray(np.clip(np.rint((1.0 - faded) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def depth_fade(
+    image: Image.Image, depth: str = "", strength: float = 0.6, softness: float = 0.03
+) -> Image.Image:
+    """Lighten what is far, so the near subject stands out (needs a depth map).
+
+    The depth map (``depth``: a greyscale image of the same photo, near =
+    white, see :mod:`penpath.core.image.depth`) is split into near subject and
+    far background (:func:`~penpath.core.image.depth.subject_mask`), and the
+    background's darkness is multiplied by ``1 - strength``. Near dark
+    objects keep all their tone; a busy background stops competing with the
+    subject and costs less ink. Works with every PFM, since it only changes
+    the image they get.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    depth : str
+        Path of the depth map. Required.
+    strength : float
+        How much the background lightens, 0 - 1 (default 0.6; 1 = paper).
+    softness : float
+        Width of the near/far transition in depth units (0 - 1 of the map's
+        range), in (0, 0.5] (default 0.03).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The faded image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If ``depth`` is missing or a parameter is out of range.
+    penpath.core.image.depth.DepthMapError
+        If the depth map cannot be read or does not match the image's shape.
+    """
+    if not depth:
+        raise ValueError("depth_fade needs a depth map: depth_fade:depth=PATH")
+    if not 0.0 <= strength <= 1.0:
+        raise ValueError(f"strength must be in [0, 1], got {strength}")
+    if not 0.0 < softness <= 0.5:
+        raise ValueError(f"softness must be in (0, 0.5], got {softness}")
+    from penpath.core.image.depth import load_depth, subject_mask
+
+    near = subject_mask(load_depth(depth, image.size), softness)
+    keep = 1.0 - strength * (1.0 - near)
+
+    def transform(gray: Image.Image) -> Image.Image:
+        darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+        faded = darkness * keep
+        return Image.fromarray(np.clip(np.rint((1.0 - faded) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+_KUWAHARA_SECTORS = 8
+# Smooth sector weight cos^8(d/2) around each sector's centre angle, written as
+# a cosine series so the kernel loop accumulates 9 angular moments instead of
+# 8 sectors (about 2x faster); the 8 sector weights sum to a constant.
+_KUWAHARA_HARMONICS = (0.2734375, 0.4375, 0.21875, 0.0625, 0.0078125)
+
+
+def kuwahara(image: Image.Image, radius: float = 4.0, sharpness: float = 8.0) -> Image.Image:
+    """Anisotropic Kuwahara filter: smooths flat areas, keeps edges and their direction.
+
+    After Kyprianidis, Kang and Doellner (2009). The local structure tensor
+    gives each pixel an orientation and how strongly it is oriented; the
+    filter window becomes an ellipse stretched along the edge (up to twice
+    ``radius`` long, half as wide) and is split into 8 overlapping sectors.
+    Each sector's mean is weighted by how uniform the sector is, so a pixel
+    takes the value of the side of an edge it belongs to: noise and texture
+    in skin, sky or water flatten into calm tone while boundaries stay sharp
+    and directional strokes (hair, grain) stay directional. Compared with
+    ``bilateral`` it removes more texture and gives a painterly, flat look.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    radius : float
+        Window radius in working-image pixels, in [1, 12] (default 4). Time
+        grows with its square: about 2 - 6 s per working image at 4.
+    sharpness : float
+        How strongly uniform sectors win, in [1, 20] (default 8); higher keeps
+        edges crisper, lower blends more.
+
+    Returns
+    -------
+    PIL.Image.Image
+        The filtered image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range.
+    """
+    if not 1.0 <= radius <= 12.0:
+        raise ValueError(f"radius must be in [1, 12], got {radius}")
+    if not 1.0 <= sharpness <= 20.0:
+        raise ValueError(f"sharpness must be in [1, 20], got {sharpness}")
+
+    def transform(gray: Image.Image) -> Image.Image:
+        values = np.asarray(gray, dtype=np.float32) / 255.0
+        result = _anisotropic_kuwahara(values, radius, sharpness)
+        return Image.fromarray(np.clip(np.rint(result * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def _anisotropic_kuwahara(
+    values: NDArray[np.float32], radius: float, sharpness: float
+) -> NDArray[np.float32]:
+    """Filter a 0-1 greyscale array (see :func:`kuwahara`)."""
+    import math
+
+    from penpath.core.drawing.flow_field import structure_tensor
+
+    height, width = values.shape
+    jxx, jyy, jxy = structure_tensor(values.astype(np.float64), 2.0)
+    trace = jxx + jyy
+    spread = np.sqrt((jxx - jyy) ** 2 + 4.0 * jxy * jxy)
+    anisotropy = np.where(trace > 1e-12, spread / np.maximum(trace, 1e-12), 0.0)
+    gradient_angle = 0.5 * np.arctan2(2.0 * jxy, jxx - jyy)
+    cos_a = np.cos(gradient_angle).astype(np.float32)
+    sin_a = np.sin(gradient_angle).astype(np.float32)
+    # Ellipse semi-axes: across the edge r / (1 + A), along it r * (1 + A).
+    inv_across = ((1.0 + anisotropy) / radius).astype(np.float32)
+    inv_along = (1.0 / (radius * (1.0 + anisotropy))).astype(np.float32)
+    reach = math.ceil(2.0 * radius)
+    padded = np.pad(values, reach, mode="reflect")
+    # moments[f, j]: f = weight, weight * I, weight * I^2; j = 1, cos t, sin t,
+    # cos 2t, sin 2t, ..., sin 4t of the offset's angle t in the ellipse frame.
+    moments = np.zeros((3, 9, height, width), dtype=np.float32)
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            if dx * dx + dy * dy > reach * reach:
+                continue
+            across = (cos_a * dx + sin_a * dy) * inv_across
+            along = (cos_a * dy - sin_a * dx) * inv_along
+            rho2 = across * across + along * along
+            weight = np.where(rho2 <= 1.0, np.exp(-2.0 * rho2), 0.0).astype(np.float32)
+            if not weight.any():
+                continue
+            pixel = padded[reach + dy : reach + dy + height, reach + dx : reach + dx + width]
+            weighted = (weight, weight * pixel, weight * pixel * pixel)
+            if dx == 0 and dy == 0:
+                for index, term in enumerate(weighted):
+                    moments[index, 0] += term
+                continue
+            inverse = 1.0 / np.sqrt(np.maximum(rho2, 1e-12))
+            c1, s1 = across * inverse, along * inverse
+            c2, s2 = c1 * c1 - s1 * s1, 2.0 * c1 * s1
+            c3, s3 = c2 * c1 - s2 * s1, s2 * c1 + c2 * s1
+            c4, s4 = c2 * c2 - s2 * s2, 2.0 * c2 * s2
+            harmonics = (c1, s1, c2, s2, c3, s3, c4, s4)
+            for index, term in enumerate(weighted):
+                moments[index, 0] += term
+                for order, harmonic in enumerate(harmonics, start=1):
+                    moments[index, order] += term * harmonic
+    numerator = np.zeros((height, width), dtype=np.float32)
+    denominator = np.zeros((height, width), dtype=np.float32)
+    for sector in range(_KUWAHARA_SECTORS):
+        centre = 2.0 * math.pi * sector / _KUWAHARA_SECTORS
+        coefficients = [_KUWAHARA_HARMONICS[0]]
+        for order in range(1, 5):
+            coefficients += [
+                _KUWAHARA_HARMONICS[order] * math.cos(order * centre),
+                _KUWAHARA_HARMONICS[order] * math.sin(order * centre),
+            ]
+        total, first, second = (
+            sum(coefficient * moments[index, j] for j, coefficient in enumerate(coefficients))
+            for index in range(3)
+        )
+        total = np.maximum(total, 1e-12)
+        mean = first / total
+        deviation = np.sqrt(np.maximum(second / total - mean * mean, 0.0))
+        uniform = 1.0 / (1.0 + (255.0 * deviation) ** sharpness)
+        numerator += uniform * mean
+        denominator += uniform
+    return np.asarray(numerator / np.maximum(denominator, 1e-30), dtype=np.float32)
 
 
 def invert(image: Image.Image) -> Image.Image:
@@ -472,13 +893,12 @@ def invert(image: Image.Image) -> Image.Image:
         g = ImageOps.invert(g)
         b = ImageOps.invert(b)
         return Image.merge("RGBA", (r, g, b, a))
-    elif image.mode == "LA":
+    if image.mode == "LA":
         lightness, a = image.split()
         lightness = ImageOps.invert(lightness)
         return Image.merge("LA", (lightness, a))
-    elif image.mode == "RGB" or image.mode == "L":
+    if image.mode == "RGB" or image.mode == "L":
         return ImageOps.invert(image)
-    else:
-        rgb = image.convert("RGB")
-        inverted = ImageOps.invert(rgb)
-        return inverted.convert(image.mode)
+    rgb = image.convert("RGB")
+    inverted = ImageOps.invert(rgb)
+    return inverted.convert(image.mode)

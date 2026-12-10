@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+import math
+from typing import TYPE_CHECKING, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -54,6 +55,22 @@ class OutlineSettings(BaseModel):
     simplify_tolerance : float
         Shapely simplification tolerance in image pixels (0 - 100). Zero keeps
         every skeleton pixel.
+    edge_method : {"canny", "fdog"}
+        ``canny`` (default): scikit-image's Canny detector on the blurred image.
+        ``fdog``: flow-based Difference of Gaussians (Kang, Lee and Chui 2007):
+        a DoG across the local edge direction, smoothed along the edge flow,
+        so lines follow features as connected strokes; it finds more inner
+        lines (eyes, glasses, folds) on portraits. ``blur_sigma``,
+        ``edge_sigma`` and the Canny thresholds are not used by ``fdog``.
+    fdog_sigma : float
+        For ``fdog``: scale of the DoG across the edge in pixels (0.5 - 5);
+        larger finds broader, fewer lines. Default 2.0.
+    fdog_tau : float
+        For ``fdog``: edge threshold (0.01 - 0.99); higher keeps fainter
+        lines. Default 0.5.
+    fdog_flow : float
+        For ``fdog``: how far the response is smoothed along the edge flow, in
+        pixels (0 - 10); 0 turns the flow smoothing off. Default 3.0.
     seed : int | None
         Accepted for symmetry with the other drawing settings. The tracer is
         fully deterministic and uses no randomness, so the seed has no effect.
@@ -67,26 +84,131 @@ class OutlineSettings(BaseModel):
     min_component_pixels: int = Field(default=12, ge=1, le=10000)
     min_length: float = Field(default=12.0, ge=1.0, le=10000.0)
     simplify_tolerance: float = Field(default=1.0, ge=0.0, le=100.0)
+    edge_method: Literal["canny", "fdog"] = "canny"
+    fdog_sigma: float = Field(default=2.0, ge=0.5, le=5.0)
+    fdog_tau: float = Field(default=0.5, ge=0.01, le=0.99)
+    fdog_flow: float = Field(default=3.0, ge=0.0, le=10.0)
     seed: int | None = None
 
     def model_post_init(self, __context: object) -> None:
+        """Reject settings whose paired limits are in the wrong order."""
         if self.high_threshold <= self.low_threshold:
             raise ValueError("high_threshold must be greater than low_threshold")
 
 
+_FDOG_RHO = 0.99
+"""Weight of the surround Gaussian in the DoG (Kang et al.: 0.99)."""
+_FDOG_SURROUND = 1.6
+"""Surround Gaussian sigma as a multiple of the centre sigma (Marr-Hildreth)."""
+_FDOG_STEEPNESS = 40.0
+"""Steepness of the tanh threshold on 0 - 1 grey values."""
+
+
+def _gauss(offset: float, sigma: float) -> float:
+    return math.exp(-offset * offset / (2.0 * sigma * sigma)) / (math.sqrt(2.0 * math.pi) * sigma)
+
+
+def fdog_edges(
+    gray: NDArray[np.float64],
+    sigma: float = 2.0,
+    *,
+    tau: float = 0.5,
+    flow_sigma: float = 3.0,
+    tensor_sigma: float = 2.0,
+) -> NDArray[np.bool_]:
+    """Flow-based Difference-of-Gaussians edge map (Kang, Lee and Chui 2007).
+
+    The edge flow comes from the shared structure tensor
+    (:mod:`penpath.core.drawing.flow_field`). At every pixel a 1-D DoG is
+    sampled across the flow (centre ``sigma``, surround ``1.6 sigma``,
+    surround weight 0.99), then that response is averaged with a Gaussian of
+    ``flow_sigma`` along the flow curve, followed step by step in both
+    directions. A pixel is an edge where the smoothed response is negative
+    (the dark side of a step, or a dark line) and ``1 + tanh(40 H) < tau``.
+
+    Parameters
+    ----------
+    gray : numpy.ndarray
+        2-D luminance in ``[0, 1]``.
+    sigma : float
+        Centre sigma of the DoG across the edge, in pixels.
+    tau : float
+        Threshold in ``(0, 1)``; higher keeps fainter lines.
+    flow_sigma : float
+        Sigma of the smoothing along the flow, in pixels; 0 skips it.
+    tensor_sigma : float
+        Smoothing of the structure tensor that gives the flow, in pixels.
+
+    Returns
+    -------
+    numpy.ndarray
+        Boolean edge map, the shape of ``gray``.
+    """
+    from scipy import ndimage  # type: ignore[import-untyped]
+
+    from penpath.core.drawing.flow_field import structure_tensor, tensor_orientation
+
+    height, width = gray.shape
+    jxx, jyy, jxy = structure_tensor(gray, tensor_sigma)
+    angle, _ = tensor_orientation(jxx, jyy, jxy)
+    tangent_x, tangent_y = np.cos(angle), np.sin(angle)
+    rows, cols = np.mgrid[0:height, 0:width].astype(np.float64)
+
+    surround = _FDOG_SURROUND * sigma
+    reach = math.ceil(3.0 * surround)
+    response = np.zeros((height, width))
+    for offset in range(-reach, reach + 1):
+        weight = _gauss(offset, sigma) - _FDOG_RHO * _gauss(offset, surround)
+        # Across the edge is the tangent turned by 90 degrees: (-ty, tx).
+        sample = ndimage.map_coordinates(
+            gray, [rows + offset * tangent_x, cols - offset * tangent_y], order=1, mode="nearest"
+        )
+        response += weight * sample
+
+    if flow_sigma > 0.0:
+        total = _gauss(0.0, flow_sigma)
+        smoothed = total * response
+        steps = math.ceil(2.0 * flow_sigma)
+        for direction in (1.0, -1.0):
+            row, col = rows.copy(), cols.copy()
+            step_x, step_y = direction * tangent_x, direction * tangent_y
+            for step in range(1, steps + 1):
+                row += step_y
+                col += step_x
+                weight = _gauss(step, flow_sigma)
+                smoothed += weight * ndimage.map_coordinates(
+                    response, [row, col], order=1, mode="nearest"
+                )
+                total += weight
+                next_x = ndimage.map_coordinates(tangent_x, [row, col], order=0, mode="nearest")
+                next_y = ndimage.map_coordinates(tangent_y, [row, col], order=0, mode="nearest")
+                # The tangent's sign is arbitrary: keep walking the same way.
+                flip = np.where(next_x * step_x + next_y * step_y < 0.0, -1.0, 1.0)
+                step_x, step_y = next_x * flip, next_y * flip
+        response = smoothed / total
+    return np.asarray(
+        (response < 0.0) & (1.0 + np.tanh(_FDOG_STEEPNESS * response) < tau), dtype=np.bool_
+    )
+
+
 def _edge_skeleton(gray: NDArray[np.float64], settings: OutlineSettings) -> NDArray[np.bool_]:
     """Detect, close, thin and clean image edges into a one-pixel skeleton."""
-    if settings.blur_sigma > 0.0:
-        gray = gaussian(  # type: ignore[no-untyped-call]
-            gray, sigma=settings.blur_sigma, preserve_range=True
+    if settings.edge_method == "fdog":
+        edges = fdog_edges(
+            gray, settings.fdog_sigma, tau=settings.fdog_tau, flow_sigma=settings.fdog_flow
         )
-    edges = canny(  # type: ignore[no-untyped-call]
-        gray,
-        sigma=settings.edge_sigma,
-        low_threshold=settings.low_threshold,
-        high_threshold=settings.high_threshold,
-        use_quantiles=False,
-    )
+    else:
+        if settings.blur_sigma > 0.0:
+            gray = gaussian(  # type: ignore[no-untyped-call]
+                gray, sigma=settings.blur_sigma, preserve_range=True
+            )
+        edges = canny(  # type: ignore[no-untyped-call]
+            gray,
+            sigma=settings.edge_sigma,
+            low_threshold=settings.low_threshold,
+            high_threshold=settings.high_threshold,
+            use_quantiles=False,
+        )
     if settings.close_radius > 0:
         footprint = disk(settings.close_radius)  # type: ignore[no-untyped-call]
         edges = closing(edges, footprint)
@@ -155,15 +277,17 @@ def _trace_skeleton(skeleton: NDArray[np.bool_]) -> list[list[tuple[int, int]]]:
     degrees = {pixel: _degree(pixel, pixels) for pixel in pixels}
     paths: list[list[tuple[int, int]]] = []
 
-    for start in sorted(pixel for pixel, degree in degrees.items() if degree == 1):
+    # Trace from line ends first, then junctions, then whatever is left
+    # (closed loops). Each trace removes its pixels, so the membership check
+    # must run as the loop goes and these cannot be comprehensions.
+    starts = [
+        *sorted(pixel for pixel, degree in degrees.items() if degree == 1),
+        *sorted(pixel for pixel, degree in degrees.items() if degree >= 3),
+        *sorted(pixels),
+    ]
+    for start in starts:
         if start in pixels:
-            paths.append(_trace_path(start, pixels, degrees))
-    for start in sorted(pixel for pixel, degree in degrees.items() if degree >= 3):
-        if start in pixels:
-            paths.append(_trace_path(start, pixels, degrees))
-    for start in sorted(pixels):
-        if start in pixels:
-            paths.append(_trace_path(start, pixels, degrees))
+            paths.append(_trace_path(start, pixels, degrees))  # ruff: ignore[manual-list-comprehension]
 
     return paths
 
@@ -172,7 +296,8 @@ def outline_strokes(image: Image.Image, settings: OutlineSettings) -> list[LineS
     """Extract clean contour strokes from an image, in image pixel coordinates.
 
     The image is converted to greyscale, smoothed, and passed through
-    scikit-image's Canny detector. The edge pixels are closed, thinned to a
+    scikit-image's Canny detector (or :func:`fdog_edges` with
+    ``edge_method="fdog"``). The edge pixels are closed, thinned to a
     one-pixel skeleton and stripped of small specks before a deterministic walk
     chains them into polylines. Each polyline is simplified with Shapely,
     clamped to the image bounds, and dropped when it degenerates or is shorter
@@ -223,4 +348,4 @@ def outline_strokes(image: Image.Image, settings: OutlineSettings) -> list[LineS
     return lines
 
 
-__all__ = ["OutlineSettings", "outline_strokes"]
+__all__ = ["OutlineSettings", "fdog_edges", "outline_strokes"]

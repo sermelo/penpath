@@ -46,12 +46,8 @@ class StageReporter:
         self._progress: Progress | None = None
         self._task_id: TaskID | None = None
 
-    @property
-    def uses_bar(self) -> bool:
-        """Whether a live progress bar is active (stderr is a terminal)."""
-        return self._progress is not None
-
     def __enter__(self) -> Self:
+        """Start the live progress bar when stderr is a terminal."""
         if not self._quiet and self._console.is_terminal:
             self._progress = Progress(
                 SpinnerColumn(),
@@ -72,6 +68,7 @@ class StageReporter:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        """Stop the progress bar, if one is shown."""
         if self._progress is not None:
             self._progress.__exit__(exc_type, exc_value, traceback)
             self._progress = None

@@ -28,7 +28,9 @@ from pydantic import BaseModel, Field, field_validator
 from shapely import LineString, MultiPoint, Polygon, voronoi_polygons
 from shapely.affinity import scale as scale_geometry
 from shapely.geometry import box
-from skimage.filters import gaussian
+
+from penpath.core.drawing.common import check_scale, darkness_map
+from penpath.core.drawing.flow_field import orientation_field, structure_tensor
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -36,6 +38,8 @@ if TYPE_CHECKING:
 _EPS = 1e-9
 _COHERENCE_MIN = 0.25
 """Below this structure-tensor coherence a patch has no clear direction."""
+_FILL_CONFIDENCE_MIN = 0.05
+"""With ``direction_fill``, below this filled-in confidence a patch stays random."""
 
 
 class PatchHatchSettings(BaseModel):
@@ -73,6 +77,12 @@ class PatchHatchSettings(BaseModel):
         image (structure tensor); patches with no clear direction get a
         random angle. When false every patch gets a random angle. Default
         True.
+    direction_fill : bool
+        With ``follow_edges``, give patches with no clear direction of their
+        own the direction of the clear areas around them (filled orientation
+        field, see :func:`penpath.core.drawing.flow_field.orientation_field`)
+        instead of a random angle; only patches far from any clear direction
+        stay random. Default False.
     angle_jitter : float
         Seeded random change of each patch's base direction, in degrees
         (0 - 90). Default 12.0.
@@ -111,6 +121,7 @@ class PatchHatchSettings(BaseModel):
     thresholds: tuple[float, ...] | None = None
     layer_angles: tuple[float, ...] = (0.0, 60.0, 120.0, 90.0)
     follow_edges: bool = True
+    direction_fill: bool = False
     angle_jitter: float = Field(default=12.0, ge=0.0, le=90.0)
     overlap: float = Field(default=0.0, ge=0.0, le=1.0)
     edge_jitter: float = Field(default=0.5, ge=0.0)
@@ -219,12 +230,6 @@ class _Cell:
     size: float
 
 
-def _darkness(image: Image.Image) -> NDArray[np.float64]:
-    """Return darkness ``1 - L/255`` of the image as float64."""
-    gray = image.convert("L") if image.mode != "L" else image
-    return 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
-
-
 def _quadtree_cells(
     darkness: NDArray[np.float64],
     max_px: float,
@@ -252,32 +257,12 @@ def _quadtree_cells(
         block = darkness[y0:y1, x0:x1]
         half = cell.size / 2.0
         if half >= min_px - _EPS and float(block.std()) > detail:
-            for dy in (0.0, half):
-                for dx in (0.0, half):
-                    stack.append(_Cell(cell.x0 + dx, cell.y0 + dy, half))
+            stack.extend(
+                _Cell(cell.x0 + dx, cell.y0 + dy, half) for dy in (0.0, half) for dx in (0.0, half)
+            )
         else:
             cells.append(cell)
     return cells
-
-
-def _structure_tensor(
-    darkness: NDArray[np.float64], sigma_px: float
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Return the smoothed structure tensor components Jxx, Jyy, Jxy."""
-
-    def blur(values: NDArray[np.float64], sigma: float) -> NDArray[np.float64]:
-        result = gaussian(values, sigma=sigma, preserve_range=True)  # type: ignore[no-untyped-call]
-        return np.asarray(result, dtype=np.float64)
-
-    smooth = blur(darkness, max(0.5, sigma_px / 4.0))
-    gradients = np.gradient(smooth)
-    grad_y = np.asarray(gradients[0], dtype=np.float64)
-    grad_x = np.asarray(gradients[1], dtype=np.float64)
-    return (
-        blur(grad_x * grad_x, sigma_px),
-        blur(grad_y * grad_y, sigma_px),
-        blur(grad_x * grad_y, sigma_px),
-    )
 
 
 def _sample(
@@ -478,18 +463,9 @@ def patch_hatch_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError(
-            "pixels_per_mm must be a positive number; pass the working image's "
-            "pixels per paper millimetre (for example 10.0)"
-        )
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError(
-            "pen_width_mm must be a positive number; pass the pen tip width in "
-            "millimetres (for example 0.3)"
-        )
+    check_scale(pixels_per_mm, pen_width_mm)
 
-    darkness = _darkness(image)
+    darkness = darkness_map(image)
     height, width = darkness.shape
     spacing_mm = max(settings.spacing, pen_width_mm)
     thresholds = (
@@ -524,7 +500,17 @@ def patch_hatch_strokes(
         polygons = [frame]
 
     sigma_px = max(1.0, settings.min_patch_size * pixels_per_mm / 2.0)
-    jxx, jyy, jxy = _structure_tensor(darkness, sigma_px)
+    jxx, jyy, jxy = structure_tensor(darkness, sigma_px)
+    field = (
+        orientation_field(
+            darkness,
+            sigma_px,
+            fill_sigma_px=settings.patch_size * pixels_per_mm,
+            coherence_min=_COHERENCE_MIN,
+        )
+        if settings.follow_edges and settings.direction_fill
+        else None
+    )
     hide_levels: list[float | None]
     if settings.join_lines:
         hide_levels = [-math.inf] * len(thresholds)
@@ -561,6 +547,8 @@ def patch_hatch_strokes(
         if settings.follow_edges and coherence >= _COHERENCE_MIN:
             gradient_angle = 0.5 * math.degrees(math.atan2(2.0 * txy, txx - tyy))
             base = gradient_angle + 90.0
+        elif field is not None and float(field.confidence[row, col]) >= _FILL_CONFIDENCE_MIN:
+            base = math.degrees(float(field.angle[row, col]))
         else:
             base = rng.uniform(0.0, 180.0)
         base += rng.uniform(-settings.angle_jitter, settings.angle_jitter)

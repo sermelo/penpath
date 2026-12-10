@@ -1,5 +1,6 @@
 """Unit tests for penpath.core.image.filters."""
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -78,7 +79,7 @@ class TestGrayscale:
         img.putpixel((1, 1), (255, 255, 255))  # White
 
         result = grayscale(img, GrayscaleMethod.LUMINANCE)
-        # Luminance: 0.299*R + 0.587*G + 0.114*B
+        # Luminance weights: 0.299 red, 0.587 green, 0.114 blue
         assert result.getpixel((0, 0)) == round(0.299 * 255)  # 76
         assert result.getpixel((1, 0)) in (149, 150)  # 150 (may be 149 due to FP)
         assert result.getpixel((0, 1)) == round(0.114 * 255)  # 29
@@ -642,3 +643,14 @@ class TestHelperFunctions:
         rgb = Image.new("RGB", (1, 1), color=(255, 128, 64))
         result = _grayscale_average(rgb)
         assert result.getpixel((0, 0)) == round((255 + 128 + 64) / 3)
+
+
+def test_auto_equalize_ignores_a_few_extreme_pixels() -> None:
+    """A flat photo with one black speck and one white highlight is stretched."""
+    row = np.linspace(110, 150, 200)
+    values = np.tile(row, (100, 1)).astype(np.uint8)
+    values[0, 0], values[0, 1] = 0, 255
+    image = Image.fromarray(values)
+    assert np.array_equal(np.asarray(auto_equalize(image)), values)  # default: unchanged
+    result = np.asarray(auto_equalize(image, clip_percent=0.5))
+    assert np.percentile(result, 1) < 20 and np.percentile(result, 99) > 235

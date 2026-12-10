@@ -21,13 +21,9 @@ PROJECT_FILE_VERSION = 1
 class ProjectLoadError(Exception):
     """Raised when a project file cannot be loaded or validated."""
 
-    pass
-
 
 class ProjectSaveError(Exception):
     """Raised when a project file cannot be saved."""
-
-    pass
 
 
 def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
@@ -69,7 +65,7 @@ def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
     return lines
 
 
-def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) -> str:
+def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) -> str:  # ruff: ignore[complex-structure]  # existing; split when next changed
     """Generate YAML string with comments for a project dictionary."""
     lines: list[str] = []
 
@@ -105,9 +101,7 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
             lines.append(f"{prefix}{key}: {dumped}")
 
     # Add header comment
-    lines.append("# penpath project file")
-    lines.append(f"# version: {PROJECT_FILE_VERSION}")
-    lines.append("")
+    lines.extend(("# penpath project file", f"# version: {PROJECT_FILE_VERSION}", ""))
 
     # Version field
     add_section("Project file format version", "version", data.get("version", PROJECT_FILE_VERSION))
@@ -239,7 +233,7 @@ def load_yaml(path: Path) -> Project:
     version = data.get("version", 1)
     if version != PROJECT_FILE_VERSION:
         # Placeholder for future version migration logic
-        data = _migrate_project(data, version)
+        data = _migrate_project(data)
 
     try:
         project = Project.model_validate(_resolve_palette_yaml(data))
@@ -291,15 +285,13 @@ def save_yaml(project: Project, path: Path) -> None:
         raise ProjectSaveError(f"Failed to write project file: {e}") from e
 
 
-def _migrate_project(data: dict[str, Any], from_version: int) -> dict[str, Any]:
-    """Migrate project data from an older version to the current version.
+def _migrate_project(data: dict[str, Any]) -> dict[str, Any]:
+    """Migrate project data to the current version.
 
     Parameters
     ----------
     data : dict
         Project data dictionary.
-    from_version : int
-        Version number of the input data.
 
     Returns
     -------

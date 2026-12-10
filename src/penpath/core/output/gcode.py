@@ -29,7 +29,11 @@ FIT_TOLERANCE_MM: Final = 0.05
 PLACEMENT_EPSILON_MM: Final = 1e-6
 DEFAULT_FRAME_MARGIN_MM: Final = 2.0
 FRAME_OVERLAP_MM: Final = 2.0
-FRAME_PAUSE_MESSAGE: Final = "Frame drawn: check paper position, press knob to plot"
+FRAME_PAUSE_MESSAGE: Final = "Frame drawn: check paper position, then resume"
+PEN_UP_MARK: Final = "penpath pen up"
+"""Comment written before ``pen.up_code`` so a preview can follow a command-driven pen."""
+PEN_DOWN_MARK: Final = "penpath pen down"
+"""Comment written before ``pen.down_code``."""
 PLACEMENT_NAMES: Final = (
     "center",
     "front-right",
@@ -203,7 +207,7 @@ def lead_in_mm(profile: MachineProfile) -> float | None:
     above down and hover is at or above touch whenever a ramp is declared.
     """
     pen = profile.pen
-    if not pen.ramp_mm or pen.z_touch is None or pen.z_hover is None:
+    if not pen.ramp_mm or pen.z_touch is None or pen.z_hover is None or pen.z_down is None:
         return None
     return pen.ramp_mm * (pen.z_hover - pen.z_touch) / (pen.z_touch - pen.z_down)
 
@@ -366,8 +370,8 @@ def _profile_values(profile: MachineProfile) -> dict[str, str]:
     lead = lead_in_mm(profile)
     lead_in = _format_mm(lead) if lead is not None else ""
     return {
-        "z_up": _format_mm(pen.z_up),
-        "z_down": _format_mm(pen.z_down),
+        "z_up": _format_mm(pen.z_up) if pen.z_up is not None else "",
+        "z_down": _format_mm(pen.z_down) if pen.z_down is not None else "",
         "z_touch": _format_mm(z_touch) if z_touch is not None else "",
         "z_hover": _format_mm(z_hover) if z_hover is not None else "",
         "ramp_mm": _format_mm(ramp) if ramp is not None else "",
@@ -400,11 +404,17 @@ def _header(
         f"page_origin={_format_mm(origin[0])}x{_format_mm(origin[1])}",
         f"usable_x={_format_mm(usable_xmin)}..{_format_mm(usable_xmax)}",
         f"usable_y={_format_mm(usable_ymin)}..{_format_mm(usable_ymax)}",
-        f"z_up={_format_mm(profile.pen.z_up)}",
     ]
-    if profile.pen.z_touch is not None:
-        fields.append(f"z_touch={_format_mm(profile.pen.z_touch)}")
-    fields.append(f"z_down={_format_mm(profile.pen.z_down)}")
+    pen = profile.pen
+    if pen.uses_commands:
+        fields.append("lift=commands")
+    else:
+        if pen.z_up is not None:
+            fields.append(f"z_up={_format_mm(pen.z_up)}")
+        if pen.z_touch is not None:
+            fields.append(f"z_touch={_format_mm(pen.z_touch)}")
+        if pen.z_down is not None:
+            fields.append(f"z_down={_format_mm(pen.z_down)}")
     return f"{profile.gcode.comment_prefix} penpath gcode " + " ".join(fields)
 
 
@@ -418,10 +428,11 @@ def _z_height(value: str | float, profile: MachineProfile) -> float:
     """Resolve a pen-change Z step to a millimetre height from the profile."""
     pen = profile.pen
     if isinstance(value, str):
-        if value == "up":
-            return pen.z_up
-        if value == "down":
-            return pen.z_down
+        if value in ("up", "down"):
+            height = pen.z_up if value == "up" else pen.z_down
+            if height is None:
+                raise GcodeError(f"pen_change step z={value} needs pen.z_{value} in the profile")
+            return height
         if value == "touch":
             if pen.z_touch is None:
                 raise GcodeError("pen_change step z=touch needs pen.z_touch in the profile")
@@ -432,6 +443,26 @@ def _z_height(value: str | float, profile: MachineProfile) -> float:
             return pen.z_hover
         raise GcodeError(f"Unknown pen_change Z height {value!r}")
     return value
+
+
+def _lift_lines(
+    profile: MachineProfile, *, down: bool, feed_z: str, values: dict[str, str]
+) -> list[str]:
+    """Return the lines that lower (``down``) or raise the pen.
+
+    A Z-lift profile moves to ``z_down``/``z_up``. A command profile writes a
+    ``penpath pen down``/``up`` comment, which the G-code preview follows, then
+    the profile's ``down_code``/``up_code`` with placeholders filled.
+    """
+    pen = profile.pen
+    if pen.uses_commands:
+        code = pen.down_code if down else pen.up_code
+        mark = PEN_DOWN_MARK if down else PEN_UP_MARK
+        return [f"{profile.gcode.comment_prefix} {mark}", *_block(code or "", values)]
+    height = pen.z_down if down else pen.z_up
+    if height is None:  # the profile validator rules this out
+        raise GcodeError("pen needs z_up and z_down, or up_code and down_code")
+    return [f"G0 Z{_format_mm(height)}{feed_z}"]
 
 
 def _xy_point(value: str | tuple[float, float], profile: MachineProfile) -> Coordinate:
@@ -456,8 +487,11 @@ def _pen_change_lines(profile: MachineProfile, values: dict[str, str]) -> list[s
     prefix = profile.gcode.comment_prefix
     lines = [f"{prefix} pen change"]
     offset_x, offset_y = profile.bed.pen_offset_mm
+    feed_z = f" F{values['feed_z']}"
     for step in profile.pen_change.steps:
-        if step.z is not None:
+        if step.z in ("up", "down") and profile.pen.uses_commands:
+            lines.extend(_lift_lines(profile, down=step.z == "down", feed_z=feed_z, values=values))
+        elif step.z is not None:
             command = "G1" if step.feed is not None else "G0"
             lines.append(
                 f"{command} Z{_format_mm(_z_height(step.z, profile))}"
@@ -586,6 +620,8 @@ def _ramped_path(
     if lead is None or ramp is None or hover is None:
         raise GcodeError("ramped landing needs pen.ramp_mm, pen.z_touch and pen.z_hover")
     down = profile.pen.z_down
+    if down is None:
+        raise GcodeError("ramped landing needs pen.z_down")
     clean = [
         point
         for index, point in enumerate(points)
@@ -651,14 +687,16 @@ def _emit_stroke(
     lines: list[str] = []
     pen_points = _pen_points(polyline, profile, page_height_mm, origin, usable)
     if pen_is_down:
-        lines.append(f"G0 Z{_format_mm(profile.pen.z_up)}{feed_z}")
+        lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=line_values))
         pen_is_down = False
     if _is_tap(pen_points):
         x, y = _nozzle(pen_points[0], profile)
-        touch = profile.pen.z_touch if profile.pen.z_touch is not None else profile.pen.z_down
         lines.append(f"G0 X{_format_mm(x)} Y{_format_mm(y)}{feed_travel}")
-        lines.append(f"G0 Z{_format_mm(touch)}{feed_z}")
-        lines.append(f"G0 Z{_format_mm(profile.pen.z_up)}{feed_z}")
+        if profile.pen.z_touch is not None and not profile.pen.uses_commands:
+            lines.append(f"G0 Z{_format_mm(profile.pen.z_touch)}{feed_z}")
+        else:
+            lines.extend(_lift_lines(profile, down=True, feed_z=feed_z, values=line_values))
+        lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=line_values))
         return lines, pen_is_down
     feed = f" F{line_values['feed_draw']}"
     lead = lead_in_mm(profile)
@@ -670,18 +708,22 @@ def _emit_stroke(
             _check_pen_point(point, profile, usable)
         first, first_z = ramp_path[0]
         first_x, first_y = _nozzle(first, profile)
-        lines.append(f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}")
-        lines.append(f"G0 Z{_format_mm(first_z)}{feed_z}")
+        lines.extend(
+            (
+                f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}",
+                f"G0 Z{_format_mm(first_z)}{feed_z}",
+            )
+        )
         for point_index, (point, z) in enumerate(ramp_path[1:]):
             x, y = _nozzle(point, profile)
             suffix = feed if point_index == 0 else ""
             lines.append(f"G1 X{_format_mm(x)} Y{_format_mm(y)} Z{_format_mm(z)}{suffix}")
-        lines.append(f"G0 Z{_format_mm(profile.pen.z_up)}{feed_z}")
+        lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=line_values))
     else:
         points = [_nozzle(point, profile) for point in pen_points]
         first_x, first_y = points[0]
         lines.append(f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}")
-        lines.append(f"G0 Z{_format_mm(profile.pen.z_down)}{feed_z}")
+        lines.extend(_lift_lines(profile, down=True, feed_z=feed_z, values=line_values))
         pen_is_down = True
         for point_index, point in enumerate(points[1:]):
             suffix = feed if point_index == 0 else ""
@@ -696,6 +738,105 @@ def _shortest_shift(low: float, high: float, target_low: float, target_high: flo
     if high > target_high:
         return target_high - high
     return 0.0
+
+
+def _fit_pen_points(
+    layers: Sequence[GcodeLayer],
+    frame_points: Sequence[Coordinate],
+    profile: MachineProfile,
+    page_height: float,
+    origin: Coordinate,
+) -> list[Coordinate]:
+    """Map the frame and every drawable stroke point to pen space."""
+    points = [_svg_to_pen(point, page_height, origin, profile) for point in frame_points]
+    points.extend(
+        _svg_to_pen(point, page_height, origin, profile)
+        for layer in layers
+        for polyline in layer.polylines
+        if len(polyline) >= 2
+        for point in polyline
+    )
+    return points
+
+
+def _fit_bounds(points: Sequence[Coordinate]) -> Bounds:
+    """Return the lower and upper corners of a set of pen-space points."""
+    return (
+        (min(point[0] for point in points), min(point[1] for point in points)),
+        (max(point[0] for point in points), max(point[1] for point in points)),
+    )
+
+
+def _fit_transform(
+    bounds: Bounds,
+    area: Bounds,
+    tolerance_mm: float,
+    profile: MachineProfile,
+) -> tuple[float, Coordinate, Coordinate] | None:
+    """Return the scale, offset and overshoot when a drawing needs fitting."""
+    (min_x, min_y), (max_x, max_y) = bounds
+    (x_lo, y_lo), (x_hi, y_hi) = area
+    overshoot = (
+        max(0.0, x_lo - min_x, max_x - x_hi),
+        max(0.0, y_lo - min_y, max_y - y_hi),
+    )
+    if overshoot[0] <= tolerance_mm and overshoot[1] <= tolerance_mm:
+        return None
+    width, height = x_hi - x_lo, y_hi - y_lo
+    if width <= 0.0 or height <= 0.0:
+        raise GcodeError(
+            f"Profile {profile.name!r} has no drawable area left after bed.margin_mm "
+            "and the ramp lead-in; use a larger drawable area"
+        )
+    drawing_width, drawing_height = max_x - min_x, max_y - min_y
+    scale = min(
+        1.0,
+        width / drawing_width if drawing_width > 0.0 else 1.0,
+        height / drawing_height if drawing_height > 0.0 else 1.0,
+    )
+    offset = (
+        _shortest_shift(scale * min_x, scale * max_x, x_lo, x_hi),
+        _shortest_shift(scale * min_y, scale * max_y, y_lo, y_hi),
+    )
+    return scale, offset, overshoot
+
+
+def _fit_point(
+    point: Coordinate,
+    scale: float,
+    offset: Coordinate,
+    page_height: float,
+    origin: Coordinate,
+    profile: MachineProfile,
+) -> Coordinate:
+    """Apply a pen-space fit transform to one SVG page point."""
+    pen_point = _svg_to_pen(point, page_height, origin, profile)
+    pen = (scale * pen_point[0] + offset[0], scale * pen_point[1] + offset[1])
+    return _pen_to_svg(pen, page_height, origin, profile)
+
+
+def _fit_layers(
+    layers: Sequence[GcodeLayer],
+    scale: float,
+    offset: Coordinate,
+    page_height: float,
+    origin: Coordinate,
+    profile: MachineProfile,
+) -> list[GcodeLayer]:
+    """Apply a pen-space fit transform to every point of every layer."""
+    return [
+        GcodeLayer(
+            layer.pen,
+            [
+                tuple(
+                    _fit_point(point, scale, offset, page_height, origin, profile)
+                    for point in polyline
+                )
+                for polyline in layer.polylines
+            ],
+        )
+        for layer in layers
+    ]
 
 
 def fit_layers_to_drawable(
@@ -750,72 +891,38 @@ def fit_layers_to_drawable(
     origin = final_placement.origin_mm
     page_height = page_size_mm[1]
     lead = lead_in_mm(profile) or 0.0
-    x_lo, x_hi = xmin + lead, xmax - lead
-    y_lo, y_hi = ymin + lead, ymax - lead
+    area = ((xmin + lead, ymin + lead), (xmax - lead, ymax - lead))
     unchanged = FitResult(layers, 1.0, (0.0, 0.0), (0.0, 0.0), False, frame)
 
     frame_points = list(frame.points(page_size_mm)) if frame is not None else []
-    pen_points = [_svg_to_pen(point, page_height, origin, profile) for point in frame_points]
-    pen_points.extend(
-        _svg_to_pen(point, page_height, origin, profile)
-        for layer in layers
-        for polyline in layer.polylines
-        if len(polyline) >= 2
-        for point in polyline
-    )
+    pen_points = _fit_pen_points(layers, frame_points, profile, page_height, origin)
     if not pen_points:
         return unchanged
-    min_x = min(point[0] for point in pen_points)
-    max_x = max(point[0] for point in pen_points)
-    min_y = min(point[1] for point in pen_points)
-    max_y = max(point[1] for point in pen_points)
-    overshoot = (
-        max(0.0, x_lo - min_x, max_x - x_hi),
-        max(0.0, y_lo - min_y, max_y - y_hi),
-    )
-    if overshoot[0] <= tolerance_mm and overshoot[1] <= tolerance_mm:
+    transform = _fit_transform(_fit_bounds(pen_points), area, tolerance_mm, profile)
+    if transform is None:
         return unchanged
-
-    width, height = x_hi - x_lo, y_hi - y_lo
-    if width <= 0.0 or height <= 0.0:
-        raise GcodeError(
-            f"Profile {profile.name!r} has no drawable area left after bed.margin_mm "
-            "and the ramp lead-in; use a larger drawable area"
-        )
-    drawing_width, drawing_height = max_x - min_x, max_y - min_y
-    scale = min(
-        1.0,
-        width / drawing_width if drawing_width > 0.0 else 1.0,
-        height / drawing_height if drawing_height > 0.0 else 1.0,
-    )
-    offset = (
-        _shortest_shift(scale * min_x, scale * max_x, x_lo, x_hi),
-        _shortest_shift(scale * min_y, scale * max_y, y_lo, y_hi),
-    )
-
-    def fitted(point: Coordinate) -> Coordinate:
-        pen_point = _svg_to_pen(point, page_height, origin, profile)
-        pen = (scale * pen_point[0] + offset[0], scale * pen_point[1] + offset[1])
-        return _pen_to_svg(pen, page_height, origin, profile)
-
-    fitted_layers = [
-        GcodeLayer(
-            layer.pen,
-            [tuple(fitted(point) for point in polyline) for polyline in layer.polylines],
-        )
-        for layer in layers
-    ]
+    scale, offset, overshoot = transform
     fitted_frame = (
         FrameSpec(
             frame.margin_mm,
             frame.pen,
             frame.pause,
-            [fitted(point) for point in frame_points],
+            [
+                _fit_point(point, scale, offset, page_height, origin, profile)
+                for point in frame_points
+            ],
         )
         if frame is not None
         else None
     )
-    return FitResult(fitted_layers, scale, offset, overshoot, True, fitted_frame)
+    return FitResult(
+        _fit_layers(layers, scale, offset, page_height, origin, profile),
+        scale,
+        offset,
+        overshoot,
+        True,
+        fitted_frame,
+    )
 
 
 def drawing_bounds_pen(
@@ -1005,7 +1112,7 @@ def build_gcode(
             )
             lines.extend(stroke_lines)
         if pen_is_down:
-            lines.append(f"G0 Z{_format_mm(profile.pen.z_up)}{feed_z}")
+            lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=line_values))
             pen_is_down = False
         lines.extend(_block(profile.gcode.layer_end, values))
     lines.extend(_block(profile.gcode.end, common_values))
@@ -1017,6 +1124,8 @@ __all__ = [
     "FIT_TOLERANCE_MM",
     "FRAME_OVERLAP_MM",
     "FRAME_PAUSE_MESSAGE",
+    "PEN_DOWN_MARK",
+    "PEN_UP_MARK",
     "FitResult",
     "FrameSpec",
     "GcodeError",

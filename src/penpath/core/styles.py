@@ -116,6 +116,7 @@ def draw_styled_lines(
     pfm_settings: BaseModel,
     style: str | None = None,
     pfm_kwargs: Mapping[str, object] | None = None,
+    outline_method: Literal["canny", "fdog"] = "canny",
 ) -> list[LineString]:
     """Draw one pen image, running the style's edge pass before the tone pass.
 
@@ -140,6 +141,8 @@ def draw_styled_lines(
     pfm_kwargs : Mapping[str, object] | None
         Extra keyword arguments for the PFM. Defaults to none, which calls the
         PFM exactly as ``pfm_fn(image, settings)``.
+    outline_method : {"canny", "fdog"}
+        Edge detector of the edge pass (``OutlineSettings.edge_method``).
 
     Returns
     -------
@@ -149,7 +152,10 @@ def draw_styled_lines(
     preset = get_style(style) if style is not None else None
     lines: list[LineString] = []
     if preset is not None and preset.outline is not None:
-        lines.extend(outline_strokes(image, preset.outline))
+        outline = preset.outline
+        if outline_method != outline.edge_method:
+            outline = outline.model_copy(update={"edge_method": outline_method})
+        lines.extend(outline_strokes(image, outline))
     lines.extend(pfm_fn(image, pfm_settings, **(pfm_kwargs or {})))
     return lines
 

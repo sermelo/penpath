@@ -13,6 +13,7 @@ from penpath.core.likeness import (
     compute_edge_likeness,
     compute_likeness,
     compute_masked_likeness,
+    compute_tone_likeness,
     prepare_for_comparison,
 )
 from penpath.core.simulation import simulate_plot
@@ -32,12 +33,14 @@ def test_public_api_exports():
     from penpath.core import compute_edge_likeness as public_compute_edge_likeness
     from penpath.core import compute_likeness as public_compute_likeness
     from penpath.core import compute_masked_likeness as public_compute_masked_likeness
+    from penpath.core import compute_tone_likeness as public_compute_tone_likeness
     from penpath.core import prepare_for_comparison as public_prepare_for_comparison
     from penpath.core.image import background_mask as image_background_mask
 
     assert public_compute_edge_likeness is compute_edge_likeness
     assert public_compute_likeness is compute_likeness
     assert public_compute_masked_likeness is compute_masked_likeness
+    assert public_compute_tone_likeness is compute_tone_likeness
     assert public_prepare_for_comparison is prepare_for_comparison
     assert public_background_mask is image_background_mask
 
@@ -219,7 +222,8 @@ class TestComputeLikeness:
             "empty_vs_white": compute_likeness(empty, white, placement_rect),
         }
 
-        # Ordering: identical > hatched_vs_square > hatched_vs_bar > empty_vs_white
+        # Expected order, best first: identical, hatched vs square, hatched vs bar,
+        # empty vs white
         assert scores["identical"] > scores["hatched_vs_square"]
         assert scores["hatched_vs_square"] > scores["hatched_vs_bar"]
         assert scores["hatched_vs_bar"] > scores["empty_vs_white"]
@@ -550,3 +554,54 @@ class TestComputeMaskedLikeness:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-xvs"])
+
+
+def _stripes(size: int, period: int, width: int) -> Image.Image:
+    """White page with vertical black lines: ``width / period`` of it is ink."""
+    image = Image.new("L", (size, size), 255)
+    draw = ImageDraw.Draw(image)
+    for x in range(0, size, period):
+        draw.rectangle((x, 0, x + width - 1, size - 1), fill=0)
+    return image
+
+
+class TestComputeToneLikeness:
+    SIZE = 200
+    RECT = rect_from_px(0, 0, 200, 200)
+
+    def _score(self, simulated: Image.Image, original: Image.Image) -> float:
+        return compute_tone_likeness(simulated, original, self.RECT, dpi_px_per_mm=PX_PER_MM)
+
+    def test_identical_images_score_one(self) -> None:
+        image = Image.new("L", (self.SIZE, self.SIZE), 128)
+        assert self._score(image, image) == pytest.approx(1.0)
+
+    def test_hatching_reads_as_its_grey(self) -> None:
+        # Lines covering half the page read as 50 % grey after the 2 mm blur.
+        hatch = _stripes(self.SIZE, 4, 2)
+        assert self._score(hatch, Image.new("L", (self.SIZE, self.SIZE), 128)) > 0.97
+
+    def test_blank_page_loses_by_the_missing_tone(self) -> None:
+        blank = Image.new("L", (self.SIZE, self.SIZE), 255)
+        grey = Image.new("L", (self.SIZE, self.SIZE), 128)
+        assert self._score(blank, grey) == pytest.approx(1.0 - 127 / 255, abs=0.01)
+
+    def test_closer_tone_scores_higher(self) -> None:
+        grey = Image.new("L", (self.SIZE, self.SIZE), 160)
+        light, right, dark = (_stripes(self.SIZE, 8, w) for w in (1, 3, 7))
+        scores = [self._score(plot, grey) for plot in (light, right, dark)]
+        assert scores[1] > scores[0] and scores[1] > scores[2]
+
+    def test_only_the_placement_is_compared(self) -> None:
+        page = Image.new("L", (400, 200), 0)
+        page.paste(255, (0, 0, 200, 200))  # placed area left white
+        white = Image.new("L", (self.SIZE, self.SIZE), 255)
+        assert self._score(page, white) == pytest.approx(1.0)
+
+    def test_large_simulation_is_downscaled(self) -> None:
+        # 3000 px a side is worked at 1024 px; the result is the same grey.
+        hatch = _stripes(3000, 4, 2)
+        grey = Image.new("L", (300, 300), 128)
+        rect = (0.0, 0.0, 3000 / PX_PER_MM, 3000 / PX_PER_MM)
+        score = compute_tone_likeness(hatch, grey, rect, dpi_px_per_mm=PX_PER_MM)
+        assert score > 0.97

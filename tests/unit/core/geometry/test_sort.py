@@ -280,7 +280,7 @@ def _reference_sort_lines(
         for _ in range(10):
             improved = False
             for i in range(len(ordered)):
-                candidate = ordered[:]
+                candidate = ordered.copy()
                 candidate[i] = LineString(list(candidate[i].coords)[::-1])
                 candidate_distance = _travel(candidate)
                 if candidate_distance < best_distance:

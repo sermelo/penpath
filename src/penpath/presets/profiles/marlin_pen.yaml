@@ -1,0 +1,70 @@
+# Any Marlin 3D printer turned into a pen plotter: a pen holder on the
+# toolhead, the pen lifted by the Z axis, G-code run from the SD card.
+# A starting point: copy it with
+#   penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+# then set your bed size, the pen's offset from the nozzle and the margins.
+# The pen heights work for any printer, because you set the pen to touch the
+# paper at z_touch during the pause before each pen (see docs/MACHINES.md).
+version: 1
+name: marlin_pen
+description: Marlin 3D printer with a pen holder on the toolhead (template; set bed and pen offset)
+
+bed:
+  size_mm: [220.0, 220.0]        # your printer's bed
+  pen_offset_mm: [0.0, 0.0]      # pen tip minus nozzle, in mm (measure it)
+  nozzle_range_mm: [[0.0, 220.0], [0.0, 220.0]]  # where the nozzle can travel
+  margin_mm: 10.0                # keep this far inside the reachable area
+  page:
+    placement: reachable_corner  # page in the front-right corner; or use --place center
+  invert_y: true
+
+feed:
+  travel_mm_s: 100.0
+  draw_mm_s: 25.0
+  z_mm_s: 10.0
+
+pen:
+  z_up: 12.5                     # pen lifted
+  z_down: 9.0                    # pen pressed 1 mm into its spring
+  z_touch: 10.0                  # the height where you set the pen on the paper
+  z_hover: 10.5                  # just above the paper before landing
+  ramp_mm: 1.5                   # land and lift while moving: no ink dots
+  touch_xy_mm: [5.0, 5.0]        # where the pen is set for each pen change
+
+gcode:
+  comment_prefix: ";"
+  start: |
+    ; BEFORE STARTING: paper held down, pen OUT of the holder. Never home with a pen in.
+    G21
+    G90
+    M104 S0 ; hotend off
+    M140 S0 ; bed off
+    M107
+    M84 S0 ; keep the motors on during the pauses
+    M117 Pen OUT? Homing in 10s
+    G4 S10
+    G28
+    G1 Z{z_up} F{feed_z}
+  end: |
+    G91
+    G1 Z30 F{feed_z} ; lift well clear of the paper
+    G90
+    G28 X ; move the head to the side
+    M84 S120
+    M84
+    M117 Plot done
+  layer_start: ""
+  layer_end: ""
+
+pen_change:
+  mode: each
+  steps:
+    - {raw: "; ---- pen {pen_index}: {pen} ----"}
+    - {z: up, feed: z}
+    - {xy: touch, feed: travel}
+    - {z: touch, feed: z}
+    - {raw: "M300 S1000 P300"}
+    - {message: "Pen {pen_index}: {pen}"}
+    - {pause: "Pen {pen_index}: {pen}. Fit pen touching the paper, tighten, press knob"}
+    - {message: "Plotting {pen}"}
+    - {z: up, feed: z}

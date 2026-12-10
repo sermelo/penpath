@@ -9,15 +9,22 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
 from penpath.core.image.filters import (
+    bilateral,
     box_blur,
     brightness,
+    clahe,
     contrast,
+    depth_fade,
+    equalize,
     gamma,
     gaussian_blur,
     grayscale,
+    indication,
     invert,
+    kuwahara,
     posterize,
     threshold,
+    tone_range,
 )
 
 
@@ -42,6 +49,13 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "brightness": brightness,
     "gamma": gamma,
     "invert": invert,
+    "equalize": equalize,
+    "clahe": clahe,
+    "bilateral": bilateral,
+    "tone_range": tone_range,
+    "indication": indication,
+    "depth_fade": depth_fade,
+    "kuwahara": kuwahara,
 }
 
 

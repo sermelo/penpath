@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
+from itertools import starmap
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +12,15 @@ import pytest
 from PIL import Image
 from shapely import LineString
 
-from penpath.core.drawing.pfm_spiral import SpiralSettings, spiral_strokes
+from penpath.core.drawing.pfm_spiral import (
+    SpiralSettings,
+    _advance,
+    _build_geometry,
+    _position,
+    _StrokeCollector,
+    _tooth_and_velocity,
+    spiral_strokes,
+)
 from penpath.core.image.load import load_image
 from penpath.core.models import Paper, Pen
 from penpath.core.output.svg import write_penpath_svg
@@ -28,6 +38,14 @@ def _sphere_image(width: int = 100, height: int = 120) -> Image.Image:
     return Image.fromarray(luminance.astype(np.uint8))
 
 
+def _landscape_image(width: int = 160, height: int = 100) -> Image.Image:
+    """Return a landscape image with a dark disc, as an L image."""
+    yy, xx = np.mgrid[0:height, 0:width]
+    disc = ((xx - width / 2) / (width / 4)) ** 2 + ((yy - height / 2) / (height * 3 / 10)) ** 2 < 1
+    luminance = np.where(disc, 30.0, 240.0 - 120.0 * xx / (width - 1))
+    return Image.fromarray(luminance.astype(np.uint8))
+
+
 def _signature(lines: list[LineString]) -> str:
     return repr([tuple(line.coords) for line in lines])
 
@@ -38,6 +56,7 @@ class TestSpiralSettings:
     def test_default_settings(self):
         defaults = {
             "spiral_type": "archimedean",
+            "shape": "circle",
             "centre_x": 0.5,
             "centre_y": 0.5,
             "spiral_size": 1.0,
@@ -59,6 +78,7 @@ class TestSpiralSettings:
         ("kwargs", "message"),
         [
             ({"spiral_type": "logarithmic"}, "spiral_type"),
+            ({"shape": "square"}, "shape"),
             ({"centre_x": -0.01}, "centre_x"),
             ({"centre_x": 1.01}, "centre_x"),
             ({"centre_y": -0.01}, "centre_y"),
@@ -74,6 +94,57 @@ class TestSpiralSettings:
     def test_invalid_settings_raise(self, kwargs: dict[str, object], message: str):
         with pytest.raises(ValueError, match=message):
             SpiralSettings(**kwargs)
+
+
+class TestSpiralHelpers:
+    """Tests for the extracted geometry, tooth and stroke-collection helpers."""
+
+    def test_build_geometry_derives_ring_bounds(self):
+        settings = SpiralSettings()
+        geometry = _build_geometry(settings, 160, 100)
+        assert geometry is not None
+        assert geometry.centre_x == 79.5
+        assert geometry.centre_y == 49.5
+        assert geometry.scale_x == 79.5
+        assert geometry.scale_y == 49.5
+        assert geometry.scale == 49.5
+        assert geometry.end_radius == pytest.approx(49.5 - 3.5)
+        assert _build_geometry(settings, 1, 100) is None
+        assert _build_geometry(SpiralSettings(centre_x=0.0), 100, 100) is None
+
+    def test_geometry_parabolic_scales_tooth_reach_and_velocity(self):
+        default = _build_geometry(SpiralSettings(), 160, 100)
+        parabolic = _build_geometry(SpiralSettings(spiral_type="parabolic"), 160, 100)
+        assert default is not None and parabolic is not None
+        assert parabolic.tooth_reach == pytest.approx(default.tooth_reach / 15.0)
+        assert parabolic.min_velocity == pytest.approx(default.min_velocity / 10.0)
+        tooth, velocity = _tooth_and_velocity(default, 0.0)
+        assert tooth == pytest.approx(default.tooth_reach)
+        assert velocity == pytest.approx(default.min_velocity)
+        tooth, velocity = _tooth_and_velocity(default, 255.0)
+        assert tooth == pytest.approx(0.0)
+        assert velocity == pytest.approx(default.max_velocity)
+
+    def test_position_and_advance_match_ring_geometry(self):
+        geometry = _build_geometry(SpiralSettings(), 160, 100)
+        assert geometry is not None
+        x, y = _position(geometry, 10.0, 90.0, 1)
+        assert (x, y) == pytest.approx((79.5, 59.5))
+        alpha, radius = _advance(100.0, 0.0, 50.0, 7.0)
+        assert alpha == pytest.approx(0.25)
+        assert radius == pytest.approx(100.0 + 7.0 * 0.25 / 360.0)
+
+    def test_collector_clamps_teeth_and_drops_tiny_steps(self):
+        settings = SpiralSettings(shape="cover")
+        geometry = _build_geometry(settings, 160, 100)
+        assert geometry is not None
+        collector = _StrokeCollector(geometry, settings)
+        collector.add(0.0, (-5.0, 0.0), (-4.0, 0.0))
+        collector.flush()
+        assert collector.strokes == []
+        collector.add(0.0, (-5.0, 0.0), (5.0, 0.0))
+        collector.flush()
+        assert [list(line.coords) for line in collector.strokes] == [[(0.0, 0.0), (5.0, 0.0)]]
 
 
 class TestSpiralStrokes:
@@ -166,6 +237,61 @@ class TestSpiralStrokes:
     def test_ignore_white_on_blank_image_returns_no_strokes(self):
         image = Image.fromarray(np.full((100, 100), 255, dtype=np.uint8))
         assert spiral_strokes(image, SpiralSettings(ignore_white=True)) == []
+
+    def test_ellipse_reproduces_the_previous_geometry(self):
+        lines = spiral_strokes(_landscape_image(), SpiralSettings(shape="ellipse"))
+        signature = hashlib.sha256(_signature(lines).encode()).hexdigest()
+        assert signature == ("218fa5caa83379c3dd017ca4448e0e915fa9668eca50e5ee064a9ea0d0ded297")
+
+    def test_circle_is_round_on_a_landscape_image(self):
+        image = _landscape_image()
+        lines = spiral_strokes(image, SpiralSettings(shape="circle"))
+        assert len(lines) == 1
+        centre_x, centre_y = (image.width - 1) / 2, (image.height - 1) / 2
+        points = [point for line in lines for point in line.coords]
+        horizontal = max(abs(x - centre_x) for x, _ in points)
+        vertical = max(abs(y - centre_y) for _, y in points)
+        defaults = SpiralSettings()
+        tooth_reach = defaults.ring_spacing / 2 * defaults.amplitude
+        assert horizontal > 0.0 and vertical > 0.0
+        assert abs(horizontal - vertical) <= tooth_reach
+
+    def test_cover_reaches_all_corners_and_spans_the_page(self):
+        image = _landscape_image()
+        lines = spiral_strokes(image, SpiralSettings(shape="cover"))
+        assert len(lines) == 1
+        points = [point for line in lines for point in line.coords]
+        assert min(x for x, _ in points) == 0.0
+        assert max(x for x, _ in points) == image.width - 1
+        assert min(y for _, y in points) == 0.0
+        assert max(y for _, y in points) == image.height - 1
+        for near_corner in (
+            lambda x, y: x < image.width * 0.125 and y < image.height * 0.15,
+            lambda x, y: x > image.width * 0.875 and y < image.height * 0.15,
+            lambda x, y: x < image.width * 0.125 and y > image.height * 0.85,
+            lambda x, y: x > image.width * 0.875 and y > image.height * 0.85,
+        ):
+            assert any(starmap(near_corner, points))
+
+    @pytest.mark.parametrize("shape", ["circle", "ellipse", "cover"])
+    def test_all_shapes_stay_inside_image_without_zero_segments(self, shape: str):
+        image = _landscape_image()
+        lines = spiral_strokes(image, SpiralSettings(shape=shape))
+        assert lines
+        for line in lines:
+            assert line.length > 0.0
+            for x, y in line.coords:
+                assert 0.0 <= x <= image.width - 1
+                assert 0.0 <= y <= image.height - 1
+            for (x0, y0), (x1, y1) in zip(line.coords, line.coords[1:], strict=False):
+                assert math.hypot(x1 - x0, y1 - y0) > 0.0
+
+    def test_cover_parabolic_stays_one_stroke_per_pass(self):
+        lines = spiral_strokes(
+            _landscape_image(), SpiralSettings(shape="cover", spiral_type="parabolic")
+        )
+        assert 0 < len(lines) <= 2
+        assert all(line.length > 0.0 for line in lines)
 
 
 def test_exports_are_available_from_core():

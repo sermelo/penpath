@@ -16,6 +16,9 @@ The lines are level lines of a scalar field, so their layout is a choice:
   (after the screen-space "Lines" sketches by Jaume Sanchez, spite/sketch).
 - ``contour``: lines parallel to the image's main edges, so they echo the
   shapes like the rings of a topographic engraving.
+- ``ridge``: the straight lines pushed sideways by a depth map (``depth``),
+  so they bulge over near forms like a relief print. The depth's slope is
+  capped (``ridge_slope``) so lines never cross at silhouettes.
 
 Every stroke is the level line ``f = k`` of the field ``f`` measured in pen
 widths; stroke ``k`` belongs to bundle ``k // N`` at position ``k % N``.
@@ -35,12 +38,13 @@ from skimage.filters import gaussian
 from skimage.measure import find_contours
 from skimage.transform import resize as _resize
 
+from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.outline import OutlineSettings, outline_strokes
 
 if TYPE_CHECKING:
     from PIL import Image
 
-EngravingLayout = Literal["straight", "swirl", "contour"]
+EngravingLayout = Literal["straight", "swirl", "contour", "ridge"]
 
 _MAX_GRID_PIXELS = 10_000_000
 
@@ -56,10 +60,10 @@ class EngravingSettings(BaseModel):
     line_spacing : float
         Distance between engraved lines in millimetres (> 0). Each line can
         hold ``line_spacing / pen_width`` strokes. Default 1.5.
-    layout : {"straight", "swirl", "contour"}
+    layout : {"straight", "swirl", "contour", "ridge"}
         How the lines run (see the module docs). Default "straight".
     angle : float
-        Line direction in degrees for ``straight`` and ``swirl``
+        Line direction in degrees for ``straight``, ``swirl`` and ``ridge``
         (-360 - 360). Default 45.0.
     swirl_turns : float
         For ``swirl``: how far the lines twist at the centre, in turns
@@ -90,6 +94,17 @@ class EngravingSettings(BaseModel):
     contour_min_length : float
         For ``contour``: shortest edge kept, in millimetres (> 0).
         Default 8.0.
+    depth : str
+        For ``ridge`` (required there): depth map of the same image,
+        greyscale, near = white (see :mod:`penpath.core.image.depth`).
+        Default "".
+    ridge_height : float
+        For ``ridge``: how far the nearest point pushes a line, in millimetres
+        on paper (0 - 100). Default 10.0.
+    ridge_slope : float
+        For ``ridge``: largest sideways shift per unit of length along the
+        depth (0 - 1, exclusive of 0); 1 would let lines touch at the
+        steepest places. Default 0.5.
     min_length : float
         Shortest stroke kept, in millimetres (>= 0). Default 1.0.
     seed : int | None
@@ -110,6 +125,9 @@ class EngravingSettings(BaseModel):
     edge_low: float = Field(default=0.12, ge=0.0, le=1.0)
     edge_high: float = Field(default=0.25, ge=0.0, le=1.0)
     contour_min_length: float = Field(default=8.0, gt=0.0)
+    depth: str = ""
+    ridge_height: float = Field(default=10.0, ge=0.0, le=100.0)
+    ridge_slope: float = Field(default=0.5, gt=0.0, le=1.0)
     min_length: float = Field(default=1.0, ge=0.0)
     seed: int | None = None
 
@@ -117,6 +135,8 @@ class EngravingSettings(BaseModel):
         """Check paired thresholds."""
         if self.edge_high <= self.edge_low:
             raise ValueError("edge_high must be greater than edge_low")
+        if self.layout == "ridge" and not self.depth:
+            raise ValueError("layout ridge needs a depth map: -s depth=PATH")
 
 
 def _resize_to(values: NDArray[np.float64], shape: tuple[int, int]) -> NDArray[np.float64]:
@@ -128,7 +148,7 @@ def _resize_to(values: NDArray[np.float64], shape: tuple[int, int]) -> NDArray[n
 def strokes_per_line(
     level: NDArray[np.float64], per_line: int, max_width: float
 ) -> NDArray[np.float64]:
-    """Number of strokes (pen widths) a line holds for each tone ``level`` (0 - 1).
+    """Return how many strokes (pen widths) a line holds for each tone ``level`` (0 - 1).
 
     The line width is ``level * max_width * line_spacing``, i.e.
     ``level * max_width * per_line`` pen widths. :func:`engraving_strokes`
@@ -144,8 +164,13 @@ def _field(
     pen_px: float,
     outlines: list[LineString] | None,
     scale: float,
+    shift_px: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
-    """The scalar field whose integer level lines are the strokes, in pen widths."""
+    """Return the scalar field whose integer level lines are the strokes, in pen widths.
+
+    ``shift_px`` (``ridge``) moves the straight lines across their direction by
+    that many grid pixels.
+    """
     rows, cols = np.indices(shape, dtype=np.float64)
     if settings.layout == "contour" and outlines:
         seeds = np.zeros(shape, dtype=bool)
@@ -179,7 +204,31 @@ def _field(
         cos_t, sin_t = np.cos(twist), np.sin(twist)
         cols = cx + dx * cos_t - dy * sin_t
         rows = cy + dx * sin_t + dy * cos_t
-    return (-cols * math.sin(theta) + rows * math.cos(theta)) / pen_px
+    straight = (-cols * math.sin(theta) + rows * math.cos(theta)) / pen_px
+    if settings.layout == "ridge" and shift_px is not None:
+        return straight - shift_px / pen_px
+    return straight
+
+
+def _ridge_shift(
+    settings: EngravingSettings,
+    image_size: tuple[int, int],
+    fine_shape: tuple[int, int],
+    fine_px_per_mm: float,
+) -> NDArray[np.float64]:
+    """Sideways line shift in grid pixels from the depth map, slope-capped."""
+    from penpath.core.image.depth import limit_slope, load_depth
+
+    depth = _resize_to(load_depth(settings.depth, image_size), fine_shape)
+    height_px = settings.ridge_height * fine_px_per_mm
+    if height_px <= 0.0:
+        return np.zeros(fine_shape, dtype=np.float64)
+    # Smooth a little so the model's pixel noise doesn't wobble the lines.
+    smooth = gaussian(depth, sigma=max(fine_shape) / 500.0, preserve_range=True)  # type: ignore[no-untyped-call]
+    return (
+        limit_slope(np.asarray(smooth, dtype=np.float64), settings.ridge_slope / height_px)
+        * height_px
+    )
 
 
 def engraving_strokes(
@@ -213,18 +262,8 @@ def engraving_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError(
-            "pixels_per_mm must be a positive number; pass the working image's "
-            "pixels per paper millimetre (for example 10.0)"
-        )
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError(
-            "pen_width_mm must be a positive number; pass the pen tip width in "
-            "millimetres (for example 0.3)"
-        )
-    gray = image.convert("L") if image.mode != "L" else image
-    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    check_scale(pixels_per_mm, pen_width_mm)
+    darkness = darkness_map(image)
     height, width = darkness.shape
     if height < 2 or width < 2 or float(darkness.max()) <= settings.min_tone:
         return []
@@ -252,7 +291,7 @@ def engraving_strokes(
     outlines: list[LineString] | None = None
     if settings.layout == "contour":
         outlines = outline_strokes(
-            gray,
+            image.convert("L"),
             OutlineSettings(
                 blur_sigma=min(10.0, 0.6 * pixels_per_mm),
                 low_threshold=settings.edge_low,
@@ -262,7 +301,10 @@ def engraving_strokes(
                 simplify_tolerance=0.5,
             ),
         )
-    field = _field(settings, fine_shape, pen_fine, outlines, scale)
+    shift_px = None
+    if settings.layout == "ridge":
+        shift_px = _ridge_shift(settings, (width, height), fine_shape, pixels_per_mm * scale)
+    field = _field(settings, fine_shape, pen_fine, outlines, scale, shift_px)
 
     inked = level > 0.0
     if not inked.any():

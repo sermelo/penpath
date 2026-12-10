@@ -19,6 +19,8 @@ from pydantic import BaseModel, Field
 from scipy.spatial import cKDTree  # type: ignore[import-untyped]
 from shapely import LineString
 
+from penpath.core.drawing.common import check_scale, darkness_map
+
 if TYPE_CHECKING:
     from PIL import Image
 
@@ -50,7 +52,9 @@ class TSPSettings(BaseModel):
         Passes of 2-opt improvement over each dot's nearest neighbours
         (0 - 20). Default 6.
     closed : bool
-        Return to the first dot, closing the loop. Default True.
+        Return to the first dot, closing the loop. When false (the default)
+        the loop is opened at its longest jump, so no long straight segment
+        crosses the picture. Default False.
     seed : int | None
         Random seed for dot placement. None is non-deterministic.
         Default None.
@@ -62,14 +66,13 @@ class TSPSettings(BaseModel):
     max_points: int = Field(default=30000, ge=100, le=200000)
     relax_iterations: int = Field(default=8, ge=0, le=50)
     two_opt_passes: int = Field(default=6, ge=0, le=20)
-    closed: bool = True
+    closed: bool = False
     seed: int | None = None
 
 
 def _weights(image: Image.Image, settings: TSPSettings) -> NDArray[np.float64]:
     """Dot density weight per pixel: stretched darkness raised to ``tone_gamma``."""
-    gray = image.convert("L") if image.mode != "L" else image
-    darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+    darkness = darkness_map(image)
     span = max(1e-6, 1.0 - settings.min_tone)
     return np.asarray(
         np.clip((darkness - settings.min_tone) / span, 0.0, 1.0) ** settings.tone_gamma,
@@ -142,7 +145,7 @@ def _nearest_neighbour_tour(points: NDArray[np.float64]) -> NDArray[np.int64]:
     return order
 
 
-def _two_opt(
+def _two_opt(  # ruff: ignore[complex-structure]  # existing; split when next changed
     points: NDArray[np.float64], order: NDArray[np.int64], passes: int, neighbours: int = 8
 ) -> NDArray[np.int64]:
     """Improve a closed tour with 2-opt moves between each dot's near neighbours."""
@@ -209,6 +212,21 @@ def _two_opt(
     return np.asarray(tour, dtype=np.int64)
 
 
+def open_at_longest_jump(path: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Rotate a closed tour so its longest edge becomes the (dropped) closing edge.
+
+    The tour is a cycle; drawing it as an open path that starts right after
+    its longest jump removes that jump, which a nearest-neighbour start can
+    leave across the whole picture.
+    """
+    if len(path) < 3:
+        return path
+    following = np.roll(path, -1, axis=0)
+    lengths = np.hypot(*(following - path).T)
+    start = (int(np.argmax(lengths)) + 1) % len(path)
+    return np.roll(path, -start, axis=0)
+
+
 def tsp_strokes(
     image: Image.Image,
     settings: TSPSettings,
@@ -240,16 +258,7 @@ def tsp_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
     """
-    if not math.isfinite(pixels_per_mm) or pixels_per_mm <= 0.0:
-        raise ValueError(
-            "pixels_per_mm must be a positive number; pass the working image's "
-            "pixels per paper millimetre (for example 10.0)"
-        )
-    if not math.isfinite(pen_width_mm) or pen_width_mm <= 0.0:
-        raise ValueError(
-            "pen_width_mm must be a positive number; pass the pen tip width in "
-            "millimetres (for example 0.3)"
-        )
+    check_scale(pixels_per_mm, pen_width_mm)
     weights = _weights(image, settings)
     height, width = weights.shape
     spacing_px = settings.point_spacing * pixels_per_mm
@@ -260,7 +269,7 @@ def tsp_strokes(
     rng = np.random.default_rng(settings.seed)
     points = stipple_points(weights, count, settings.relax_iterations, rng)
     order = _two_opt(points, _nearest_neighbour_tour(points), settings.two_opt_passes)
-    path = points[order]
+    path = open_at_longest_jump(points[order])
     if settings.closed:
         path = np.vstack((path, path[:1]))
     path[:, 0] = np.clip(path[:, 0], 0.0, width - 1.0)
@@ -269,4 +278,4 @@ def tsp_strokes(
     return [line] if line.length > 0.0 else []
 
 
-__all__ = ["TSPSettings", "stipple_points", "tsp_strokes"]
+__all__ = ["TSPSettings", "open_at_longest_jump", "stipple_points", "tsp_strokes"]

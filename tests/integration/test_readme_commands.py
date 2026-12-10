@@ -1,6 +1,6 @@
-"""Guard: every ``penpath`` command in README.md must still run.
+"""Guard: every ``penpath`` command in README.md and docs/COOKBOOK.md must still run.
 
-The README is read from the repository root. Only top-level commands in fenced
+Both files are read from the repository root. Only top-level commands in fenced
 ``bash`` blocks are extracted; indented lines belong to shell examples such as
 the ``for`` loop and are out of scope, as are the pip/uv/git install lines and
 ``bash scripts/nightly.sh`` (they are not ``penpath`` commands). Commands piped
@@ -35,8 +35,19 @@ from penpath.core.models import ImageRef, Paper, Pen, Project, SketchLinesPFM
 from penpath.core.project import save_yaml
 
 _README = Path(__file__).resolve().parents[2] / "README.md"
+_COOKBOOK = _README.parent / "docs" / "COOKBOOK.md"
 
-# Only commands that need an external tool are skipped. The keys are normalised
+
+def _documented_commands() -> list[str]:
+    """Commands from the README first, then the cookbook, in reading order."""
+    return [
+        command
+        for doc in (_README, _COOKBOOK)
+        for command in _bash_commands(doc.read_text(encoding="utf-8"))
+    ]
+
+
+# Only commands that need an external tool or download are skipped. The keys are normalised
 # shlex output, so prose edits and trailing comments do not create drift. Any
 # other new ``penpath`` command is run and must exit 0.
 _SKIPPED: dict[str, str] = {
@@ -45,6 +56,15 @@ _SKIPPED: dict[str, str] = {
     ),
     "penpath evaluate photo.jpg plot.svg --json | jq "
     "{likeness, masked_likeness, total: .machine_cost.total}": "jq is an external tool",
+    "penpath depth face.jpg -o face_depth.png --tiles": "downloads the 99 MB depth model",
+    "penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto": (
+        "downloads the 99 MB depth model"
+    ),
+    "penpath cutout family.jpg": "downloads the 176 MB background-removal model",
+    "penpath cutout dog.jpg --subject any": "downloads the 179 MB background-removal model",
+    "penpath convert family.jpg -o family.svg --remove-background": (
+        "downloads the 176 MB background-removal model"
+    ),
 }
 
 _CONVERT_MAX_RESOLUTION_PX = 160
@@ -66,6 +86,9 @@ _VALUE_OPTIONS = frozenset(
         "--pen",
         "--palette",
         "--paper",
+        "--max-coverage",
+        "--auto-levels-clip",
+        "--tone-feedback",
         "--pfm",
         "--style",
         "--max-resolution",
@@ -82,6 +105,8 @@ _VALUE_OPTIONS = frozenset(
         "--place",
         "--at",
         "--format",
+        "--fit",
+        "--margin",
     }
 )
 
@@ -195,7 +220,7 @@ def _positionals(argv: list[str]) -> list[str]:
 def _expected_output(parsed: ParsedCommand) -> str | None:
     """Return the file a command names, or None if it names no output file."""
     if parsed.stdout_to:
-        return parsed.stdout_to
+        return parsed.stdout_to.removeprefix("~/")
     for option in ("-o", "--output"):
         if option in parsed.argv:
             return parsed.argv[parsed.argv.index(option) + 1]
@@ -225,8 +250,17 @@ def _seed_workspace(work: Path) -> None:
             pixels[x, y] = (value, value, value)
     source = work / "seed.jpg"
     image.save(source, format="JPEG")
-    for name in ("photo.jpg", "input.jpg"):
+    for name in ("photo.jpg", "input.jpg", "face.jpg", "engraving.png"):
         shutil.copyfile(source, work / name)
+    # What `penpath cutout` writes: the subject on a transparent background.
+    cutout = image.convert("RGBA")
+    cutout.putalpha(Image.new("L", image.size, 0))
+    cutout.paste(image.crop((30, 20, 90, 70)), (30, 20))
+    cutout.save(work / "family_cutout.png")
+    # Depth map for the depth examples: the dark square is the near subject.
+    depth = Image.new("L", (120, 90), 0)
+    depth.paste(255, (30, 20, 90, 70))
+    depth.save(work / "face_depth.png")
     reference = work / "tests" / "fixtures" / "images" / "reference"
     reference.mkdir(parents=True)
     for name in ("photo.jpg", "santa.jpg"):
@@ -283,7 +317,7 @@ def _pregenerate(runner: CliRunner) -> None:
 
 
 def test_readme_commands_run(workspace: Path) -> None:
-    """Every non-skipped ``penpath`` command in the README must exit 0.
+    """Every non-skipped ``penpath`` command in the README and cookbook must exit 0.
 
     This proves command parsing and plumbing, not image quality, so the
     working resolution is capped on the commands that accept it.
@@ -291,8 +325,8 @@ def test_readme_commands_run(workspace: Path) -> None:
     runner = CliRunner()
     _pregenerate(runner)
 
-    commands = _bash_commands(_README.read_text(encoding="utf-8"))
-    assert commands, f"No penpath commands found in {_README}"
+    commands = _documented_commands()
+    assert commands, "No penpath commands found in README.md or docs/COOKBOOK.md"
     normalized = {_normalize(command) for command in commands}
     assert set(_SKIPPED) <= normalized, "Stale README skip entry; remove it"
 
@@ -304,7 +338,10 @@ def test_readme_commands_run(workspace: Path) -> None:
         result = runner.invoke(main, parsed.argv)
         assert result.exit_code == 0, f"README command failed: {command}\n{result.output}"
         if parsed.stdout_to is not None:
-            (workspace / parsed.stdout_to).write_text(result.stdout, encoding="utf-8")
+            # "~/..." targets (a user's profiles file) land in the workspace too
+            target = workspace / parsed.stdout_to.removeprefix("~/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(result.stdout, encoding="utf-8")
         if parsed.stderr_to is not None:
             (workspace / parsed.stderr_to).write_text(result.stderr, encoding="utf-8")
         output = _expected_output(parsed)
@@ -321,7 +358,7 @@ def test_pen_width_previews_are_distinct() -> None:
     so fine and medium look identical even though the SVGs differ. The gallery
     renders these three at 3.2 px/mm to keep the widths visible.
     """
-    gallery = _README.parent / "docs" / "images" / "luc-88"
+    gallery = _README.parent / "docs" / "images" / "pens"
     digests = {
         hashlib.sha256((gallery / f"pen_{width}_plot.png").read_bytes()).digest()
         for width in ("fine", "medium", "bold")
@@ -388,7 +425,8 @@ class TestReadmeCommandParsing:
         assert _expected_output(_parse("penpath evaluate photo.jpg plot.svg")) is None
         assert _expected_output(_parse("penpath gcode plot.svg --profile generic")) == "plot.gcode"
 
-    def test_skip_list_is_jq_only_and_matches_the_readme(self) -> None:
-        normalized = {_normalize(command) for command in _bash_commands(_README.read_text())}
+    def test_skip_list_is_external_only_and_matches_the_readme(self) -> None:
+        normalized = {_normalize(command) for command in _documented_commands()}
         assert set(_SKIPPED) <= normalized
-        assert all("jq" in key for key in _SKIPPED)
+        words = ("jq", "depth", "cutout", "remove-background")
+        assert all(any(word in key for word in words) for key in _SKIPPED)

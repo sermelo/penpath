@@ -84,7 +84,7 @@ class BedProfile(_ProfileModel):
 
     @property
     def margins_mm(self) -> tuple[float, float, float, float]:
-        """Return the four margins in ``(top, right, bottom, left)`` pen-space order."""
+        """The four margins in ``(top, right, bottom, left)`` pen-space order."""
         if isinstance(self.margin_mm, tuple):
             return self.margin_mm
         return (self.margin_mm, self.margin_mm, self.margin_mm, self.margin_mm)
@@ -114,10 +114,16 @@ class FeedProfile(_ProfileModel):
 
 
 class PenProfile(_ProfileModel):
-    """Pen heights, optional ramp and optional command-driven up/down."""
+    """How the machine lifts and lowers the pen.
 
-    z_up: float
-    z_down: float
+    Either Z heights (``z_up``/``z_down``, the pen rides on a Z axis, as on a
+    3D printer with a pen holder) or commands (``up_code``/``down_code``, for
+    a servo or solenoid lift such as ``M3 S90``/``M5``). With commands, the Z
+    heights are optional and only used by pen-change steps that name them.
+    """
+
+    z_up: float | None = None
+    z_down: float | None = None
     z_touch: float | None = None
     z_hover: float | None = None
     ramp_mm: _MmNonNegative | None = None
@@ -125,8 +131,32 @@ class PenProfile(_ProfileModel):
     up_code: str | None = None
     down_code: str | None = None
 
+    @property
+    def uses_commands(self) -> bool:
+        """True when the pen moves with ``up_code``/``down_code``, not Z."""
+        return self.up_code is not None
+
+    @model_validator(mode="after")
+    def _check_lift(self) -> Self:
+        if (self.up_code is None) != (self.down_code is None):
+            raise ValueError("pen.up_code and pen.down_code must be set together")
+        if (self.z_up is None) != (self.z_down is None):
+            raise ValueError("pen.z_up and pen.z_down must be set together")
+        if self.up_code is None and self.z_up is None:
+            raise ValueError(
+                "pen needs z_up and z_down (Z-axis lift) or up_code and down_code "
+                "(servo or solenoid commands)"
+            )
+        if self.uses_commands and self.ramp_mm:
+            raise ValueError("pen.ramp_mm needs a Z-axis lift; remove it or the up/down codes")
+        return self
+
     @model_validator(mode="after")
     def _check_heights(self) -> Self:
+        if self.z_up is None or self.z_down is None:
+            if self.z_touch is not None or self.z_hover is not None:
+                raise ValueError("pen.z_touch and pen.z_hover need pen.z_up and pen.z_down")
+            return self
         if self.z_down >= self.z_up:
             raise ValueError("pen.z_down must be lower than pen.z_up")
         if self.z_touch is not None and not self.z_down <= self.z_touch <= self.z_up:
@@ -402,6 +432,51 @@ def load_profile(name: str, profiles_path: Path | None = None) -> MachineProfile
     raise UnknownProfileError(f"Unknown profile {name!r}. Available: {available}")
 
 
+def profile_template(
+    name: str, as_name: str | None = None, profiles_path: Path | None = None
+) -> str:
+    """Return a profile as a ``profiles.yaml`` entry, ready to append and edit.
+
+    A built-in profile keeps its file's comments, which explain each value. A
+    user profile is written out from its validated values.
+
+    Parameters
+    ----------
+    name : str
+        Profile to copy, built-in or user (a user profile wins).
+    as_name : str | None
+        Name for the copy; defaults to ``name``.
+    profiles_path : Path | None
+        Explicit user profiles file. Defaults to the XDG config location.
+
+    Returns
+    -------
+    str
+        YAML text: ``<as_name>:`` followed by the indented profile.
+
+    Raises
+    ------
+    UnknownProfileError
+        The name is not a built-in or a user profile.
+    InvalidProfileError
+        ``as_name`` is empty.
+    """
+    new_name = name if as_name is None else as_name
+    if not new_name.strip():
+        raise InvalidProfileError("The new profile name must not be empty")
+    path = profiles_path if profiles_path is not None else get_user_profiles_path()
+    profile = load_profile(name, path)  # raises for unknown or invalid profiles
+    builtin = _builtin_profiles().get(name)
+    if name not in _load_user_profiles(path) and builtin is not None:
+        lines = builtin.read_text(encoding="utf-8").splitlines()
+        body = [f"name: {new_name}" if line.startswith("name:") else line for line in lines]
+    else:
+        data = profile.model_dump(mode="json", exclude_none=True) | {"name": new_name}
+        body = yaml.safe_dump(data, sort_keys=False).splitlines()
+    indented = [f"  {line}" if line.strip() else "" for line in body]
+    return f"{new_name}:\n" + "\n".join(indented) + "\n"
+
+
 __all__ = [
     "PROFILE_FILE_VERSION",
     "BedProfile",
@@ -421,5 +496,6 @@ __all__ = [
     "list_profile_sources",
     "list_profiles",
     "load_profile",
+    "profile_template",
     "with_margin_mm",
 ]

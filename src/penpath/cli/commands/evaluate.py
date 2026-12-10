@@ -2,34 +2,23 @@
 
 from __future__ import annotations
 
-import json
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import cast
 
 import click
-from PIL import Image, UnidentifiedImageError
 from rich.console import Console
 from rich.table import Table
 
-from penpath.cli.commands._resolution import enforce_render_budget, resolve_px_per_mm
-from penpath.core import (
-    compute_edge_likeness,
-    compute_layer_coverage,
-    compute_likeness,
-    compute_machine_cost,
-    compute_masked_likeness,
-    get_image_placement,
-    get_layer_pen_names,
-    get_svg_paper_size,
-    parse_svg_strokes,
-    simulate_plot,
+from penpath.cli.commands._resolution import resolve_px_per_mm
+from penpath.core.evaluate import (
+    DEFAULT_DPI,
+    DEFAULT_PX_PER_MM,
+    EvaluationError,
+    PaperColorError,
+    RenderBudgetError,
+    evaluate,
 )
 from penpath.core.simulation import LayerMetrics, MachineCostResult
-
-DEFAULT_DPI = 96.0
-DEFAULT_PX_PER_MM = DEFAULT_DPI / 25.4
-FALLBACK_PAPER_MM = (210.0, 297.0)
 
 console = Console(stderr=True)
 
@@ -41,15 +30,15 @@ def _pen_name(metrics: LayerMetrics, layer: str) -> str:
 
 def _cost_table(cost: MachineCostResult) -> Table:
     """Build the human-readable machine cost table."""
-    table = Table(title="Machine Cost", show_header=True, header_style="bold")
+    table = Table(title="Machine Cost", show_header=True, header_style="bold", padding=(0, 0))
     table.add_column("Layer", style="cyan")
     table.add_column("Pen", style="cyan", overflow="fold")
-    table.add_column("Drawing (mm)", justify="right")
-    table.add_column("Pen-up (mm)", justify="right")
+    table.add_column("Draw mm", justify="right")
+    table.add_column("Travel mm", justify="right")
     table.add_column("Lifts", justify="right")
-    table.add_column("Short segments", justify="right")
+    table.add_column("Short", justify="right")
     table.add_column("Strokes", justify="right")
-    table.add_column("Coverage (%)", justify="right")
+    table.add_column("Ink %", justify="right")
 
     per_layer = cast(dict[str, LayerMetrics], cost["per_layer"])
     for layer, metrics in per_layer.items():
@@ -154,99 +143,36 @@ def evaluate_cmd(
     rewards agreeing
     with mostly-white paper; ink-only SSIM averages the same SSIM map over the
     source ink pixels instead. Edge SSIM compares Sobel edge maps and penalises
-    spurious structure. Machine cost, ink coverage and the pen name from the
-    SVG layer are reported per pen layer and in total; a layer covering most of
+    spurious structure. Tone compares the grey of both images after a 2 mm
+    blur: SSIM ignores whether an area is as dark as the original, so a plot
+    that leaves light tones blank can still score well there. Machine cost,
+    ink coverage and the pen name from the SVG layer are reported per pen
+    layer and in total; a layer covering most of
     the page warns on stderr. With --json, only a JSON object is written to
     stdout.
     """
     px_per_mm = resolve_px_per_mm(dpi, px_per_mm_option, DEFAULT_PX_PER_MM)
-
     try:
-        with Image.open(image) as opened:
-            original_size = opened.size
-            original = opened.convert("RGB")
-    except (UnidentifiedImageError, OSError) as exc:
-        raise click.ClickException(f"Could not read image: {exc}") from exc
-
-    try:
-        strokes = parse_svg_strokes(drawing_svg, layer=layer_label, include_pen_up=True)
-    except (ET.ParseError, OSError, ValueError) as exc:
-        raise click.ClickException(f"Could not parse SVG: {exc}") from exc
-    if not strokes:
-        raise click.ClickException("No pen strokes found in SVG")
-
-    try:
-        pen_names = get_layer_pen_names(drawing_svg)
-    except (ET.ParseError, OSError, ValueError) as exc:
-        raise click.ClickException(f"Could not parse SVG pen names: {exc}") from exc
-
-    try:
-        placement = get_image_placement(drawing_svg, original_size)
-    except (ET.ParseError, OSError, ValueError) as exc:
-        raise click.ClickException(f"Could not read image placement: {exc}") from exc
-
-    width_mm, height_mm = get_svg_paper_size(drawing_svg) or FALLBACK_PAPER_MM
-    enforce_render_budget(width_mm, height_mm, px_per_mm, force=force)
-    try:
-        simulated = simulate_plot(
-            strokes,
-            paper_width_mm=width_mm,
-            paper_height_mm=height_mm,
+        result = evaluate(
+            image,
+            drawing_svg,
+            px_per_mm=px_per_mm,
+            force=force,
             paper_color=paper_color,
-            dpi_px_per_mm=px_per_mm,
+            layer=layer_label,
+            coverage_warn_pct=coverage_warn_pct,
         )
-    except ValueError as exc:
+    except PaperColorError as exc:
         raise click.BadParameter(str(exc), param_hint="--paper-color") from exc
-    placement_rect = (placement.x, placement.y, placement.width, placement.height)
-    likeness = compute_likeness(
-        simulated,
-        original,
-        placement_rect,
-        dpi_px_per_mm=px_per_mm,
-    )
-    masked_likeness = compute_masked_likeness(
-        simulated,
-        original,
-        placement_rect,
-        dpi_px_per_mm=px_per_mm,
-    )
-    edge_likeness = compute_edge_likeness(
-        simulated,
-        original,
-        placement_rect,
-        dpi_px_per_mm=px_per_mm,
-    )
-    cost = compute_machine_cost(strokes)
-    coverage = compute_layer_coverage(strokes, width_mm, height_mm, dpi_px_per_mm=px_per_mm)
-    per_layer_cost = cast(dict[str, LayerMetrics], cost["per_layer"])
-    for layer, metrics in per_layer_cost.items():
-        metrics["ink_coverage_pct"] = coverage.per_layer.get(layer, 0.0)
-        cast(dict[str, object], metrics)["pen"] = pen_names.get(layer, layer)
-    total_cost = cast(LayerMetrics, cost["total"])
-    total_cost["ink_coverage_pct"] = coverage.total
-
-    if coverage_warn_pct > 0:
-        for layer, percentage in coverage.per_layer.items():
-            if percentage > coverage_warn_pct:
-                console.print(
-                    f"Warning: layer {layer} covers {percentage:.1f}% of the page "
-                    f"(above --coverage-warn {coverage_warn_pct:g}%). "
-                    "Check --background-threshold / --saturation: pale areas may be "
-                    "filling the page."
-                )
+    except RenderBudgetError as exc:
+        raise click.ClickException(
+            f"Render too large: {exc}. Lower --px-per-mm (or --dpi) or pass --force."
+        ) from exc
+    except EvaluationError as exc:
+        raise click.ClickException(str(exc)) from exc
 
     if as_json:
-        click.echo(
-            json.dumps(
-                {
-                    "likeness": likeness,
-                    "masked_likeness": masked_likeness,
-                    "edge_likeness": edge_likeness,
-                    "machine_cost": cost,
-                },
-                indent=2,
-            )
-        )
+        click.echo(result.to_json())
         return
 
     console.print(f"Evaluation: {drawing_svg.name} vs {image.name}")
@@ -254,12 +180,13 @@ def evaluate_cmd(
     table = Table(title="Likeness", show_header=True, header_style="bold")
     table.add_column("Metric", style="cyan")
     table.add_column("Value", justify="right")
-    table.add_row("SSIM (whole page)", f"{likeness:.4f}")
-    table.add_row("SSIM (ink only)", f"{masked_likeness:.4f}")
-    table.add_row("Edge SSIM", f"{edge_likeness:.4f}")
+    table.add_row("SSIM (whole page)", f"{result.likeness:.4f}")
+    table.add_row("SSIM (ink only)", f"{result.masked_likeness:.4f}")
+    table.add_row("Edge SSIM", f"{result.edge_likeness:.4f}")
+    table.add_row("Tone", f"{result.tone_likeness:.4f}")
     console.print(table)
     console.print()
-    console.print(_cost_table(cost))
+    console.print(_cost_table(result.machine_cost))
 
 
 __all__ = ["evaluate_cmd"]

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
+import numpy as np
 import pytest
+from PIL import Image
+from shapely import LineString
 
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings, sketch_squares
 from penpath.core.drawing.registry import get_pfm, list_pfms
@@ -75,11 +80,10 @@ class TestSketchSquaresPresets:
         with pytest.raises(ValueError, match="did you mean 'sketch_squares:coarse'"):
             get_pfm_preset_by_id("coarse")
 
-    def test_bare_fine_suggests_both_qualified_ids(self) -> None:
-        with pytest.raises(ValueError) as excinfo:
-            get_pfm_preset_by_id("fine")
-        assert "sketch_lines:fine" in str(excinfo.value)
-        assert "sketch_squares:fine" in str(excinfo.value)
+    def test_bare_fine_resolves_to_the_legacy_sketch_lines_preset(self) -> None:
+        pfm_type, settings = get_pfm_preset_by_id("fine")
+        assert pfm_type == "sketch_lines"
+        assert settings == get_pfm_preset("fine")
 
     def test_unknown_pfm_is_reported(self) -> None:
         with pytest.raises(ValueError, match="Unknown PFM: 'nope'"):
@@ -92,3 +96,42 @@ class TestSketchSquaresPresets:
     def test_unknown_bare_name_is_reported(self) -> None:
         with pytest.raises(ValueError, match="Unknown PFM preset 'bogus'"):
             get_pfm_preset_by_id("bogus")
+
+
+def _two_islands_on_light_band() -> Image.Image:
+    """Two dark islands on a light grey band (like eyes on skin), white around."""
+    pixels = np.full((120, 160), 255, dtype=np.uint8)
+    pixels[20:100, :] = 190
+    pixels[40:80, 20:60] = 20
+    pixels[40:80, 100:140] = 20
+    return Image.fromarray(pixels)
+
+
+def _segments_across_gap(lines: list[LineString]) -> int:
+    """Count segments that span the light gap between the two islands (x 70 - 90)."""
+    count = 0
+    for line in lines:
+        coords = list(line.coords)
+        for (x0, _y0), (x1, _y1) in pairwise(coords):
+            if min(x0, x1) < 70 and max(x0, x1) > 90:
+                count += 1
+    return count
+
+
+class TestCleanPreset:
+    """``sketch_squares:clean`` keeps strokes off light areas between dark islands."""
+
+    def test_clean_is_crosshatch_grid_with_a_low_white_threshold(self) -> None:
+        clean = SKETCH_SQUARES_PRESETS["clean"]
+        grid = SKETCH_SQUARES_PRESETS["crosshatch-grid"]
+        assert clean.white_threshold == 0.5
+        assert clean.model_copy(update={"white_threshold": grid.white_threshold}) == grid
+
+    def test_clean_draws_no_strokes_across_a_light_gap(self) -> None:
+        image = _two_islands_on_light_band()
+        grid = SKETCH_SQUARES_PRESETS["crosshatch-grid"].model_copy(update={"seed": 1})
+        clean = SKETCH_SQUARES_PRESETS["clean"].model_copy(update={"seed": 1})
+        assert _segments_across_gap(sketch_squares(image, grid)) > 0
+        clean_lines = sketch_squares(image, clean)
+        assert clean_lines
+        assert _segments_across_gap(clean_lines) == 0

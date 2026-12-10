@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 import click
 import numpy as np
-from click.testing import CliRunner
+from gate_cli import run_gate_convert
 from numpy.typing import NDArray
 from PIL import Image
 from shapely import LineString
@@ -34,7 +34,6 @@ from sketch_lines_gate import (
     write_blank_svg,
 )
 
-from penpath.cli.main import main
 from penpath.core import (
     compute_likeness,
     get_image_placement,
@@ -142,13 +141,10 @@ def convert_photo(work_dir: Path, seed: int = SEED) -> Path:
     """Run the real CLI on the reference photo with the built-in palette."""
     work_dir.mkdir(parents=True, exist_ok=True)
     svg_path = work_dir / "plot.svg"
-    result = CliRunner().invoke(
-        main,
+    result = run_gate_convert(
+        REFERENCE_DIR / PHOTO_NAME,
+        svg_path,
         [
-            "convert",
-            str(REFERENCE_DIR / PHOTO_NAME),
-            "-o",
-            str(svg_path),
             "--palette",
             PALETTE_NAME,
             "--background-method",
@@ -158,7 +154,7 @@ def convert_photo(work_dir: Path, seed: int = SEED) -> Path:
             "--no-key-layer",  # this gate measures colour layers, not the key edges
             "--quiet",
         ],
-        env={"XDG_CONFIG_HOME": str(work_dir / "config")},
+        config_dir=work_dir,
     )
     if result.exit_code != 0:
         raise RuntimeError(f"penpath convert --palette failed: {result.output}")
@@ -427,14 +423,16 @@ def format_measurement_table(reports: Sequence[MultiPenGateReport]) -> str:
     ]
     for report in reports:
         union = report.union
-        rows.append(
-            f"  union {'':<18} {union.ssim:>7.4f} {union.coverage_width:>7.3f} "
-            f"{union.coverage_height:>7.3f} {union.coverage_area:>7.3f} "
-            f"{union.ink_spread_min:>7.4f} {union.tone_ratio:>7.2f}"
+        rows.extend(
+            (
+                f"  union {'':<18} {union.ssim:>7.4f} {union.coverage_width:>7.3f} "
+                f"{union.coverage_height:>7.3f} {union.coverage_area:>7.3f} "
+                f"{union.ink_spread_min:>7.4f} {union.tone_ratio:>7.2f}",
+                "-" * len(header),
+                header,
+                "-" * len(header),
+            )
         )
-        rows.append("-" * len(header))
-        rows.append(header)
-        rows.append("-" * len(header))
         for layer in report.layers:
             for mode, measures in (
                 ("algorithm", layer.algorithm),
