@@ -39,6 +39,7 @@ from penpath.core.drawing.pfm_hatch import (
     with_angle_offset,
 )
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, with_layer_angle_offset
+from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
 from penpath.core.drawing.pfm_property_hatch import (
     PropertyHatchSettings,
 )
@@ -585,8 +586,8 @@ def _draw_pen(
     """Draw one pen's filtered image with its own settings and coverage cap."""
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
-    # Hatch, Patch Hatch, TSP, Squiggle, Engraving, Flow Hatch, Property Hatch
-    # and Depth Blend Hatch need the physical scale,
+    # Hatch, Patch Hatch, TSP, Squiggle, Engraving, Flow Hatch, Property Hatch,
+    # Depth Blend Hatch and Pen-and-ink need the physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
     # single pen keeps the original angles.
@@ -601,6 +602,7 @@ def _draw_pen(
             FlowHatchSettings,
             PropertyHatchSettings,
             DepthBlendSettings,
+            PenAndInkSettings,
         ),
     ):
         if use_palette and isinstance(pen_settings, HatchSettings):

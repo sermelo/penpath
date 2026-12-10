@@ -19,6 +19,7 @@ from penpath.core.drawing.pfm_engraving import EngravingSettings, engraving_stro
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_strokes
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, patch_hatch_strokes
+from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings, pen_and_ink_strokes
 from penpath.core.drawing.pfm_property_hatch import (
     PropertyHatchSettings,
     property_hatch_strokes,
@@ -255,6 +256,12 @@ register_pfm(
     depth_blend_hatch_strokes,
     DepthBlendSettings,
     "Hatch a photo blended with a contrast-stretched inverse depth map",
+)
+register_pfm(
+    "pen_and_ink",
+    pen_and_ink_strokes,
+    PenAndInkSettings,
+    "Engraving-style cross-hatching shaded by tone share, curved over depth, soft edges",
 )
 
 __all__ = [

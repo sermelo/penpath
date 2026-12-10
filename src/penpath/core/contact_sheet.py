@@ -14,6 +14,7 @@ from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
+from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
 from penpath.core.drawing.pfm_property_hatch import PropertyHatchSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
 from penpath.core.drawing.pfm_tsp import TSPSettings
@@ -254,6 +255,7 @@ def render_contact_sheet(
                     FlowHatchSettings,
                     PropertyHatchSettings,
                     DepthBlendSettings,
+                    PenAndInkSettings,
                 ),
             ):
                 pfm_kwargs = {

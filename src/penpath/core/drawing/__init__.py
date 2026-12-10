@@ -22,6 +22,7 @@ from penpath.core.drawing.pfm_patch_hatch import (
     patch_hatch_strokes,
     with_layer_angle_offset,
 )
+from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings, pen_and_ink_strokes
 from penpath.core.drawing.pfm_property_hatch import (
     PropertyHatchSettings,
     property_hatch_strokes,
@@ -53,6 +54,7 @@ __all__ = [
     "OutlineSettings",
     "PFMRegistry",
     "PatchHatchSettings",
+    "PenAndInkSettings",
     "PropertyHatchSettings",
     "SketchLinesSettings",
     "SpiralSettings",
@@ -74,6 +76,7 @@ __all__ = [
     "merged_darkness",
     "outline_strokes",
     "patch_hatch_strokes",
+    "pen_and_ink_strokes",
     "property_hatch_strokes",
     "register_pfm",
     "scale_pixel_settings",

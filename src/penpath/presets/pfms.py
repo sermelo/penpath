@@ -11,6 +11,7 @@ from penpath.core.drawing.pfm_engraving import EngravingSettings
 from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
+from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
 from penpath.core.drawing.pfm_property_hatch import PropertyHatchSettings
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings
@@ -226,6 +227,15 @@ FLOW_HATCH_PRESETS: dict[str, FlowHatchSettings] = {
     "dense": FlowHatchSettings(family_angles=(0.0, 90.0, 45.0, 135.0)),
 }
 
+PEN_AND_INK_PRESETS: dict[str, PenAndInkSettings] = {
+    # Lighter, staggered line ends that blend tones; the default.
+    "soft": PenAndInkSettings(),
+    # Darker, hard-edged tone blocks with denser lines: strong contrast for close-ups.
+    "bold": PenAndInkSettings(
+        shares=(0.45, 0.22, 0.08), spacing=(1.1, 1.0, 0.8), jitter=0.0, island=2.25
+    ),
+}
+
 DEPTH_BLEND_PRESETS: dict[str, DepthBlendSettings] = {
     "default": DepthBlendSettings(),
     "crosshatch": DepthBlendSettings(engine="hatch", style="hatch:crosshatch"),
@@ -340,6 +350,9 @@ for _patch_name, _patch_settings in PATCH_HATCH_PRESETS.items():
 
 for _property_name, _property_settings in PROPERTY_HATCH_PRESETS.items():
     register_pfm_preset(f"property_hatch:{_property_name}", "property_hatch", _property_settings)
+
+for _ink_name, _ink_settings in PEN_AND_INK_PRESETS.items():
+    register_pfm_preset(f"pen_and_ink:{_ink_name}", "pen_and_ink", _ink_settings)
 
 for _blend_name, _blend_settings in DEPTH_BLEND_PRESETS.items():
     register_pfm_preset(f"depth_blend_hatch:{_blend_name}", "depth_blend_hatch", _blend_settings)
@@ -525,6 +538,7 @@ __all__ = [
     "FLOW_HATCH_PRESETS",
     "HATCH_PRESETS",
     "PATCH_HATCH_PRESETS",
+    "PEN_AND_INK_PRESETS",
     "PFM_PRESETS",
     "PFM_PRESET_OWNERS",
     "PFM_PRESET_TYPES",
