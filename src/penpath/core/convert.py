@@ -514,7 +514,7 @@ def _separate_and_filter(
 ) -> list[Image.Image]:
     """Split channels before filtering so colour is available for pen choice."""
     report.start("Applying filters")
-    pen_images = separate_palette(working_image, pens)
+    pen_images = separate_palette(working_image, pens, project.image.palette_split)
     filtered = [project.image.filters.apply(img) for _, img in pen_images]
     report.finish()
     return filtered

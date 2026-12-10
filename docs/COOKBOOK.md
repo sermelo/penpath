@@ -72,6 +72,8 @@ penpath convert photo.jpg --pen fine --background
 penpath convert photo.jpg --palette stabilo_88 --background-method local
 penpath convert photo.jpg --palette stabilo_88 --background-method global --background-threshold 5
 
+# Flat-colour artwork: one pen per pixel instead of mixing inks (the default):
+penpath convert photo.jpg -o flat.svg --palette stabilo_88 --palette-split nearest
 # Muted colour photos can be boosted before the palette split (1.0 is off):
 penpath convert photo.jpg --palette stabilo_88 --palette-adapt
 penpath convert photo.jpg --palette stabilo_88 --saturation 2.0

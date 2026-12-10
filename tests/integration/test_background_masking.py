@@ -36,7 +36,8 @@ def _convert(
     The goldens in this module pin background masking, so the tone defaults
     are held at their previous values; only the background flags vary.
     """
-    options = ["--palette", "stabilo_88"] if palette else []
+    # nearest: the goldens were made with the one-pen-per-pixel split.
+    options = ["--palette", "stabilo_88", "--palette-split", "nearest"] if palette else []
     # These goldens pin background masking, not the LUC-166 key edge layer.
     options.append("--no-key-layer")
     legacy_pfm = [
@@ -171,6 +172,7 @@ image:
   filters:
     steps: []
   dpi: 300
+  palette_split: nearest
   background: false
   background_threshold: 10.0
 paper:
@@ -229,6 +231,7 @@ image:
   filters:
     steps: []
   dpi: 300
+  palette_split: nearest
   background: false
   background_threshold: 10.0
 paper:

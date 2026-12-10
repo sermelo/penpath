@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import textwrap
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import click
 from pydantic.fields import FieldInfo
@@ -234,8 +234,18 @@ def info_palettes(fmt: str) -> None:
     show_default=True,
     help="Built-in palette name or inline 'name=width,#hex;...'",
 )
+@click.option(
+    "--palette-split",
+    "split",
+    type=click.Choice(["mix", "nearest"]),
+    default="mix",
+    show_default=True,
+    help="mix: pens blend (a pixel can use up to three); nearest: one pen per pixel",
+)
 @click.option("--format", "fmt", type=click.Choice(["table", "json", "yaml"]), default="table")
-def info_palette_match(image_path: Path, palette_spec: str, fmt: str) -> None:
+def info_palette_match(
+    image_path: Path, palette_spec: str, split: Literal["mix", "nearest"], fmt: str
+) -> None:
     """Show which palette pens raw colour separation picks for an image.
 
     IMAGE_PATH: Image to measure before any filter, masking or drawing
@@ -246,13 +256,14 @@ def info_palette_match(image_path: Path, palette_spec: str, fmt: str) -> None:
     except Exception as e:
         raise click.ClickException(f"Failed to load image: {e}") from e
     try:
-        match = palette_match(image, palette.pens)
+        match = palette_match(image, palette.pens, split)
     except ValueError as e:
         raise click.ClickException(str(e)) from e
 
     data: dict[str, Any] = {
         "path": str(image_path),
         "palette": palette.name,
+        "split": split,
         "width": match.width,
         "height": match.height,
         "rows": [
