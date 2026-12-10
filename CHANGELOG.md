@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- CI and the PyPI publish job no longer install Ubuntu image libraries with apt: Pillow and the other dependencies install as wheels, and the step failed on some `ubuntu-latest` runner images (#232).
+
 ### Added
 
 - `triangles` PFM: the picture as a triangle mesh. Dots are placed with density following darkness (the same weighted Voronoi stippling as `tsp`, plus a minimum density for light areas and dots along the border), joined by a Delaunay triangulation, and every edge is drawn, chained into long strokes. Settings: `point_spacing`, `tone_gamma`, `min_density`, `max_points`, `relax_iterations`, `border`, `seed`.

@@ -290,3 +290,10 @@ def test_nightly_command_is_documented() -> None:
     for name in ("README.md", "docs/TESTING.md"):
         text = (_REPO_ROOT / name).read_text(encoding="utf-8")
         assert "bash scripts/nightly.sh" in text, name
+
+
+def test_workflows_do_not_install_system_packages() -> None:
+    """Dependencies come from wheels; apt steps broke on some runner images (#232)."""
+    for workflow in sorted(_WORKFLOWS_DIR.glob("*.yml")):
+        text = workflow.read_text(encoding="utf-8")
+        assert "apt-get" not in text, f"{workflow.name} installs system packages with apt-get"
