@@ -42,6 +42,8 @@ draw squiggle_santa "$REF/santa.jpg" --pfm squiggle
 draw flow_hatch_astronaut "$REF/face.jpg" --pfm flow_hatch
 draw hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210
 draw pen_and_ink_owl "$SRC/owl.jpg" --pfm pen_and_ink
+draw pen_and_ink_cat "$SRC/cat.jpg" --pfm pen_and_ink
+draw curve_pen_and_ink_cat "$SRC/cat.jpg" --pfm pen_and_ink -f curve:strength=0.5
 draw relief_owl "$SRC/owl.jpg" --pfm relief -s depth=auto
 draw relief_owl_detail0 "$SRC/owl.jpg" --pfm relief -s depth=auto -s detail=0
 draw relief_cat "$SRC/cat.jpg" --pfm relief -s depth=auto
