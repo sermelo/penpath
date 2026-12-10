@@ -134,6 +134,14 @@ penpath convert family.jpg -o family.svg --pfm flow_hatch -f "soft_background:ma
 |:--------------:|:---------------:|:------------------:|
 | ![Owl in patch_hatch with the branches](docs/images/gallery/patch_hatch_owl.png) | ![Owl in patch_hatch with a soft background](docs/images/gallery/soft_background_owl.png) | ![Owl in patch_hatch after penpath cutout](docs/images/gallery/cutout_patch_hatch_owl.png) |
 
+Strength sets how much lighter the background is, and so how few lines it gets
+(owl in `patch_hatch`, 119 m of line without the filter):
+
+| Low (`strength=0.3`) | Medium (`strength=0.5`, default) | High (`strength=0.7`) |
+|:--------------------:|:--------------------------------:|:---------------------:|
+| ![Owl with a slightly lighter background](docs/images/gallery/soft_background_owl_s03.png) | ![Owl with a lighter background](docs/images/gallery/soft_background_owl.png) | ![Owl with a faint background](docs/images/gallery/soft_background_owl_s07.png) |
+| 86 m of line | 78 m | 54 m |
+
 `strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
 calmer. It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
 `flow_hatch`); more in the [gallery](docs/GALLERY.md#or-keep-it-soft).
