@@ -54,7 +54,7 @@ from penpath.core.drawing.tone_targets import pfm_tone_targets
 from penpath.core.geometry.pipeline import optimize
 from penpath.core.image.background import mask_background
 from penpath.core.image.filters import auto_equalize
-from penpath.core.image.load import load_image
+from penpath.core.image.load import flatten_alpha, load_image
 from penpath.core.image.palette_order import is_near_black_pen, order_pens_for_drawing
 from penpath.core.image.resolution import (
     WorkingResolution,
@@ -383,7 +383,7 @@ def _prepare_image(
     # Placement is derived from the source size so the drawing rectangle does
     # not move when the working image is downscaled.
     report.start("Loading image")
-    image = load_image(project.image.path, auto_orient=project.image.auto_orient)
+    image = flatten_alpha(load_image(project.image.path, auto_orient=project.image.auto_orient))
     source_size_px = image.size
     origin_x_mm, origin_y_mm = project.paper.drawable_origin_mm
     fit_mode = project.paper.fit

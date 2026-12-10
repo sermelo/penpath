@@ -40,7 +40,7 @@ penpath convert [OPTIONS] INPUT_PATH [OUTPUT_PATH]
 
 | Argument | Description |
 |----------|-------------|
-| `INPUT_PATH` | Path to input image (PNG, JPG, TIFF, BMP) |
+| `INPUT_PATH` | Path to input image (PNG, JPG, TIFF, BMP). Transparent pixels count as blank paper, so a cut-out from `penpath cutout` draws only the subject |
 | `OUTPUT_PATH` | Output SVG path (optional; default: `<input>_plot.svg` beside input). Equivalent to `-o/--output`. |
 
 #### Image Options
@@ -484,6 +484,43 @@ SHA-256 checked), downloaded once (99 MB) into `PENPATH_CACHE_DIR` or
 Instead of a file, `depth=auto` (in `-f depth_fade:depth=auto` or
 `-s depth=auto` for Engraving `ridge`) makes the map during `convert`, once per
 photo, and caches it; filters and PFM share the same map.
+
+### `penpath cutout` — Remove a photo's background (optional `ml` extra)
+
+```
+penpath cutout IMAGE [-o OUTPUT] [--subject people|any] [--background COLOUR]
+                     [--no-clean] [--no-download] [--no-auto-orient]
+```
+
+Writes a PNG with a transparent background (default `<image>_cutout.png`),
+keeping the people, or the main subject with `--subject any`. Feed it to
+`penpath convert`: transparent pixels are paper, so nothing is drawn behind the
+subject. Needs `pip install 'penpath[ml]'` (onnxruntime). The models run on the
+CPU and are downloaded once into `PENPATH_CACHE_DIR` or `~/.cache/penpath`
+(pinned files from the rembg project's releases, SHA-256 checked):
+
+| `--subject` | Model | Licence | Download | Per photo (4-core laptop) |
+|-------------|-------|---------|----------|---------------------------|
+| `people` (default) | U²-Net human segmentation, 320 px input | Apache-2.0 | 176 MB | about 1.2 s, 1.1 GB |
+| `any` | IS-Net (DIS) general use, 1024 px input | Apache-2.0 | 179 MB | about 3 s, 1.7 GB |
+
+`people` keeps every person in a group photo, also people further back;
+use `any` for toys, animals and objects.
+
+| Option | Description |
+|--------|-------------|
+| `-o, --output PATH` | PNG to write |
+| `--subject people\|any` | Which model (see above) |
+| `--background COLOUR` | Fill the removed background with a colour (e.g. `white`) instead of transparency |
+| `--no-clean` | Keep small stray parts and holes (by default parts smaller than 15 % of the largest are dropped and holes filled) |
+| `--no-download` | Fail instead of downloading the model |
+| `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
+
+```bash
+penpath cutout family.jpg                      # family_cutout.png, transparent background
+penpath convert family_cutout.png -o family.svg
+penpath cutout teddy.jpg --subject any --background white
+```
 
 ### `penpath preview` — Simulate a plot as an image
 
@@ -1478,7 +1515,7 @@ none`. A margin leaving no drawable area is a usage error.
 | `NO_COLOR` | Disable colors (standard, respected by `rich`) |
 | `EDITOR` | Editor for `config edit` command |
 | `XDG_CONFIG_HOME` | Base directory for config (default: `~/.config`) |
-| `PENPATH_CACHE_DIR` | Cache for the depth model and `depth=auto` maps (default: `$XDG_CACHE_HOME/penpath`, else `~/.cache/penpath`) |
+| `PENPATH_CACHE_DIR` | Cache for the depth and background-removal models and `depth=auto` maps (default: `$XDG_CACHE_HOME/penpath`, else `~/.cache/penpath`) |
 
 ---
 

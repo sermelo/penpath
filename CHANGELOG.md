@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `penpath cutout` (optional `ml` extra): remove a photo's background with a small local model, keeping the people (U²-Net human segmentation) or any main subject (`--subject any`, IS-Net), both Apache-2.0 and run on the CPU. Writes a transparent PNG, or fills the background with `--background white`. Library: `penpath.core.image.cutout.subject_mask` and `apply_mask`.
+
+### Fixed
+
+- `penpath convert` drew transparent parts of an image as if they were their (often black) hidden colour; transparent pixels are now blank paper.
+
 ## [0.1.0] - 2026-12-09
 
 First release on PyPI.

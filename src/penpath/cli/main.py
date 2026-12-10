@@ -6,6 +6,7 @@ from penpath import __version__
 from penpath.cli.commands.compare import compare_cmd
 from penpath.cli.commands.config_cmd import config_group
 from penpath.cli.commands.convert import convert_cmd
+from penpath.cli.commands.cutout import cutout_cmd
 from penpath.cli.commands.depth import depth_cmd
 from penpath.cli.commands.evaluate import evaluate_cmd
 from penpath.cli.commands.gcode import gcode_cmd
@@ -28,6 +29,7 @@ def main(ctx: click.Context) -> None:
 main.add_command(compare_cmd)
 main.add_command(config_group)
 main.add_command(convert_cmd)
+main.add_command(cutout_cmd)
 main.add_command(depth_cmd)
 main.add_command(evaluate_cmd)
 main.add_command(gcode_cmd)
