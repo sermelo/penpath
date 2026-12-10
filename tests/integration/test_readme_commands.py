@@ -54,8 +54,6 @@ _SKIPPED: dict[str, str] = {
     "penpath evaluate photo.jpg plot.svg --json | jq {likeness, masked_likeness}": (
         "jq is an external tool"
     ),
-    "penpath evaluate photo.jpg plot.svg --json | jq "
-    "{likeness, masked_likeness, total: .machine_cost.total}": "jq is an external tool",
     "penpath depth face.jpg -o face_depth.png --tiles": "downloads the 99 MB depth model",
     "penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto": (
         "downloads the 99 MB depth model"

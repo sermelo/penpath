@@ -1,65 +1,86 @@
 #!/usr/bin/env bash
-# Regenerate every PNG used by the README Examples gallery.
+# Regenerate every picture in the README and docs/GALLERY.md.
 # Run from anywhere: bash examples/gallery/generate.sh
+# The portrait example uses `penpath cutout`, which needs the `ml` extra
+# (pip install "penpath[ml]") and downloads a 176 MB model on first use.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [ -x .venv/bin/penpath ]; then PATH="$PWD/.venv/bin:$PATH"; export PATH; fi
-mkdir -p build/gallery docs/images/sketch-lines docs/images/sketch-squares docs/images/contour docs/images/stipple docs/images/spiral-sawtooth docs/images/pens docs/images/palette docs/images/styles
 
-# One example per PFM: original -> SVG plot -> simulated G-code.
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_lines.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_lines
-penpath preview build/gallery/sketch_lines.svg -o docs/images/sketch-lines/sketch_lines_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/sketch_lines.svg --profile generic -o build/gallery/sketch_lines.gcode
-penpath preview build/gallery/sketch_lines.gcode -o docs/images/sketch-lines/sketch_lines_gcode.png --px-per-mm 2.86
+SRC=docs/images/sources
+REF=tests/fixtures/images/reference
+OUT=docs/images/gallery
+BUILD=build/gallery
+mkdir -p "$BUILD" "$OUT" docs/images/pens docs/images/styles docs/images/spiral-sawtooth
 
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_squares.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:crosshatch-grid
-penpath preview build/gallery/sketch_squares.svg -o docs/images/sketch-squares/sketch_squares_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/sketch_squares.svg --profile generic -o build/gallery/sketch_squares.gcode
-penpath preview build/gallery/sketch_squares.gcode -o docs/images/sketch-squares/sketch_squares_gcode.png --px-per-mm 2.86
+# preview SVG_OR_GCODE PNG [px-per-mm]: render a simulated plot.
+preview() { penpath preview "$1" -o "$2" --px-per-mm "${3:-2.86}" > /dev/null 2>&1; }
 
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/contour.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm contour_portrait
-penpath preview build/gallery/contour.svg -o docs/images/contour/contour_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/contour.svg --profile generic -o build/gallery/contour.gcode
-penpath preview build/gallery/contour.gcode -o docs/images/contour/contour_gcode.png --px-per-mm 2.86
+# draw NAME IMAGE [convert options...]: A4 (a later --paper wins), seed 42, a 0.3 mm
+# pen, then a preview.
+draw() {
+  local name=$1 image=$2
+  shift 2
+  penpath convert "$image" -o "$BUILD/$name.svg" --paper a4 --max-resolution 800 -s seed=42 -q "$@"
+  preview "$BUILD/$name.svg" "$OUT/$name.png"
+}
 
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/stipple.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm stipple
-penpath preview build/gallery/stipple.svg -o docs/images/stipple/stipple_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/stipple.svg --profile generic -o build/gallery/stipple.gcode
-penpath preview build/gallery/stipple.gcode -o docs/images/stipple/stipple_gcode.png --px-per-mm 2.86
+# One example per drawing style, each on a photo that suits it.
+draw sketch_lines_cathedral "$SRC/cathedral.jpg" --pfm sketch_lines --paper 297x210
+draw sketch_squares_santa "$REF/santa.jpg" --pfm sketch_squares:crosshatch-grid
+draw contour_cat "$SRC/cat.jpg" --pfm contour:portrait
+draw stipple_lake "$REF/photo.jpg" --pfm stipple --paper 297x210
+draw spiral_sawtooth_cat "$SRC/cat.jpg" --pfm spiral_sawtooth
+draw patch_hatch_owl "$SRC/owl.jpg" --pfm patch_hatch
+draw tsp_astronaut "$REF/face.jpg" --pfm tsp
+draw squiggle_santa "$REF/santa.jpg" --pfm squiggle
+draw flow_hatch_astronaut "$REF/face.jpg" --pfm flow_hatch
+draw hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210
+draw pen_and_ink_owl "$SRC/owl.jpg" --pfm pen_and_ink
 
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_sawtooth.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm spiral_sawtooth
-penpath preview build/gallery/spiral_sawtooth.svg -o docs/images/spiral-sawtooth/spiral_sawtooth_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/spiral_sawtooth.svg --profile generic -o build/gallery/spiral_sawtooth.gcode
-penpath preview build/gallery/spiral_sawtooth.gcode -o docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png --px-per-mm 2.86
+# Colour: the Stabilo 88 palette, one SVG layer per pen.
+draw palette_sunflower "$SRC/sunflower.jpg" --palette stabilo_88 --pfm hatch --paper 297x210
 
-# Pen width: identical settings, only the stroke width changes.
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_fine.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen fine
-penpath preview build/gallery/pen_fine.svg -o docs/images/pens/pen_fine_plot.png --px-per-mm 3.2
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_medium.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen medium
-penpath preview build/gallery/pen_medium.svg -o docs/images/pens/pen_medium_plot.png --px-per-mm 3.2
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_bold.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen bold
-penpath preview build/gallery/pen_bold.svg -o docs/images/pens/pen_bold_plot.png --px-per-mm 3.2
-penpath gcode build/gallery/pen_bold.svg --profile generic -o build/gallery/pen_bold.gcode
-penpath preview build/gallery/pen_bold.gcode -o docs/images/pens/pen_bold_gcode.png --px-per-mm 3.2
+# Portraits: the photo as it is, then with the background removed first.
+draw portrait_direct "$REF/santa.jpg" --pfm pen_and_ink -s skin=auto
+penpath cutout "$REF/santa.jpg" -o "$BUILD/santa_cutout.png" > /dev/null
+draw portrait_cutout "$BUILD/santa_cutout.png" --pfm pen_and_ink -s skin=auto
 
-# Colour: one inline pen, then the multi-pen Stabilo 88 palette.
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_colour.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen "0.4,#E4002B"
-penpath preview build/gallery/pen_colour.svg -o docs/images/pens/pen_colour_plot.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/colour/christmas_tree.jpg -o build/gallery/palette.svg --paper a4 --max-resolution 800 -s seed=42 -q --palette stabilo_88
-penpath preview build/gallery/palette.svg -o docs/images/palette/palette_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/palette.svg --profile generic -o build/gallery/palette.gcode
-penpath preview build/gallery/palette.gcode -o docs/images/palette/palette_gcode.png --px-per-mm 2.86
+# Background removed first: the same style with and without the cut-out
+penpath cutout "$REF/face.jpg" -o "$BUILD/astronaut_cutout.png" > /dev/null
+penpath cutout "$SRC/owl.jpg" -o "$BUILD/owl_cutout.png" --subject any > /dev/null
+penpath cutout "$SRC/sunflower.jpg" -o "$BUILD/sunflower_cutout.png" --subject any > /dev/null
+draw pen_and_ink_astronaut "$REF/face.jpg" --pfm pen_and_ink -s skin=auto
+draw cutout_pen_and_ink_astronaut "$BUILD/astronaut_cutout.png" --pfm pen_and_ink -s skin=auto
+draw cutout_pen_and_ink_owl "$BUILD/owl_cutout.png" --pfm pen_and_ink
+draw cutout_patch_hatch_owl "$BUILD/owl_cutout.png" --pfm patch_hatch
+draw cutout_palette_sunflower "$BUILD/sunflower_cutout.png" --palette stabilo_88 --pfm hatch --paper 297x210
+
+# From SVG to the machine: the owl through the generic G-code profile.
+penpath gcode "$BUILD/pen_and_ink_owl.svg" --profile generic -o "$BUILD/pen_and_ink_owl.gcode" > /dev/null
+preview "$BUILD/pen_and_ink_owl.gcode" "$OUT/gcode_owl.png"
+
+# Pen width and colour: identical settings, only the pen changes.
+for pen in fine medium bold; do
+  penpath convert "$REF/photo.jpg" -o "$BUILD/pen_$pen.svg" --paper a4 --max-resolution 800 -s seed=42 -q --pen "$pen"
+  preview "$BUILD/pen_$pen.svg" "docs/images/pens/pen_${pen}_plot.png" 3.2
+done
+penpath convert "$REF/photo.jpg" -o "$BUILD/pen_colour.svg" --paper a4 --max-resolution 800 -s seed=42 -q --pen "0.4,#E4002B"
+preview "$BUILD/pen_colour.svg" docs/images/pens/pen_colour_plot.png
 
 # Saved looks (styles).
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_sketch.svg --paper a4 --max-resolution 800 -s seed=42 -q --style sketch
-penpath preview build/gallery/style_sketch.svg -o docs/images/styles/style_sketch_plot.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_outline.svg --paper a4 --max-resolution 800 -s seed=42 -q --style outline
-penpath preview build/gallery/style_outline.svg -o docs/images/styles/style_outline_plot.png --px-per-mm 2.86
+for style in sketch outline; do
+  penpath convert "$REF/photo.jpg" -o "$BUILD/style_$style.svg" --paper a4 --max-resolution 800 -s seed=42 -q --style "$style"
+  preview "$BUILD/style_$style.svg" "docs/images/styles/style_${style}_plot.png"
+done
 
-# Image-model input: the Santa photo redrawn as a pen-and-ink engraving (background
-# removed, flattened on white), compared with converting the photo directly.
-mkdir -p docs/images/llm-input
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/llm_photo_direct.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:clean -s bridge_contrast=0.3
-penpath preview build/gallery/llm_photo_direct.svg -o docs/images/llm-input/santa_photo_direct_plot.png --px-per-mm 2.86
-penpath convert docs/images/llm-input/santa_engraving.jpg -o build/gallery/llm_engraving.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:clean -s bridge_contrast=0.3
-penpath preview build/gallery/llm_engraving.svg -o docs/images/llm-input/santa_engraving_plot.png --px-per-mm 2.86
+# Spiral ring shapes on a landscape photo (190 x 190 mm, no margin).
+for shape in circle cover ellipse; do
+  penpath convert "$REF/photo.jpg" -o "$BUILD/spiral_$shape.svg" -s seed=42 -s shape=$shape --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
+  preview "$BUILD/spiral_$shape.svg" "docs/images/spiral-sawtooth/photo_$shape.png" 3
+done
+penpath convert "$REF/santa.jpg" -o "$BUILD/spiral_santa_circle.svg" -s seed=42 -s shape=circle --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
+preview "$BUILD/spiral_santa_circle.svg" docs/images/spiral-sawtooth/santa_circle.png 3
+
+# Every style and preset side by side.
+penpath compare "$REF/santa.jpg" -o docs/images/compare/contact_sheet.png 2> /dev/null

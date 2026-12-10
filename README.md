@@ -1,42 +1,42 @@
 # penpath
 
-**Turn any photo into a drawing a pen plotter can draw.** penpath converts an
-image into clean, plot-ready SVG lines, lets you check the result on screen,
-and writes the G-code for your machine, all from one command line tool.
-It is free software (GPL-3.0-or-later).
+**Turn a photo into a drawing your pen plotter can draw.** penpath turns an
+image into clean, plot-ready lines, shows you the result before you plot, and
+writes the G-code for your machine, all from one command-line tool. It is free
+software (GPL-3.0-or-later).
 
 [![PyPI](https://img.shields.io/pypi/v/penpath.svg)](https://pypi.org/project/penpath/)
 [![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Build status](https://github.com/sermelo/penpath/workflows/CI/badge.svg)](https://github.com/sermelo/penpath/actions)
 
-| Image-model engraving | `flow_hatch` | `spiral_sawtooth` | Multi-pen palette |
+| `pen_and_ink` | `spiral_sawtooth` | `flow_hatch` | `contour` |
 |:---:|:---:|:---:|:---:|
-| ![Santa engraving drawn with sketch_squares](docs/images/llm-input/santa_engraving_plot.png) | ![Santa drawn with flow_hatch](docs/images/flow-hatch/flow_hatch_plot.png) | ![Santa drawn as one sawtooth spiral](docs/images/spiral-sawtooth/spiral_sawtooth_plot.png) | ![Christmas tree drawn with a Stabilo palette](docs/images/palette/palette_plot.png) |
-| `squiggle` | `stipple` | `tsp` (one line) | `patch_hatch` |
-| ![Santa drawn with squiggle](docs/images/squiggle/squiggle_plot.png) | ![Santa drawn with stipple](docs/images/stipple/stipple_plot.png) | ![Santa drawn as one continuous line](docs/images/tsp/tsp_plot.png) | ![Santa drawn with patch_hatch](docs/images/patch-hatch/patch_hatch_plot.png) |
+| ![An astronaut drawn as a pen-and-ink engraving](docs/images/gallery/cutout_pen_and_ink_astronaut.png) | ![A cat drawn as one continuous spiral](docs/images/gallery/spiral_sawtooth_cat.png) | ![An astronaut drawn with curved hatching](docs/images/gallery/flow_hatch_astronaut.png) | ![A cat drawn as outlines](docs/images/gallery/contour_cat.png) |
+| `squiggle` | `patch_hatch` | `hatch` | **Several pens** |
+| ![Santa drawn as rows of waves](docs/images/gallery/squiggle_santa.png) | ![An owl drawn with hand-drawn patches](docs/images/gallery/cutout_patch_hatch_owl.png) | ![A cathedral wall drawn with straight hatching](docs/images/gallery/hatch_cathedral.png) | ![A sunflower drawn with a set of coloured pens](docs/images/gallery/cutout_palette_sunflower.png) |
 
-Every picture above is a simulated plot made by penpath from a photo; see
-[how each one was made](#one-example-per-algorithm).
+Every picture above is a simulated plot, made by penpath from a free photo
+with the style's default settings; the astronaut, owl and sunflower had their
+background removed first ([see why](#remove-the-background-first)). The [gallery](docs/GALLERY.md) has every style with
+its source photo and the command that made it.
 
 ## Why penpath
 
-- **Eleven drawing styles** (we call them PFMs): sketchy hatching, flowing
-  cross-hatching, pen-and-ink engraving, stippling, spirals, squiggles, one
-  continuous line, and more. Defaults that work, a few presets where they help.
-- **Simple by default, deep when you want it**: `penpath convert photo.jpg`
-  gives a good result; every setting can be tuned from the command line or a
-  YAML project file.
-- **Multi-colour plots**: split a colour photo across your real pens (for
-  example a Stabilo set), one SVG layer per pen.
-- **See it before you plot it**: render a preview, compare every style on one
-  contact sheet, and score how close the plot is to the photo.
-- **Straight to the machine**: turn the SVG into G-code for a pen plotter or a
-  3D printer with a pen holder, with pen-change pauses and a frame to check
-  the paper position.
-- **Reproducible**: the same seed and settings always give the same file.
-- **For people, scripts and AI agents**: a CLI, a Python library and JSON
-  output.
+- **Eleven drawing styles**: engraving, flowing and straight hatching, sketchy
+  lines, outlines, stippling, spirals, squiggles, a single continuous line and
+  more. Each style's defaults are its best look; change anything with `-s`.
+- **Good results on real photos**: remove a busy background on your own
+  computer, keep faces light and draw eyes and mouths as whole lines, with no
+  online service and no image model.
+- **Colour**: split a photo across your real pens (for example a Stabilo set),
+  one SVG layer per pen.
+- **See it before you plot it**: preview the plot, compare every style on one
+  sheet, and score how close the drawing is to the photo.
+- **Straight to the machine**: G-code for a pen plotter or a 3D printer with a
+  pen holder, with pen-change pauses and a frame to check the paper.
+- **Reproducible and scriptable**: the same seed always gives the same file;
+  use it from the command line, a YAML project file or Python.
 
 ## Quickstart
 
@@ -46,1057 +46,243 @@ penpath needs Python 3.14 or newer:
 pip install "penpath[vpype]"
 ```
 
-Then turn a photo into a drawing, look at it, and make the G-code:
+Turn a photo into a drawing, look at it, and make the G-code:
 
 ```bash
 # Photo -> plot-ready SVG (photo_plot.svg)
 penpath convert photo.jpg
 
-# Render what the plot will look like
+# See what the plot will look like
 penpath preview photo_plot.svg -o photo_preview.png
 
-# SVG -> G-code for a generic machine
+# SVG -> G-code for your machine
 penpath gcode photo_plot.svg --profile generic -o photo.gcode
 ```
 
-## Try different styles
+## Pick a style for your photo
 
-Pick a drawing style with `--pfm`, a preset with `name:preset`, and a pen and
-paper size:
+Choose a style with `--pfm`. Different photos suit different styles:
+
+| Style | Works best on | Example |
+|-------|---------------|:-------:|
+| `pen_and_ink` | People and animals with a clear subject. Engraving-style cross-hatching that keeps light areas as paper and draws eyes and mouths as whole lines. | ![owl](docs/images/gallery/pen_and_ink_owl.png) |
+| `flow_hatch` | Faces, fur and folds: curved lines that follow the shapes in the photo. | ![astronaut](docs/images/gallery/flow_hatch_astronaut.png) |
+| `sketch_lines` (default) | Buildings and strong light: free sketchy strokes, lit areas stay paper. | ![cathedral](docs/images/gallery/sketch_lines_cathedral.png) |
+| `hatch` | Architecture and graphic images: straight lines in up to four directions. | ![cathedral](docs/images/gallery/hatch_cathedral.png) |
+| `sketch_squares` | Portraits with a textured, graphic look: short strokes on a grid. | ![Santa](docs/images/gallery/sketch_squares_santa.png) |
+| `patch_hatch` | Feathers, foliage and texture: small hand-drawn patches of lines. | ![owl](docs/images/gallery/patch_hatch_owl.png) |
+| `contour` | Animals and simple shapes: clean outlines only, very little ink. | ![cat](docs/images/gallery/contour_cat.png) |
+| `spiral_sawtooth` | A face or animal filling the frame: one continuous spiral, no pen lifts. | ![cat](docs/images/gallery/spiral_sawtooth_cat.png) |
+| `squiggle` | Portraits with clear light and dark: one wavy line per row, fast to plot. | ![Santa](docs/images/gallery/squiggle_santa.png) |
+| `tsp` | High-contrast subjects: the whole picture as one single line. | ![astronaut](docs/images/gallery/tsp_astronaut.png) |
+| `stipple` | Landscapes and soft tones: dots that gather in the dark areas. | ![lake](docs/images/gallery/stipple_lake.png) |
 
 ```bash
-# Flowing cross-hatching that follows the shapes in the photo
-penpath convert photo.jpg -o flow.svg --pfm flow_hatch
-
-# A pen-and-ink engraving made from the photo itself
 penpath convert photo.jpg -o ink.svg --pfm pen_and_ink
-
-# The whole picture as one continuous line
-penpath convert photo.jpg -o line.svg --pfm tsp
-
-# A thicker pen on A4 paper
-penpath convert photo.jpg -o bold.svg --pen bold --paper a4
-
-# Several colours: one layer per Stabilo pen
-penpath convert photo.jpg -o colour.svg --palette stabilo_88
+penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth
+penpath convert photo.jpg -o grid.svg --pfm sketch_squares:crosshatch-grid
 ```
 
-Not sure which style suits your photo? Draw all of them on one contact sheet:
+Not sure which one suits your photo? Draw all of them on one sheet:
 
 ```bash
 penpath compare photo.jpg -o all_styles.png
 ```
 
-Run `penpath info pfms` to list every style and preset, and see the
-[command cookbook](docs/COOKBOOK.md) for every option.
+`penpath info pfms` lists every style and its presets, and
+`penpath info pfm flow_hatch` shows one style's settings. The
+[gallery](docs/GALLERY.md) has every source photo and command.
 
-## Best results: let an image model draw the engraving first
+## Remove the background first
 
-What has worked best on real portraits is to prepare the input before penpath
-sees it: remove the background, then ask an image model (for example Gemini)
-to redraw the photo as a black-and-white pen-and-ink engraving with
-cross-hatching. The model does the artistic part (which lines describe the
-face, where the shading goes, what to leave white), and penpath only has to
-follow lines that are already there.
-
-1. **Remove the background.** `penpath cutout photo.jpg` does it locally (see
-   [Remove the background](#remove-the-background-optional-ml-extra)); the
-   image model itself or an image editor work too. A plain white or transparent
-   background plots as paper; a busy or dark one gets hatched.
-2. **Ask for an engraving.** A prompt along these lines: *"Redraw this photo as
-   a black-and-white pen-and-ink engraving with fine cross-hatching, white
-   background, no grey wash, keep the face exactly as in the photo."* Check
-   the face: image models can drift from the real likeness, so regenerate
-   until it is right.
-3. **Convert with a preset that keeps strokes off the white areas**, so
-   isolated details (eyes, glasses, mouth) are drawn as separate islands with
-   no lines across the skin:
+The single biggest improvement for most photos. A busy background costs ink,
+plotting time and attention; without it the subject stands out on clean paper
+and gets a crisp outline. `penpath cutout` removes it on your own computer
+with a small open model (Apache-2.0, downloaded once; needs the optional `ml`
+extra), and `convert` draws the transparent part as blank paper:
 
 ```bash
-penpath convert engraving.png -o santa.svg --pfm sketch_squares:clean -s bridge_contrast=0.3 -s seed=42
+penpath cutout family.jpg                         # people (default)
+penpath cutout dog.jpg --subject any              # animals, objects, plants
+penpath convert family_cutout.png -o family.svg --pfm pen_and_ink -s skin=auto
 ```
 
-The same settings on the original photo and on the image-model engraving of
-it (the engraving is committed at
-[docs/images/llm-input/santa_engraving.jpg](docs/images/llm-input/santa_engraving.jpg),
-made with Gemini from the free Santa fixture):
+Or in one step: `penpath convert family.jpg -o family.svg --remove-background`
+(`--remove-background=any` for other subjects). For people, `-s skin=auto`
+finds faces and hands by colour and keeps them light, so only the shadow side
+of a face is hatched. The same style, with and without the cut-out:
 
-| Original photo | Photo converted directly | Image-model engraving | Engraving converted |
-|:--------------:|:------------------------:|:---------------------:|:-------------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![Photo converted directly](docs/images/llm-input/santa_photo_direct_plot.png) | ![Gemini engraving of the Santa photo](docs/images/llm-input/santa_engraving.jpg) | ![Engraving converted with sketch_squares:clean](docs/images/llm-input/santa_engraving_plot.png) |
-| The source photo, dark background. | The dark background and coat become dense hatching and the face loses its lines. | Background removed and flattened on white; lines and cross-hatching drawn by the model. | Glasses, eyes, smile and beard read clearly; the white areas stay paper. |
+| Photo | Drawn as it is | Background removed first |
+|:-----:|:--------------:|:------------------------:|
+| ![Astronaut photo](tests/fixtures/images/reference/face.jpg) | ![Astronaut drawn with the background](docs/images/gallery/pen_and_ink_astronaut.png) | ![Astronaut drawn after penpath cutout](docs/images/gallery/cutout_pen_and_ink_astronaut.png) |
+| ![Santa photo](tests/fixtures/images/reference/santa.jpg) | ![Santa drawn with the background](docs/images/gallery/portrait_direct.png) | ![Santa drawn after penpath cutout](docs/images/gallery/portrait_cutout.png) |
+| ![Owl photo](docs/images/sources/owl.jpg) | ![Owl drawn with the branches](docs/images/gallery/pen_and_ink_owl.png) | ![Owl drawn after penpath cutout](docs/images/gallery/cutout_pen_and_ink_owl.png) |
+| ![Sunflower photo](docs/images/sources/sunflower.jpg) | ![Sunflower in colour with the leaves](docs/images/gallery/palette_sunflower.png) | ![Sunflower in colour after penpath cutout](docs/images/gallery/cutout_palette_sunflower.png) |
 
-Make sure you may use the photo and the generated image (the people in it and
-the image model's terms).
+It helps least when the subject already fills the frame (a close-up face) or
+the background is the picture (a landscape, a building). Make sure you may
+use the photo: the people in it have a say.
 
----
+## Colour: one layer per pen
 
-## Installation
-
-### From PyPI
+`--palette` splits a colour photo across a set of real pens. Each pen becomes
+one SVG layer, drawn light to dark, and the G-code pauses for every pen change:
 
 ```bash
-pip install "penpath[vpype]"
+penpath convert photo.jpg -o colour.svg --palette stabilo_88
+penpath info palette-match photo.jpg --palette stabilo_88   # which pens it uses
 ```
 
-The `vpype` extra is optional: `pip install penpath` installs the core with no
-vpype dependency. To try the latest unreleased code, install from GitHub
-instead: `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
+Use the built-in Stabilo Point 88 set or list your own pens inline
+(`--palette "red=0.4,#E4002B;blue=0.4,#1B4C9E"`). The
+[gallery](docs/GALLERY.md#colour) shows the result.
 
-The `ml` extra (`penpath[ml]`, adds onnxruntime) is also optional:
-it lets `penpath depth` and `depth=auto` make depth maps, and `penpath cutout`
-remove a photo's background, with small models downloaded on first use (see
-[Depth fade](#depth-fade-optional-depth-map) and
-[Remove the background](#remove-the-background-optional-ml-extra)).
-
-### From source (development)
+## Check it before you plot
 
 ```bash
-git clone https://github.com/sermelo/penpath.git
-cd penpath
-uv sync --extra dev  # or: pip install -e ".[dev]"
+# Simulated plot, with pen-up travel drawn as thin lines
+penpath preview plot.svg -o preview.png --travel
+
+# How close is the drawing to the photo, and how long will it take?
+penpath evaluate photo.jpg plot.svg
 ```
 
-Run the whole nightly workload locally — dependency sync, a timed reference
-photo conversion and the full unit + integration suite, including the slow
-quality gates — with:
+`evaluate` reports likeness (SSIM over the page, over the inked area and over
+edges), tone, and the machine cost: drawing length, pen-up travel, pen lifts
+and ink coverage per pen. Add `--json` for scripts.
+
+## Send it to your machine
+
+A machine profile describes your plotter: bed size, how the pen goes up and
+down (Z axis or servo), speeds and what happens at a pen change. Templates
+ship for a Marlin 3D printer with a pen holder (`marlin_pen`), a servo plotter
+(`servo`) and a plain Z-lift plotter (`generic`):
 
 ```bash
-bash scripts/nightly.sh
+penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+penpath gcode plot.svg --profile generic --place center --frame --frame-pause -o plot.gcode
 ```
 
-See [docs/TESTING.md](docs/TESTING.md#nightly-workload) for the prerequisites
-and the exact steps it runs.
+`--frame` draws the page outline first and `--frame-pause` waits so you can
+check the paper. [docs/MACHINES.md](docs/MACHINES.md) walks through setting up
+a machine, and [docs/AQUILA.md](docs/AQUILA.md) is a worked example on a
+Voxelab Aquila 3D printer.
 
-### Optional: `vpype`
-
-For best results (line merging, sorting, optimization), install the `vpype`
-extra, which pulls in [vpype](https://vpype.readthedocs.io/):
-
-```bash
-pip install "penpath[vpype]"
-```
-
-Installing vpype directly with `pip install vpype` works too; the `test` extra
-also pulls it in. Without vpype, penpath prints
-`vpype not found, falling back to direct SVG export (install it with: pip install "penpath[vpype]")`.
-Penpath's own simplify → merge → sort still runs, but vpype's extra
-`linemerge → linesimplify → reloop → linesort` pass does not, so the output is
-less optimized. Use `--no-vpype` to skip vpype on purpose. Either way penpath
-writes the final SVG: vpype contributes geometry only.
-
----
-
-## Core Concepts
-
-| Concept | Description |
-|---------|-------------|
-| **PFM** (Pen Follower Module) | Algorithm that converts pixels to lines. Built in: `sketch_lines` (hatching), `sketch_squares` (grid hatching), both ported from DrawingBotV3, `contour` (scikit-image + Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth` (continuous-line sawtooth spiral, ported from DrawingBotV3), `hatch` (straight and cross-hatched millimetre-spaced lines), `patch_hatch` (hand-drawn style cross-hatching in small patches), `tsp` (the whole picture as one continuous line), `squiggle` (rows of waves that grow with darkness), `flow_hatch` (curved cross-hatching whose lines follow the image's edges and shading) and `pen_and_ink` (engraving-style cross-hatching made from the photo itself, no image model needed). Run `penpath info pfms` for the full list. |
-| **Palette** | An ordered set of pens. Each pixel is drawn by its nearest palette colour; each used pen becomes one SVG layer. |
-| **Filters** | Image preprocessing: grayscale, threshold, blur, contrast, etc. Applied in order before PFM. |
-| **Geometry optimization** | Simplify (RDP), merge (collinear join), sort (greedy NN + 2-opt) — runs automatically. |
-| **vpype** | External CLI for final SVG optimization (linemerge, linesimplify, reloop, linesort). |
-| **Project file** | YAML file capturing all settings for reproducible, iterative workflows. |
-
----
-
-## Commands Overview
-
-| Command | Purpose |
-|---------|---------|
-| `penpath convert` | Photo → SVG (main command) |
-| `penpath preview` | Simulate an SVG or G-code file and save a preview image |
-| `penpath compare` | Draw every PFM and preset on one labelled contact sheet |
-| `penpath evaluate` | Score an SVG's likeness to the original image and its machine cost |
-| `penpath depth` | Make a depth map of a photo for `depth_fade` and `pen_and_ink` (optional `ml` extra) |
-| `penpath cutout` | Remove a photo's background, keeping the people or the main subject (optional `ml` extra) |
-| `penpath gcode` | Turn a reviewed SVG into machine G-code with a machine profile |
-| `penpath info` | List presets and machine profiles, show image details, inspect config |
-| `penpath config` | Manage user configuration (~/.config/penpath/config.toml) |
-
-See [docs/CLI.md](docs/CLI.md) for complete reference.
-
----
-
-## Remove the background (optional `ml` extra)
-
-A busy background costs ink and plotting time and pulls the eye away from the
-people. `penpath cutout` removes it with a small local model (no online
-service; Apache-2.0, downloaded once), and `convert` treats the transparent
-part as blank paper:
+## Tune it
 
 ```bash
-penpath cutout family.jpg                       # writes family_cutout.png
-penpath convert family_cutout.png -o family.svg
-penpath cutout dog.jpg --subject any            # not people: toys, animals, objects
-```
-
-Or in one step, without the intermediate file:
-
-```bash
-penpath convert family.jpg -o family.svg --remove-background
-```
-
-Cut-outs made with any other tool work the same way: transparent pixels are
-never drawn.
-
-For the look of a pen-and-ink engraving, still without an image model, draw the
-cut-out with `pen_and_ink`: cross-hatching, whole lines for eyes and mouths, and
-an outline round the subject. `-s skin=auto` finds faces and hands by colour and
-keeps them light (see the PFM table below).
-
-```bash
-penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink -s skin=auto
-```
-
-## Common options
-
-The options you will reach for most. The [command cookbook](docs/COOKBOOK.md)
-has every option with an example, and [docs/CLI.md](docs/CLI.md) is the full
-reference.
-
-```bash
-# Prepare the image: filters run in order before drawing
-penpath convert photo.jpg -f grayscale -f "posterize:levels=4,dither=floyd_steinberg"
-
-# Tune a style's settings (list them with: penpath info pfm sketch_lines)
+# Change a style's settings (list them with: penpath info pfm sketch_lines)
 penpath convert photo.jpg -s line_density=0.5 -s seed=42
 
-# Portraits: no strokes across light skin to reach eyes and mouths
-penpath convert photo.jpg --pfm sketch_squares:clean -s bridge_contrast=0.3
+# Pen, paper, fit and margin
+penpath convert photo.jpg --pen 0.4 --paper 190x190 --fit fill --margin 5
 
-# Paper size, fit (fill crops to cover the page) and margin in mm
-penpath convert photo.jpg --paper 190x190 --fit fill --margin 5
+# Prepare the image: filters run in order before drawing
+penpath convert photo.jpg -f clahe -f "gaussian_blur:radius=1"
 
-# Large photos are downscaled for speed; set the working size yourself
-penpath convert photo.jpg --max-resolution 800
-
-# Check the result: preview with pen-up travel, then score the likeness
-penpath preview plot.svg -o preview.png --travel
-penpath evaluate photo.jpg plot.svg
-
-# G-code: centre the page, draw a frame first and pause to check the paper
-penpath gcode card.svg --profile marlin_pen --place center --frame --frame-pause -o framed.gcode
+# An outline pass on top of light hatching
+penpath convert photo.jpg --style outline -o outline.svg
 ```
 
----
-
-## Project Files: Reproducible Workflows
-
-Save your entire pipeline in a YAML file for version control and iteration.
-
-```bash
-# Create a project file by hand (see the example below; every key in docs/CLI.md)
-# Edit my_project.yaml to taste
-penpath convert photo.jpg --project my_project.yaml
-```
-
-**Example `project.yaml`:**
-
-```yaml
-# penpath project file
-version: 1
-
-image:
-  path: "photo.jpg"            # relative to the folder you run penpath in
-  filters:
-    steps:
-      - name: grayscale
-        kwargs: {method: luminance}
-      - name: posterize
-        kwargs: {levels: 4, dither: floyd_steinberg}
-
-pfm:
-  pfm_type: sketch_lines
-  settings:
-    line_density: 0.3
-    seed: 42
-
-pen:                           # or palette: stabilo_88
-  name: fine
-  width_mm: 0.3
-
-paper:
-  name: a4
-  width_mm: 210
-  height_mm: 297
-
-output_path: "plot.svg"
-```
-
-**Minimal example:**
+Keep a setup you like in a YAML project file and run it again on any photo:
 
 ```yaml
 version: 1
 image:
   path: "photo.jpg"
-  filters: {}
+  filters: {}                  # or steps: [{name: clahe}, ...]
 pfm:
-  pfm_type: sketch_lines
+  pfm_type: flow_hatch
+  settings: {seed: 42}
 pen: {name: fine, width_mm: 0.3}
 paper: {name: a4, width_mm: 210, height_mm: 297}
 output_path: "plot.svg"
 ```
 
----
+```bash
+penpath convert photo.jpg --project my_project.yaml
+```
 
-## Common Workflows
+The [cookbook](docs/COOKBOOK.md) has an example of every option, and
+[docs/CLI.md](docs/CLI.md) is the full reference (every flag, filter, paper,
+pen and project-file key).
 
-### Quick Art Print
+## From Python
+
+```python
+import penpath
+
+drawing = penpath.convert("photo.jpg", pfm="pen_and_ink", paper="a4", output="plot.svg")
+penpath.preview(drawing, "preview.png")
+result = penpath.gcode("plot.svg", profile="generic", output="plot.gcode")
+print(result.estimated_seconds)
+```
+
+## Installation
 
 ```bash
-penpath convert photo.jpg -o art.svg \
-  -f grayscale -f "posterize:levels=6,dither=floyd_steinberg" \
-  -s line_density=0.4 -s shading_enabled=true -s seed=12345 \
-  --pen "0.4,#000000,fineliner" --paper a4
+pip install "penpath[vpype]"        # recommended: adds vpype line optimisation
+pip install "penpath[vpype,ml]"     # also background removal and depth maps
 ```
 
-### Project-Based Iteration
+- `vpype` merges, simplifies and sorts the lines for a shorter plot. Without it
+  penpath still writes a good SVG with its own optimisation.
+- `ml` adds onnxruntime for `penpath cutout` (background removal) and
+  `penpath depth` (depth maps). The small open models are downloaded on first
+  use into `~/.cache/penpath`.
+- Latest unreleased code:
+  `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
+
+From source, for development:
 
 ```bash
-# Create project file manually from the minimal example
-# Edit portrait.yaml: tweak filters, PFM settings, pen, paper
-penpath convert photo.jpg --project portrait.yaml
-# Re-run after edits — same results every time
+git clone https://github.com/sermelo/penpath.git
+cd penpath
+uv sync --extra dev
+bash scripts/nightly.sh    # everything CI runs, the slow quality gates included
 ```
 
-### Batch Processing (Shell)
+[docs/TESTING.md](docs/TESTING.md) explains the test suite and quality gates.
 
-```bash
-for img in photos/*.jpg; do
-  penpath convert "$img" -o "output/$(basename "$img" .jpg).svg" --project batch.yaml
-done
-```
-
-### Debug Pipeline Stages
-
-```bash
-# Inspect image properties
-penpath info image photo.jpg
-
-# See filter effects without vpype optimization
-penpath convert photo.jpg -f grayscale -f threshold --no-vpype -o debug.svg
-# Open debug.svg in browser/Inkscape to inspect lines
-```
-
-### Check the Plot Before Printing
-
-```bash
-penpath convert photo.jpg -o plot.svg
-# Render a preview at 10 px/mm on cream paper
-penpath preview plot.svg -o preview.png --px-per-mm 10 --paper-color "#FFFDD0"
-# Check likeness against the original (whole-page, ink-only and edge SSIM, tone + machine cost)
-penpath evaluate photo.jpg plot.svg
-# Machine-readable output for scripts and agents
-penpath evaluate photo.jpg plot.svg --json | jq '{likeness, masked_likeness, total: .machine_cost.total}'
-```
-
-The machine-cost table includes a `Pen` column with the Inkscape layer name
-(falling back to the stroke hex) and an `Ink %` column; the JSON output
-includes `pen` and `ink_coverage_pct` per layer, and `ink_coverage_pct` in
-`total`. A layer covering more than 50% of the page warns on stderr (naming
-the layer and suggesting
-`--background-threshold` / `--saturation`); `--coverage-warn 0` silences it.
-Warnings never change the exit code or the JSON on stdout.
-
-`SSIM (ink only)` (`masked_likeness` in JSON) averages SSIM over the source
-image's ink pixels, using the paper colour detected from that source. It stays
-low for a near-blank plot on a mostly-white page where whole-page SSIM stays
-high; ink the plot adds outside the source mask is reported by coverage instead.
-
-`Tone` (`tone_likeness` in JSON) compares how dark each area of the plot is
-with the original after a 2 mm blur (1 = same grey everywhere). SSIM ignores
-absolute darkness, so check both: a plot can win on SSIM by leaving light
-tones blank.
-
-## Examples
-
-Every image below comes from a committed, free-licence fixture and can be
-rebuilt with [`examples/gallery/generate.sh`](examples/gallery/generate.sh).
-Each algorithm row reads **original → simulated SVG plot → simulated G-code**:
-the plot is `penpath preview` of the SVG and the G-code view is `penpath preview`
-of the output of `penpath gcode --profile generic`. The G-code preview draws a
-thin bed/page outline around the same ink. All examples use A4 paper,
-`-s seed=42` and a smaller working resolution (`--max-resolution 800`) to keep
-the run short. The algorithm rows use the default 0.3 mm black `fine` pen; the
-pen-width, colour and palette examples change the pen deliberately. Previews
-are 601×849 px (`--px-per-mm 2.86`) except the three pen-width plots and the bold
-G-code preview, which use `--px-per-mm 3.2` (672×950 px) so the wider strokes stay
-distinguishable and the bold ink looks solid, all well under 200 KB. Run the
-script from a checkout with `penpath` on your PATH to regenerate the whole gallery.
-
-### Worked Example: Photo → SVG → Preview
-
-The shipped defaults are calibrated against five reference images. Here is the
-whole path on one of them, from a repository checkout:
-
-```bash
-# Convert with the shipped defaults; the seed makes the result reproducible
-penpath convert tests/fixtures/images/reference/photo.jpg -o photo_plot.svg -s seed=42
-
-# Render the simulated plot as an image
-penpath preview photo_plot.svg -o photo_preview.png --px-per-mm 10
-
-# Score likeness (whole-page SSIM 0.5099 with these defaults), ink-only SSIM and machine cost
-penpath evaluate tests/fixtures/images/reference/photo.jpg photo_plot.svg
-```
-
-This is what the simulated plot looks like; the 600 px greyscale preview is
-committed at [docs/images/sketch-lines/photo_after.png](docs/images/sketch-lines/photo_after.png):
-
-![Simulated plot of the reference photo](docs/images/sketch-lines/photo_after.png)
-
-Before the LUC-53 algorithm fix the same photo produced a much smaller, sparser
-plot (SSIM 0.4917, only 41% of the placement width covered). Compare the
-[before preview](docs/images/sketch-lines/photo_before.png) and the enforced floors in
-the [gate table](docs/TESTING.md#enforced-gates).
-### One example per algorithm
-
-All nine use the free [Santa portrait](tests/fixtures/images/reference/santa.jpg)
-as the source. Presets were picked after opening the rendered previews: the
-hatching and contour read as a face, stipple keeps the beard as paper, and
-`spiral_sawtooth` gives an abstract continuous-line reading rather than a
-portrait. Spiral rings are round by
-default (`shape=circle`); `shape=cover` fills a landscape photo's corners and
-`shape=ellipse` keeps the old stretched look.
-
-#### `sketch_lines` (the default)
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![sketch_lines SVG plot](docs/images/sketch-lines/sketch_lines_plot.png) | ![sketch_lines G-code preview](docs/images/sketch-lines/sketch_lines_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Dense free-angle hatching: hat and coat read dark, beard stays mostly paper. | The same strokes inside the A4 page outline from the generic profile. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_lines.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_lines
-penpath preview build/gallery/sketch_lines.svg -o docs/images/sketch-lines/sketch_lines_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/sketch_lines.svg --profile generic -o build/gallery/sketch_lines.gcode
-penpath preview build/gallery/sketch_lines.gcode -o docs/images/sketch-lines/sketch_lines_gcode.png --px-per-mm 2.86
-```
-
-#### `sketch_squares:crosshatch-grid`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![sketch_squares SVG plot](docs/images/sketch-squares/sketch_squares_plot.png) | ![sketch_squares G-code preview](docs/images/sketch-squares/sketch_squares_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Short grid-aligned strokes bend around the face; dark hat and coat, open beard. | The grid strokes placed on the A4 page, with travel hidden. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/sketch_squares.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm sketch_squares:crosshatch-grid
-penpath preview build/gallery/sketch_squares.svg -o docs/images/sketch-squares/sketch_squares_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/sketch_squares.svg --profile generic -o build/gallery/sketch_squares.gcode
-penpath preview build/gallery/sketch_squares.gcode -o docs/images/sketch-squares/sketch_squares_gcode.png --px-per-mm 2.86
-```
-
-#### `contour_portrait`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![contour SVG plot](docs/images/contour/contour_plot.png) | ![contour G-code preview](docs/images/contour/contour_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Clean four-level outlines: hat brim, glasses, nose and coat edges on open paper. | The outlines inside the page outline, drawn with pen-up travel hidden. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/contour.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm contour_portrait
-penpath preview build/gallery/contour.svg -o docs/images/contour/contour_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/contour.svg --profile generic -o build/gallery/contour.gcode
-penpath preview build/gallery/contour.gcode -o docs/images/contour/contour_gcode.png --px-per-mm 2.86
-```
-
-#### `stipple`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![stipple SVG plot](docs/images/stipple/stipple_plot.png) | ![stipple G-code preview](docs/images/stipple/stipple_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Short dashes cluster in hat, background and coat; the beard stays clear paper. | The same stipple marks placed on the page, with pen-up travel hidden. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/stipple.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm stipple
-penpath preview build/gallery/stipple.svg -o docs/images/stipple/stipple_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/stipple.svg --profile generic -o build/gallery/stipple.gcode
-penpath preview build/gallery/stipple.gcode -o docs/images/stipple/stipple_gcode.png --px-per-mm 2.86
-```
-
-#### `spiral_sawtooth`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![spiral_sawtooth SVG plot](docs/images/spiral-sawtooth/spiral_sawtooth_plot.png) | ![spiral_sawtooth G-code preview](docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | One continuous sawtooth spiral: tight teeth in dark areas, open rings over the light beard. | The same spiral on the bed, with the plotted page outlined. |
-
-`shape` selects the ring geometry: `circle` (the default) draws true round rings
-and can leave a landscape photo's corners empty, `-s shape=cover` grows them
-into all four corners, and `-s shape=ellipse` keeps the pre-LUC-203 stretched
-look. The gallery image above uses the default `circle`; compare
-[default circle on the photo](docs/images/spiral-sawtooth/photo_circle.png),
-[`cover` filling its corners](docs/images/spiral-sawtooth/photo_cover.png),
-[`ellipse` old look](docs/images/spiral-sawtooth/photo_ellipse.png) and
-[default circle on Santa](docs/images/spiral-sawtooth/santa_circle.png). The enforced
-floors for this PFM are in the [gate table](docs/TESTING.md#enforced-gates).
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_sawtooth.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm spiral_sawtooth
-penpath preview build/gallery/spiral_sawtooth.svg -o docs/images/spiral-sawtooth/spiral_sawtooth_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/spiral_sawtooth.svg --profile generic -o build/gallery/spiral_sawtooth.gcode
-penpath preview build/gallery/spiral_sawtooth.gcode -o docs/images/spiral-sawtooth/spiral_sawtooth_gcode.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_cover.svg -s seed=42 -s shape=cover --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
-penpath preview build/gallery/spiral_cover.svg -o docs/images/spiral-sawtooth/photo_cover.png --px-per-mm 3
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
-penpath preview build/gallery/spiral_circle.svg -o docs/images/spiral-sawtooth/photo_circle.png --px-per-mm 3
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/spiral_ellipse.svg -s seed=42 -s shape=ellipse --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
-penpath preview build/gallery/spiral_ellipse.svg -o docs/images/spiral-sawtooth/photo_ellipse.png --px-per-mm 3
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/spiral_santa_circle.svg -s seed=42 -s shape=circle --pfm spiral_sawtooth --paper 190x190,0 --pen 0.4 --dpi 96 --max-resolution 384 -q
-penpath preview build/gallery/spiral_santa_circle.svg -o docs/images/spiral-sawtooth/santa_circle.png --px-per-mm 3
-```
-
-#### `patch_hatch`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![patch_hatch SVG plot](docs/images/patch-hatch/patch_hatch_plot.png) | ![patch_hatch G-code preview](docs/images/patch-hatch/patch_hatch_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Small patches of parallel lines, each with its own direction; one layer on the light face and beard, up to four crossing layers in the dark background. | The same patches on the A4 page, with pen-up travel hidden. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/patch_hatch.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm patch_hatch
-penpath preview build/gallery/patch_hatch.svg -o docs/images/patch-hatch/patch_hatch_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/patch_hatch.svg --profile generic -o build/gallery/patch_hatch.gcode
-penpath preview build/gallery/patch_hatch.gcode -o docs/images/patch-hatch/patch_hatch_gcode.png --px-per-mm 2.86
-```
-
-A close-up of the face test image shows the hand-drawn look: each patch has
-its own line direction, light areas get one layer and darker ones get more
-crossing layers.
-
-![patch_hatch close-up on the face test image](docs/images/patch-hatch/face_patch_hatch_detail.png)
-
-#### `tsp`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![tsp SVG plot](docs/images/tsp/tsp_plot.png) | ![tsp G-code preview](docs/images/tsp/tsp_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | One continuous line: dense meanders in the dark background and coat, open loops over the beard and face. | The same single line on the A4 page: one pen-down, no travel. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/tsp.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm tsp
-penpath preview build/gallery/tsp.svg -o docs/images/tsp/tsp_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/tsp.svg --profile generic -o build/gallery/tsp.gcode
-penpath preview build/gallery/tsp.gcode -o docs/images/tsp/tsp_gcode.png --px-per-mm 2.86
-```
-
-TSP art needs contrast: the [face on A5](docs/images/tsp/face_tsp.png) reads
-clearly, while a dark, low-contrast portrait like Santa keeps only its main
-light shapes.
-
-#### `squiggle`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![squiggle SVG plot](docs/images/squiggle/squiggle_plot.png) | ![squiggle G-code preview](docs/images/squiggle/squiggle_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Horizontal rows 2 mm apart: tall, tight waves over the dark background and coat, nearly straight lines over the white beard. | The same rows on the A4 page: one stroke per row. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/squiggle.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm squiggle
-penpath preview build/gallery/squiggle.svg -o docs/images/squiggle/squiggle_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/squiggle.svg --profile generic -o build/gallery/squiggle.gcode
-penpath preview build/gallery/squiggle.gcode -o docs/images/squiggle/squiggle_gcode.png --px-per-mm 2.86
-```
-
-#### `flow_hatch`
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Free Santa portrait](tests/fixtures/images/reference/santa.jpg) | ![flow_hatch SVG plot](docs/images/flow-hatch/flow_hatch_plot.png) | ![flow_hatch G-code preview](docs/images/flow-hatch/flow_hatch_gcode.png) |
-| Santa's red hat, white beard and glasses on a dark background. | Curved, evenly spaced lines that run along the beard, the hat brim and the glasses; crossing families build the dark background. | The same lines on the A4 page. |
-
-```bash
-penpath convert tests/fixtures/images/reference/santa.jpg -o build/gallery/flow_hatch.svg --paper a4 --max-resolution 800 -s seed=42 -q --pfm flow_hatch
-penpath preview build/gallery/flow_hatch.svg -o docs/images/flow-hatch/flow_hatch_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/flow_hatch.svg --profile generic -o build/gallery/flow_hatch.gcode
-penpath preview build/gallery/flow_hatch.gcode -o docs/images/flow-hatch/flow_hatch_gcode.png --px-per-mm 2.86
-```
-
-Line direction comes from the image's structure tensor, so strokes ring the
-eyes and buttons on the [face test image](docs/images/flow-hatch/face_flow_hatch.png)
-and lie flat on the water of the [photo](docs/images/flow-hatch/photo_flow_hatch.png).
-Tone comes from line spacing and up to three crossing families, worked out
-from the pen width. Line ends are chained where the pen-up move would be
-hidden under a darker family (`link_ends`, on by default: about a third fewer
-pen lifts). Presets: `fine`, `bold`, `single` (one family), `light` (draws
-lighter tones too) and `dense` (four families).
-
-### Pen width and colour
-
-On the free [lake photo](tests/fixtures/images/reference/photo.jpg), only the
-pen changes between the first three plots: `fine` is 0.3 mm, `medium` 0.5 mm and
-`bold` 0.8 mm. The same strokes are drawn with broader marks as the pen widens,
-so the hillside and water fill in and the bold plot is nearly solid. These three
-previews use `--px-per-mm 3.2` (672×950 px) so the different stroke widths stay visible.
-
-| `fine` (0.3 mm) | `medium` (0.5 mm) | `bold` (0.8 mm) |
-|:---------------:|:-----------------:|:---------------:|
-| ![0.3 mm pen plot](docs/images/pens/pen_fine_plot.png) | ![0.5 mm pen plot](docs/images/pens/pen_medium_plot.png) | ![0.8 mm pen plot](docs/images/pens/pen_bold_plot.png) |
-| Thin hatching keeps the shoreline and mountain texture separate. | The same strokes overlap more; the dark hillside begins to fill in. | Broad marks merge into solid black over the hill and water. |
-
-The bold plot also goes through the generic profile; its G-code preview shows
-the page and the same solid areas the pen will lay down:
-
-![Simulated G-code of the 0.8 mm pen plot](docs/images/pens/pen_bold_gcode.png)
-
-*The 0.8 mm plot inside the A4 page outline, with a single pen and no pen lift drawn.*
-
-```bash
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_fine.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen fine
-penpath preview build/gallery/pen_fine.svg -o docs/images/pens/pen_fine_plot.png --px-per-mm 3.2
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_medium.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen medium
-penpath preview build/gallery/pen_medium.svg -o docs/images/pens/pen_medium_plot.png --px-per-mm 3.2
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_bold.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen bold
-penpath preview build/gallery/pen_bold.svg -o docs/images/pens/pen_bold_plot.png --px-per-mm 3.2
-penpath gcode build/gallery/pen_bold.svg --profile generic -o build/gallery/pen_bold.gcode
-penpath preview build/gallery/pen_bold.gcode -o docs/images/pens/pen_bold_gcode.png --px-per-mm 3.2
-```
-
-A pen can also carry its own colour inline. Here the geometry is unchanged and
-only the stroke colour becomes red:
-
-| Original | Single-colour plot |
-|:--------:|:------------------:|
-| ![Free lake photo](tests/fixtures/images/reference/photo.jpg) | ![red pen plot](docs/images/pens/pen_colour_plot.png) |
-| Blue lake, mountains and a bright strip of sky. | The same hatching drawn in `#E4002B`; light sky stays paper. |
-
-```bash
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/pen_colour.svg --paper a4 --max-resolution 800 -s seed=42 -q --pen "0.4,#E4002B"
-penpath preview build/gallery/pen_colour.svg -o docs/images/pens/pen_colour_plot.png --px-per-mm 2.86
-```
-
-### Multi-pen palette
-
-`--palette stabilo_88` splits the free
-[Christmas tree photo](tests/fixtures/images/colour/christmas_tree.jpg) into one
-layer per used pen (11 here), drawn in palette order. The G-code preview keeps
-the colours so you can check which pen goes where before plotting.
-
-| Original | Simulated SVG plot | Simulated G-code |
-|:--------:|:------------------:|:----------------:|
-| ![Christmas tree photo](tests/fixtures/images/colour/christmas_tree.jpg) | ![multi-pen SVG plot](docs/images/palette/palette_plot.png) | ![multi-pen G-code preview](docs/images/palette/palette_gcode.png) |
-| Green tree with red baubles, gold decorations and a dark wall. | Blue, red, yellow, green and brown pens separate the foliage and decorations. | The same 11 pen layers on the page, one pen-change block per layer. |
-
-```bash
-penpath convert tests/fixtures/images/colour/christmas_tree.jpg -o build/gallery/palette.svg --paper a4 --max-resolution 800 -s seed=42 -q --palette stabilo_88
-penpath preview build/gallery/palette.svg -o docs/images/palette/palette_plot.png --px-per-mm 2.86
-penpath gcode build/gallery/palette.svg --profile generic -o build/gallery/palette.gcode
-penpath preview build/gallery/palette.gcode -o docs/images/palette/palette_gcode.png --px-per-mm 2.86
-```
-
-### Saved looks (styles)
-
-`--style` changes the drawing settings before the PFM runs: `sketch` is the
-shipped default and `outline` adds an edge pass over a lighter tone pass.
-SVG plots on the same lake photo are enough to compare them.
-
-| `--style sketch` | `--style outline` |
-|:----------------:|:-----------------:|
-| ![sketch style plot](docs/images/styles/style_sketch_plot.png) | ![outline style plot](docs/images/styles/style_outline_plot.png) |
-| Dense free-angle hatching with solid dark hillside. | Open paper with edge lines tracing the shoreline and ridge. |
-
-```bash
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_sketch.svg --paper a4 --max-resolution 800 -s seed=42 -q --style sketch
-penpath preview build/gallery/style_sketch.svg -o docs/images/styles/style_sketch_plot.png --px-per-mm 2.86
-penpath convert tests/fixtures/images/reference/photo.jpg -o build/gallery/style_outline.svg --paper a4 --max-resolution 800 -s seed=42 -q --style outline
-penpath preview build/gallery/style_outline.svg -o docs/images/styles/style_outline_plot.png --px-per-mm 2.86
-```
-
-### Reproducible Results
-
-Use `-s seed=N` for deterministic output:
-
-```bash
-penpath convert photo.jpg -s seed=42 -o plot1.svg
-penpath convert photo.jpg -s seed=42 -o plot2.svg
-# plot1.svg and plot2.svg are byte-for-byte identical
-```
-
----
-
-## Built-in Presets
-
-### Pens
-
-| Name | Width (mm) | Colour |
-|------|------------|--------|
-| `fine` (default) | 0.3 | black |
-| `medium` | 0.5 | black |
-| `bold` | 0.8 | black |
-| `extra_fine` | 0.2 | black |
-| `brush` | 1.0 | black |
-| `red_fine` | 0.3 | red |
-| `blue_fine` | 0.3 | blue |
-| `green_fine` | 0.3 | green |
-
-**Inline format:** `WIDTH[,COLOR[,TYPE]]` — width in millimetres, colour as
-`#RRGGBB` or a named CSS colour, type one of `ballpoint`, `fineliner`,
-`fountain`, `brush`, `marker`, `rollerball`, `gel` (default `rollerball`):
-
-```bash
-penpath convert photo.jpg --pen 0.4
-penpath convert photo.jpg --pen "0.4,#FF6600"
-penpath convert photo.jpg --pen "0.4,#000000,fineliner"
-```
-
-### PFM presets
-
-`--pfm` selects one of eleven registered algorithms: `sketch_lines` (the
-default hatching), `sketch_squares` (grid hatching), `contour` (scikit-image +
-Shapely outlines), `stipple` (weighted Poisson-disk dots), `spiral_sawtooth`
-(one continuous sawtooth line), `hatch` (straight / cross-hatched lines,
-optionally joined into continuous zig-zag strokes with `-s join_runs=true`,
-which requires `serpentine=true`), `patch_hatch` (hand-drawn style
-cross-hatching in small patches whose lines follow the image's edges), `tsp`
-(one continuous line through darkness-weighted dots), `squiggle` (one wavy line
-per row, waves taller and tighter where the image is darker), `flow_hatch`
-(curved hatching that follows the image's edges and shading) or `pen_and_ink`
-(engraving-style cross-hatching made from the photo itself). Each PFM accepts
-its own `-s KEY=VALUE` settings. Each PFM's defaults are its recommended look;
-the few presets below are the alternatives that look clearly different. Use a
-qualified `PFM:PRESET` id; `contour_portrait`, `contour_silhouette` and
-`stipple_fine` still work as legacy names. `penpath info pfms` is the source of
-truth: it lists every PFM with its description and canonical preset ids. Run
-`penpath info pfm NAME` to see one PFM's settings, defaults and help.
-
-| PFM | Preset ids | Character |
-|-----|------------|-----------|
-| `sketch_lines` | `sketch_lines:default` | Free-angle hatching, calibrated for likeness. Tune it with `-s` (`max_length`, `angle_range`, `white_threshold`, ...). |
-| `sketch_squares` | `sketch_squares:crosshatch-grid`, `sketch_squares:clean` | Short grid-aligned strokes. `crosshatch-grid` turns the grid to 0°; `clean` is `crosshatch-grid` with `white_threshold=0.5`: strokes stop at light areas such as skin instead of drawing lines across them to reach eyes and mouths. |
-| `contour` | `contour:portrait`, `contour:silhouette` | Four threshold levels for internal detail on a face; one level and a larger minimum speck size for a few bold outlines. |
-| `stipple` | `stipple:fine` | 1–3 px dots for balanced tone and cost, or finer, denser dots with `fine`. `-s dot_shape=circle\|tap` switches dots from the default `dash` to closed rings or in-place pen taps. |
-| `spiral_sawtooth` | – | One continuous line with round rings by default (`-s shape=circle`); `-s shape=cover` grows them into all four corners, `-s shape=ellipse` keeps the old stretched look and `-s spiral_type=parabolic` draws two opposed branches. |
-| `patch_hatch` | – | Hand-drawn cross-hatching in 4–10 mm patches, each with its own direction along the local edges; darker tones add crossing layers. `-s join_lines=true` joins every patch into zig-zag strokes (about 2x fewer pen lifts, with visible patch borders). |
-| `squiggle` | – | One wavy stroke per 2 mm row. Very few pen lifts. `-s angle=45` turns the rows. |
-| `tsp` | `tsp:fine` | One continuous line through dots placed by darkness: about 0.8 mm apart in black areas by default, 0.55 mm for `fine` (more detail, longer plot). One pen lift. |
-| `hatch` | – | Straight parallel lines in four directions that join in as the tone darkens. |
-| `flow_hatch` | `flow_hatch:single` | Curved cross-hatching whose lines follow the image's structure tensor; `single` draws one denser family instead of crossing ones. |
-| `pen_and_ink` | `pen_and_ink:bold` | The look of a pen-and-ink engraving without an image model. Up to four crossing hatch families, each covering a share of the subject's pixels from the darkest (`-s shares=0.38,0.16,0.04`), so the lightest part stays paper whatever the exposure. A white background (for example from `penpath cutout --background white`) stays paper and the subject gets an outline. The default staggers the line ends so tones blend; `bold` is darker, denser and hard-edged. `-s depth=auto` (or a depth map) bows the lines over the subject's forms. Feature lines (eyes, mouths, folds) are drawn as whole strokes; `-s skin=auto` finds skin by colour (no model) so only each face's own shadow side is hatched, and `-s busy=0.25` drops the crowd of short marks on zips and knits. |
-
-Ids removed in 0.2.0 (`engraving`, `property_hatch`, `depth_blend_hatch` and
-presets such as `engraving:swirl` or `hatch:crosshatch`) stop with a message
-that names what to use instead.
-
-Simulated plot previews on the free Santa portrait:
-[sketch_squares:crosshatch-grid](docs/images/sketch-squares/sketch_squares_plot.png) ·
-[contour_portrait](docs/images/contour/contour_portrait.png) ·
-[contour_silhouette](docs/images/contour/contour_silhouette.png) ·
-[stipple](docs/images/stipple/stipple_default.png) ·
-[stipple:fine](docs/images/stipple/stipple_fine.png) ·
-[spiral_sawtooth circle](docs/images/spiral-sawtooth/santa_circle.png) ·
-[hatch on the face](docs/images/hatch/face_hatch_crosshatch.png) ·
-[patch_hatch on the face](docs/images/patch-hatch/face_patch_hatch.png) ·
-[patch_hatch on the photo](docs/images/patch-hatch/photo_patch_hatch.png) ·
-[tsp on the face](docs/images/tsp/face_tsp.png) ·
-[tsp on the photo](docs/images/tsp/photo_tsp.png) ·
-[squiggle on the face](docs/images/squiggle/face_squiggle.png) ·
-[squiggle on the photo](docs/images/squiggle/photo_squiggle.png).
-The [gate table](docs/TESTING.md#enforced-gates) records the readability and
-plot-cost floors for the PFMs it gates: sketch lines, sketch squares, contour,
-stipple, spiral sawtooth and hatch. Acceptance is by looking at the previews,
-not by SSIM alone. Patch hatch, TSP and squiggle are measured only.
-
-```bash
-penpath convert photo.jpg --pfm sketch_lines -s max_length=60 -o long.svg
-penpath convert photo.jpg --pfm sketch_squares:crosshatch-grid -o grid.svg
-penpath convert photo.jpg --pfm contour -o outlines.svg
-penpath convert photo.jpg --pfm contour:portrait -o portrait_contour.svg
-penpath convert photo.jpg --pfm stipple:fine --no-vpype -s seed=42 -o dots.svg
-penpath convert photo.jpg --pfm stipple -s dot_shape=circle -s seed=42 -o circles.svg
-penpath preview dots.svg -o dots.png --px-per-mm 4
-penpath convert photo.jpg --pfm spiral_sawtooth -s spiral_type=parabolic -o spiral.svg
-penpath convert photo.jpg --pfm hatch -o hatch.svg
-penpath convert photo.jpg --pfm patch_hatch -s join_lines=true -s seed=42 -o patches.svg
-penpath convert photo.jpg --pfm tsp:fine -s seed=42 -o one_line.svg
-penpath convert photo.jpg --pfm squiggle -s angle=45 -o waves.svg
-penpath convert photo.jpg --pfm flow_hatch:single -s seed=42 -o flow.svg
-# Every PFM and preset side by side; stdout stays empty
-penpath compare photo.jpg -o compare.png --dpi 2 --max-resolution 64
-```
-
-The [contact sheet](docs/images/compare/contact_sheet.png) below shows the
-catalog on the Santa portrait; the labels name
-each PFM and preset, and a failing tile would show its error instead of ink.
-
-![Contact sheet comparing all PFM presets on Santa](docs/images/compare/contact_sheet.png)
-
-### Palettes: one SVG layer per pen
-
-Each pixel is assigned to the palette pen whose colour is nearest in CIE Lab,
-and that pen receives a full-size greyscale image holding the luminance of its
-own pixels and white elsewhere. Paper-coloured pixels are masked to white
-before separation, so the lightest pen cannot scribble over the page; use
-`--no-background` if you want the old behaviour. Filters, the selected PFM and geometry
-optimization then run once per pen, so lines from different pens are never
-sorted together. Every pen that draws becomes one Inkscape layer, named after
-the pen, in drawing order — light ink first, dark ink later and a near-black pen
-last. A final black key layer traces the image's edges on top of the colours by
-default in palette mode. Palette order only assigns colours and breaks ties
-between equally light pens:
-
-```bash
-# Photo -> SVG with one layer per used pen
-penpath convert photo.jpg -o card.svg --palette stabilo_88 -s seed=42
-
-# The black key edge layer is on in palette mode; turn it off if you want only colours
-penpath convert photo.jpg -o card_key.svg --palette stabilo_88 -s seed=42 --key-layer
-penpath convert photo.jpg -o card_no_key.svg --palette stabilo_88 -s seed=42 --no-key-layer
-
-# See the pens, colours and drawing order
-penpath info palettes
-penpath info palettes --format json
-
-# See which pens the colour separation picks and each pen's pixel share
-penpath info palette-match photo.jpg
-penpath info palette-match photo.jpg --palette stabilo_88 --format json
-penpath info palette-match photo.jpg --palette "red=0.4,#FF0000;blue=0.4,#0000FF"
-
-# Check the result before plotting
-penpath preview card.svg -o card.png --px-per-mm 10
-penpath evaluate photo.jpg card.svg
-```
-
-`penpath info palette-match` reports one row per palette pen (including unused
-pens) and an unassigned share. It measures the raw separation on the loaded
-image: no filters, background masking or saturation boost, and pixels in regions
-smaller than 8 px count as unassigned. Percentages are of all image pixels, not
-of the finished drawing.
-
-A project file can use `palette: stabilo_88` or an explicit ordered `pens:` list
-instead of `pen:`. Pens draw light → dark with a near-black pen last, and the
-SVG layers follow that order; the palette's own order only assigns colours and
-breaks ties. An unused pen gets no layer, so a twelve-pen palette may yield
-fewer than twelve layers. Without `--palette`, the single default pen draws the
-whole image and produces one layer, exactly as before, unless `--key-layer` is
-given, which appends the black edge layer as the last layer. `--pen` and
-`--palette` are mutually exclusive. `--outline-method fdog` traces that layer
-(and `--style outline`) with flow-based Difference-of-Gaussians edges, which
-find more inner lines on portraits ([comparison](docs/images/outline/outline_methods.png)).
-
-The built-in `stabilo_88` palette in drawing order (all 0.4 mm), also reported
-by `penpath info palettes`:
-
-| # | Layer label | Colour |
-|--:|-------------|--------|
-| 1 | `stabilo_88_yellow` | `#F7E300` |
-| 2 | `stabilo_88_light_blue` | `#8CCFE8` |
-| 3 | `stabilo_88_light_green` | `#A9D18E` |
-| 4 | `stabilo_88_pink` | `#F2A0BE` |
-| 5 | `stabilo_88_cyan` | `#00B5B0` |
-| 6 | `stabilo_88_orange` | `#F4741F` |
-| 7 | `stabilo_88_green` | `#00963E` |
-| 8 | `stabilo_88_red` | `#E4002B` |
-| 9 | `stabilo_88_brown` | `#7A4B23` |
-| 10 | `stabilo_88_purple` | `#6C3B9E` |
-| 11 | `stabilo_88_blue` | `#1B4C9E` |
-| 12 | `stabilo_88_black` | `#000000` |
-
-### SVG layout and `vpype read`
-
-Every SVG penpath writes uses millimetres: for A4 the root is
-`width="210mm" height="297mm" viewBox="0 0 210 297"`, and each used pen gets one
-Inkscape layer with `id="layerN"` (N in drawing order) and the pen name as
-`inkscape:label`. Strokes have `fill="none"`, a hex `stroke` and a millimetre
-`stroke-width`. No background shape is written: paper colour is a
-`preview`/`evaluate` option (`--paper-color`, default `#FFFFFF`), not ink.
-
-Do not feed a penpath SVG back to `vpype read`. vpype takes the layer number
-from the digits in `inkscape:label`, so `stabilo_88_red` and
-`stabilo_88_green` both read as layer 88 and merge. Read the file with an XML
-parser and use the `<g>` groups with their numeric `layerN` ids instead; the
-G-code step does this.
-
-### Papers
-
-| Name | Size (mm) | Margins (mm) |
-|------|-----------|--------------|
-| `a4` | 210 × 297 | 10 all sides |
-| `a4_landscape` | 297 × 210 | 10 all sides |
-| `a3` | 297 × 420 | 15 all sides |
-| `a3_landscape` | 420 × 297 | 15 all sides |
-| `letter` | 216 × 279 | 10 all sides |
-| `letter_landscape` | 279 × 216 | 10 all sides |
-| `square_200` | 200 × 200 | 10 all sides |
-| `postcard` | 148 × 105 | 5 all sides |
-
-**Inline format:** `WIDTHxHEIGHT[,MARGINS]` — one margin for all sides
-(`210x297,10`) or four in **top,right,bottom,left** order
-(`300x200,15,10,15,10`).
-
-By default (`--fit fit`) the image is contained in the drawable area — the
-paper minus its margins — keeping its aspect ratio. `--fit fill` covers that
-area and crops the overflow; `--fit none` draws at the image's pixel size at
-`--dpi` (default 300). `--dpi` changes the drawn size **only** with
-`--fit none`: fit and fill scale the image to the paper. `--margin MM` overrides
-the paper margins for one run (one value or four in top,right,bottom,left order),
-including for a paper from `--project`; a margin that leaves no drawable area is
-rejected. On `190x190` the default 10 mm margin leaves a 170 × 170 mm drawing.
-
-### Filters (applied in order)
-
-| Name | Parameters | Description |
-|------|------------|-------------|
-| `grayscale` | `method=luminance\|lightness\|average\|red\|green\|blue` | Convert to single channel |
-| `threshold` | `level=0-255`, `dither=none\|floyd_steinberg\|ordered` | Binarize (2 levels) |
-| `posterize` | `levels=2-256`, `dither=none\|floyd_steinberg\|ordered` | Reduce to N tonal levels |
-| `gaussian_blur` | `radius=float>=0` | Gaussian blur |
-| `box_blur` | `radius=int>=0` | Box blur |
-| `contrast` | `factor=float>=0` | Contrast adjustment (1.0 = no change) |
-| `brightness` | `factor=float>=0` | Brightness adjustment (1.0 = no change) |
-| `gamma` | `gamma=float>0` | Gamma correction (1.0 = no change) |
-| `invert` | (none) | Invert colors (negative) |
-| `equalize` | (none) | Global histogram equalisation of the luminance (colour kept) |
-| `clahe` | `clip_limit=float (0,1]`, `tiles=int 2-64` | Local contrast equalisation (CLAHE): evens out contrast region by region; defaults 0.01 and 8 |
-| `depth_fade` | `depth=PATH`, `strength=float 0-1` | Lightens the background so the subject stands out; needs a depth map of the same image (near = white). See below |
-
-The full list, with `bilateral`, `kuwahara`, `tone_range` and `indication`, is in [docs/CLI.md](docs/CLI.md).
-
-#### Depth fade (optional depth map)
-
-A depth map is a greyscale image of the same photo where near is white and far is black. With one, `depth_fade` splits subject from background and lightens the background for any PFM:
-
-```bash
-penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=face_depth.png,strength=0.6"
-```
-
-Any monocular depth tool can make the map. penpath can make it too, with the optional `ml` extra
-(`pip install 'penpath[ml]'`, adds onnxruntime): it runs Depth Anything V2 Small (Apache-2.0),
-downloaded once (99 MB) into `~/.cache/penpath` (or `PENPATH_CACHE_DIR`), about 1.2 s and 0.3 GB
-per photo on a laptop CPU. `--tiles` adds four overlapping tiles for small faces (about 6 s, 0.5 GB).
-Or pass `depth=auto` and `convert` makes and caches the map itself:
-
-```bash
-penpath depth face.jpg -o face_depth.png --tiles
-penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=auto"
-```
-
-![Original, depth map, and flow_hatch / sketch_lines without and with depth_fade](docs/images/depth-fade/face_depth_fade.png)
-
----
-
-## Configuration
-
-User config at `~/.config/penpath/config.toml`:
-
-```toml
-# penpath user config
-default_paper = "a4"
-default_pen = "fine"
-default_pfm = "sketch_lines"
-vpype_path = "vpype"
-output_dir = "."
-log_level = "INFO"
-```
-
-Manage with:
-
-```bash
-penpath config show      # View current config
-penpath config init      # Create default config
-penpath config edit      # Open in $EDITOR
-```
-
-### Machine profiles
-
-A machine profile holds everything about one machine: bed, reach, speeds, how
-the pen goes up and down (Z axis or servo commands) and what happens at a pen
-change. Templates ship for the common cases:
-
-- `marlin_pen`: a Marlin 3D printer with a pen holder on the toolhead (Z lift,
-  landing ramp, a pause to set each pen).
-- `servo`: a pen plotter with a servo or solenoid lift (`up_code`/`down_code`).
-- `generic`: a plain Z-lift plotter.
-- `aquila`: a Voxelab Aquila with measured numbers, tested on the real machine.
-
-Copy one under your own name and edit it:
-
-```bash
-penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
-penpath info profiles
-```
-
-[docs/MACHINES.md](docs/MACHINES.md) walks through setting up a machine (bed,
-pen offset, pen heights, a first test plot). The file format is in
-[docs/CLI.md](docs/CLI.md#machine-profile-format), and
-[docs/AQUILA.md](docs/AQUILA.md) is a full worked example on one printer, with
-a runnable version in [`examples/aquila/`](examples/aquila/).
-
----
-
-## How It Works
+## How it works
 
 ```
-Input Image
-    │
-    ▼
-┌─────────────────────────────────────┐
-│  Filter Pipeline (user-defined)     │
-│  grayscale → threshold → blur → ... │
-└─────────────────────────────────────┘
-    │
-    ▼
-┌─────────────────────────────────────┐
-│  PFM: Sketch Lines / Squares (DBV3) │
-│  • Random-angle or grid-angle search│
-│  • Darkest-pixel sampling           │
-│  • Tonal shading branch             │
-│  • Squiggle/erase variation         │
-└─────────────────────────────────────┘
-    │
-    ▼
-┌─────────────────────────────────────┐
-│  Geometry Optimization              │
-│  1. Simplify (RDP, tolerance)       │
-│  2. Merge (linemerge + collinear)   │
-│  3. Sort (greedy NN + 2-opt)        │
-└─────────────────────────────────────┘
-    │
-    ▼
-┌─────────────────────────────────────┐
-│  vpype Pipeline (optional)          │
-│  linemerge → linesimplify → reloop  │
-│  → linesort (geometry only)         │
-└─────────────────────────────────────┘
-     │
-     ▼
-Output SVG (mm, one layer per used pen, written by penpath)
-
+photo ─▶ filters ─▶ drawing style (PFM) ─▶ line optimisation ─▶ SVG ─▶ G-code
+         contrast,   hatching, stipple,     simplify, merge,      mm,     machine
+         blur,       spiral, one line...    sort (+ vpype)        one     profile
+         depth fade                                               layer
+                                                                  per pen
 ```
 
----
+1. The photo is oriented, scaled to a working size and its tones normalised;
+   optional filters and background removal run first.
+2. A drawing style (a *PFM*, pen follower module) turns the pixels into lines.
+   With a palette, each pen gets its own share of the image and its own pass.
+3. The lines are simplified, joined and ordered so the pen travels as little
+   as possible.
+4. The SVG uses millimetres, with one Inkscape layer per pen. `penpath gcode`
+   places it on your machine's bed and writes the G-code.
 
-## Requirements
+## Documentation
 
-- Python ≥ 3.14
-- `vpype` (optional, for best output): the `vpype` extra, see [Installation](#installation)
-- System dependencies for `shapely` (GEOS) — usually via wheels
+| | |
+|---|---|
+| [Gallery](docs/GALLERY.md) | Every style, the source photos and the commands |
+| [Cookbook](docs/COOKBOOK.md) | One example per option, grouped by task |
+| [CLI reference](docs/CLI.md) | Every command, flag, filter, paper, pen and file format |
+| [Machines](docs/MACHINES.md) | Setting up a plotter or 3D printer with a pen holder |
+| [Testing](docs/TESTING.md) | Test suite and quality gates |
+| [Changelog](CHANGELOG.md) | What changed in each release |
 
----
+Bugs and ideas: [GitHub Issues](https://github.com/sermelo/penpath/issues).
 
 ## License
 
 penpath is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
-version.
+version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
 
-penpath is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
-A PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License along with
-penpath. If not, see <https://www.gnu.org/licenses/>. The full text is in
-[LICENSE](LICENSE).
-
----
-
-## Links
-
-- **Documentation**: [docs/CLI.md](docs/CLI.md)
-- **Technical Plan**: [docs/PLAN.md](docs/PLAN.md)
-- **Conventions**: [docs/CONVENTIONS.md](docs/CONVENTIONS.md)
-- **Testing**: [docs/TESTING.md](docs/TESTING.md)
-- **Issues**: [GitHub Issues](https://github.com/sermelo/penpath/issues)
-- **Changelog**: [CHANGELOG.md](CHANGELOG.md)
+The example photos are public domain or CC0; their sources are listed in
+[docs/images/sources/README.md](docs/images/sources/README.md) and
+[tests/fixtures/images/reference/README.md](tests/fixtures/images/reference/README.md).

@@ -26,8 +26,7 @@ def test_committed_preview_is_a_rendered_570_px_png(name: str) -> None:
 
 @pytest.mark.parametrize("name", _PREVIEWS)
 def test_committed_preview_is_linked_from_user_docs(name: str) -> None:
-    """A reader can reach each preview from the README or the testing guide."""
-    target = f"docs/images/spiral-sawtooth/{name}.png"
-    readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    testing = (_REPO_ROOT / "docs" / "TESTING.md").read_text(encoding="utf-8")
-    assert target in readme or target in testing, f"{target} is not linked from the docs"
+    """A reader can reach each preview from the gallery."""
+    gallery = (_REPO_ROOT / "docs" / "GALLERY.md").read_text(encoding="utf-8")
+    target = f"images/spiral-sawtooth/{name}.png"
+    assert target in gallery, f"{target} is not linked from docs/GALLERY.md"

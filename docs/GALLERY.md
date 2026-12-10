@@ -1,0 +1,303 @@
+# penpath gallery
+
+Every drawing style on a photo that suits it, with the command that made it.
+All pictures are simulated plots made by `penpath preview` at 2.86 px/mm, on A4
+(landscape photos on 297 x 210 mm) with the default 0.3 mm pen, `-s seed=42`
+and `--max-resolution 800`. [`examples/gallery/generate.sh`](../examples/gallery/generate.sh)
+rebuilds every one of them from a repository checkout. The photos are public
+domain or CC0: see [images/sources/README.md](images/sources/README.md) and
+[the test fixtures](../tests/fixtures/images/reference/README.md).
+
+The commands below are shortened to the options that matter; the script adds
+`--paper a4 --max-resolution 800 -s seed=42`.
+
+- [Drawing styles](#drawing-styles)
+- [Remove the background first](#remove-the-background-first)
+- [Colour](#colour)
+- [Pens](#pens)
+- [Saved looks](#saved-looks)
+- [From SVG to G-code](#from-svg-to-g-code)
+- [Every style side by side](#every-style-side-by-side)
+
+## Drawing styles
+
+### `pen_and_ink`: engraving
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Owl photo](images/sources/owl.jpg) | ![Owl drawn with pen_and_ink](images/gallery/pen_and_ink_owl.png) |
+
+Crossing hatch families, each covering a share of the subject's darkest pixels,
+so the lightest part stays paper whatever the exposure. Feature lines (eyes,
+beak, feathers) are whole strokes. A white or removed background stays paper
+and the subject gets an outline (see [Remove the background first](#remove-the-background-first)).
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm pen_and_ink
+```
+
+- Preset `pen_and_ink:bold`: darker, denser, hard-edged hatching.
+- `-s skin=auto`: find skin by colour and keep faces light.
+- `-s depth=auto` (needs the `ml` extra): bow the lines over the subject's forms.
+- `-s shares=0.38,0.16,0.04`: how much of the subject each family covers.
+- `-s busy=0.25`: drop the crowd of short marks on zips, knits and grass.
+
+### `flow_hatch`: curved hatching
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Astronaut photo](../tests/fixtures/images/reference/face.jpg) | ![Astronaut drawn with flow_hatch](images/gallery/flow_hatch_astronaut.png) |
+
+Lines follow the direction of the image's edges, so they wrap round faces,
+fur and folds. Tone comes from line spacing and up to three crossing families,
+worked out from the pen width.
+
+```bash
+penpath convert face.jpg -o face.svg --pfm flow_hatch
+```
+
+- Preset `flow_hatch:single`: one denser family, no crossing lines.
+- `-s spacing=0.6`: tighter lines for more detail (longer plot).
+
+### `sketch_lines`: sketchy strokes (the default)
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Cathedral photo](images/sources/cathedral.jpg) | ![Cathedral drawn with sketch_lines](images/gallery/sketch_lines_cathedral.png) |
+
+Free-angle strokes that search for the darkest path, calibrated for likeness.
+Strong light stays paper, which suits buildings and high-contrast scenes.
+
+```bash
+penpath convert cathedral.jpg -o cathedral.svg --paper 297x210
+```
+
+- `-s line_density=0.5`: fewer, lighter strokes.
+- `-s max_length=60`: longer strokes.
+- `-s bridge_contrast=0.3`: no strokes across lighter areas (eyes and mouths
+  become separate islands on a portrait).
+
+### `hatch`: straight lines
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Cathedral photo](images/sources/cathedral.jpg) | ![Cathedral drawn with hatch](images/gallery/hatch_cathedral.png) |
+
+Straight parallel lines in four directions that join in as the tone darkens,
+millimetre-spaced from the pen width. Clean and fast on architecture.
+
+```bash
+penpath convert cathedral.jpg -o cathedral.svg --pfm hatch --paper 297x210
+```
+
+- `-s angles=45,135 -s thresholds=0.25,0.5 -s join_runs=true`: two directions
+  joined into zig-zags, far fewer pen lifts.
+- `-s auto_thresholds=true`: fit the tone bands to a flat photo.
+
+### `sketch_squares`: grid strokes
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Santa photo](../tests/fixtures/images/reference/santa.jpg) | ![Santa drawn with sketch_squares](images/gallery/sketch_squares_santa.png) |
+
+Short strokes locked to a grid: a textured, graphic look.
+
+```bash
+penpath convert santa.jpg -o santa.svg --pfm sketch_squares:crosshatch-grid
+```
+
+- Preset `sketch_squares:crosshatch-grid`: the grid turned to 0° with longer strokes.
+- Preset `sketch_squares:clean`: strokes stop at light areas such as skin.
+
+### `patch_hatch`: hand-drawn patches
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Owl photo](images/sources/owl.jpg) | ![Owl drawn with patch_hatch](images/gallery/patch_hatch_owl.png) |
+
+Cross-hatching in 4 - 10 mm patches, each with its own direction along the
+local edges; darker tones add crossing layers. Suits feathers, foliage and
+other texture.
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch
+```
+
+- `-s join_lines=true`: join each patch into zig-zags (about half the pen lifts,
+  with visible patch borders).
+
+### `contour`: outlines
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Cat photo](images/sources/cat.jpg) | ![Cat drawn with contour](images/gallery/contour_cat.png) |
+
+Outlines traced at a few grey levels: very little ink, quick to plot.
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm contour:portrait
+```
+
+- Preset `contour:portrait`: four levels for inner detail.
+- Preset `contour:silhouette`: one level and bigger shapes only.
+
+### `spiral_sawtooth`: one spiral
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Cat photo](images/sources/cat.jpg) | ![Cat drawn as one spiral](images/gallery/spiral_sawtooth_cat.png) |
+
+One continuous line spiralling out from the centre, with taller, tighter teeth
+where the photo is darker. No pen lifts; best when the subject fills the frame.
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm spiral_sawtooth
+```
+
+- `-s shape=cover`: grow the rings into all four corners;
+  `-s shape=ellipse`: stretch them to the photo's shape.
+- `-s spiral_type=parabolic`: two opposed branches.
+- `-s ring_spacing=4`: tighter rings for more detail.
+
+| `shape=circle` (default) | `shape=cover` | `shape=ellipse` |
+|:---:|:---:|:---:|
+| ![Circle rings on the lake photo](images/spiral-sawtooth/photo_circle.png) | ![Rings grown into the corners](images/spiral-sawtooth/photo_cover.png) | ![Rings stretched to the photo](images/spiral-sawtooth/photo_ellipse.png) |
+
+The same default circle on Santa: [santa_circle.png](images/spiral-sawtooth/santa_circle.png).
+
+### `squiggle`: rows of waves
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Santa photo](../tests/fixtures/images/reference/santa.jpg) | ![Santa drawn with squiggle](images/gallery/squiggle_santa.png) |
+
+One wavy line per 2 mm row; the waves grow taller and tighter where the photo
+is darker. Very few pen lifts, so it plots fast.
+
+```bash
+penpath convert santa.jpg -o santa.svg --pfm squiggle
+```
+
+- `-s angle=45`: diagonal rows.
+- `-s line_spacing=1.5`: closer rows for more detail.
+
+### `tsp`: one single line
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Astronaut photo](../tests/fixtures/images/reference/face.jpg) | ![Astronaut drawn as one line](images/gallery/tsp_astronaut.png) |
+
+Dots placed by darkness, then joined into one short tour through all of them.
+One pen lift for the whole picture. Needs contrast: a bright subject on a dark
+background reads best.
+
+```bash
+penpath convert face.jpg -o face.svg --pfm tsp
+```
+
+- Preset `tsp:fine`: dots 0.55 mm apart instead of 0.8 mm (more detail, longer plot).
+
+### `stipple`: dots
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Lake photo](../tests/fixtures/images/reference/photo.jpg) | ![Lake drawn with stipple](images/gallery/stipple_lake.png) |
+
+Dots spread by darkness: soft tone with no line direction at all.
+
+```bash
+penpath convert photo.jpg -o lake.svg --pfm stipple --paper 297x210
+```
+
+- Preset `stipple:fine`: smaller, denser dots.
+- `-s dot_shape=circle` or `-s dot_shape=tap`: rings, or a pen tap in place.
+
+## Remove the background first
+
+For most photos this helps more than any setting. `penpath cutout` removes the
+background on your computer (optional `ml` extra): the default model is made
+for people, `--subject any` finds any main subject. The transparent part
+stays paper, and `pen_and_ink` gives the subject an outline. For people,
+`-s skin=auto` keeps the face light and draws the features as whole lines.
+Each row is the same style and settings, with and without the cut-out.
+
+| Photo | Drawn as it is | Background removed first |
+|:-----:|:--------------:|:------------------------:|
+| ![Astronaut photo](../tests/fixtures/images/reference/face.jpg) | ![Astronaut drawn with the background](images/gallery/pen_and_ink_astronaut.png) | ![Astronaut drawn after penpath cutout](images/gallery/cutout_pen_and_ink_astronaut.png) |
+| ![Santa photo](../tests/fixtures/images/reference/santa.jpg) | ![Santa drawn with the background](images/gallery/portrait_direct.png) | ![Santa drawn after penpath cutout](images/gallery/portrait_cutout.png) |
+| ![Owl photo](images/sources/owl.jpg) | ![Owl in pen_and_ink with the branches](images/gallery/pen_and_ink_owl.png) | ![Owl in pen_and_ink after penpath cutout](images/gallery/cutout_pen_and_ink_owl.png) |
+| ![Owl photo](images/sources/owl.jpg) | ![Owl in patch_hatch with the branches](images/gallery/patch_hatch_owl.png) | ![Owl in patch_hatch after penpath cutout](images/gallery/cutout_patch_hatch_owl.png) |
+| ![Sunflower photo](images/sources/sunflower.jpg) | ![Sunflower in colour with the leaves](images/gallery/palette_sunflower.png) | ![Sunflower in colour after penpath cutout](images/gallery/cutout_palette_sunflower.png) |
+
+```bash
+penpath cutout face.jpg -o astronaut_cutout.png
+penpath convert astronaut_cutout.png -o astronaut.svg --pfm pen_and_ink -s skin=auto
+penpath cutout owl.jpg -o owl_cutout.png --subject any
+penpath convert owl_cutout.png -o owl.svg --pfm patch_hatch
+```
+
+It helps least when the subject already fills the frame (the cat close-up:
+the cut-out keeps 82% of it) or when the background is the picture
+(landscapes, buildings).
+
+## Colour
+
+`--palette stabilo_88` splits the photo across twelve Stabilo Point 88 colours.
+Each used pen becomes one SVG layer, drawn light to dark with black last.
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Sunflower photo](images/sources/sunflower.jpg) | ![Sunflower drawn with a set of coloured pens](images/gallery/palette_sunflower.png) |
+
+```bash
+penpath convert sunflower.jpg -o sunflower.svg --palette stabilo_88 --pfm hatch --paper 297x210
+```
+
+The leaves and sky take most of the pens here; with the background removed
+first the flower gets clean, separate colours
+([before and after](#remove-the-background-first)).
+
+`penpath info palette-match sunflower.jpg` shows which pens the split uses and
+how much of the photo each one gets. A single pen can carry its own colour
+too: `--pen "0.4,#E4002B"` ([result](images/pens/pen_colour_plot.png)).
+
+## Pens
+
+The default `sketch_lines` drawing with only the pen changed (`--pen fine`,
+`medium`, `bold`: 0.3, 0.5 and 0.8 mm). Sketch Lines draws the same strokes
+whatever the pen, so a wider pen fills the dark areas in; the hatching styles
+(`hatch`, `flow_hatch`, `patch_hatch`, `pen_and_ink`, `squiggle`, `tsp`) work
+out their line spacing from the pen width instead. Previews at 3.2 px/mm.
+
+| `fine` (0.3 mm) | `medium` (0.5 mm) | `bold` (0.8 mm) |
+|:---:|:---:|:---:|
+| ![0.3 mm pen](images/pens/pen_fine_plot.png) | ![0.5 mm pen](images/pens/pen_medium_plot.png) | ![0.8 mm pen](images/pens/pen_bold_plot.png) |
+
+## Saved looks
+
+`--style outline` draws the photo's edges first, then a light tone pass;
+`--style sketch` is the default.
+
+| `--style sketch` | `--style outline` |
+|:---:|:---:|
+| ![sketch look](images/styles/style_sketch_plot.png) | ![outline look](images/styles/style_outline_plot.png) |
+
+## From SVG to G-code
+
+`penpath preview` renders G-code too, with the bed and page outline, so you can
+check the file the machine will run:
+
+```bash
+penpath gcode owl.svg --profile generic -o owl.gcode
+penpath preview owl.gcode -o owl_gcode.png
+```
+
+![The owl as G-code on the generic profile's bed](images/gallery/gcode_owl.png)
+
+## Every style side by side
+
+`penpath compare santa.jpg -o sheet.png` draws every style and preset on one
+labelled contact sheet. The tiles are small, so use it to shortlist styles,
+then convert full size.
+
+![Every style and preset on the Santa photo](images/compare/contact_sheet.png)

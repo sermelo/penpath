@@ -1,7 +1,7 @@
 """Pen-and-ink PFM: engraving-style cross-hatching made from the photo itself.
 
-The look an image model gives when asked to "redraw this photo as a
-black-and-white pen-and-ink engraving with cross-hatching", without the model:
+A black-and-white pen-and-ink engraving with cross-hatching, made in seven
+steps:
 
 1. **Subject.** The white area touching the image border is background (a
    cut-out from ``penpath cutout`` or any plain white background); everything

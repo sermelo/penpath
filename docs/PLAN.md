@@ -29,7 +29,7 @@ penpath/
 │   │   └── pipeline.py     # Filter chain application
 │   ├── drawing/
 │   │   ├── __init__.py
-│   │   ├── pfm_sketch_lines.py   # Port of PFMSketchLinesBasic.java
+│   │   ├── pfm_sketch_lines.py   # Sketch Lines hatching (default)
 │   │   └── registry.py    # PFM registry (extensible for later PFMs)
 │   ├── geometry/
 │   │   ├── __init__.py
@@ -97,7 +97,7 @@ rewrote the algorithm to meet it, and part 3 (LUC-54) calibrated the defaults,
 documented every setting in [docs/CLI.md](CLI.md#pfm-settings-sketch-lines) and
 published the before/after evidence.
 
-- [x] `core/drawing/pfm_sketch_lines.py` — port `PFMSketchLinesBasic.java`:
+- [x] `core/drawing/pfm_sketch_lines.py` — the Sketch Lines algorithm:
     - Settings: line density, min/max length, angle range, shading on/off, squiggles, erasing, seed, erase curve and brush, stop condition
     - Core algorithm: random-angle search, darkest-pixel sampling, shading branch, squiggle/erase helpers
     - Output: `list[LineString]` (shapely) in image coordinates
@@ -185,7 +185,7 @@ Eight parts in order, from the approved LUC-51 plan; one pull request each:
 
 | Risk | Likelihood | Impact | Mitigation |
 |------|------------|--------|------------|
-| Sketch Lines port correctness | Medium | High | Test against DrawingBotV3 reference outputs (golden files) |
+| Sketch Lines port correctness | Medium | High | Test against reference outputs (golden files) |
 | vpype CLI version drift | Low | Medium | Pin tested version in CI; fallback to direct svgwrite |
 | Shapely GEOS binary wheels | Low | High | Use manylinux wheels; document system deps for Alpine |
 | Performance on large images | Medium | Medium | Downsample filter preview; process at target DPI only |

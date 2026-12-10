@@ -33,6 +33,21 @@ penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
 # Pen and ink with a depth map: the hatching bows over the subject's forms
 penpath convert face.jpg --pfm pen_and_ink -s depth=face_depth.png -o depth-look.svg
 
+# Lighten the background with a depth map (near = white) for any style
+penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=face_depth.png,strength=0.6"
+# Make the depth map with the optional ml extra (99 MB model, downloaded once);
+# --tiles finds more detail in small faces. Or let convert make and cache it.
+penpath depth face.jpg -o face_depth.png --tiles
+penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto
+
+# Remove the background (ml extra): people by default, any main subject with
+# --subject any; the transparent part is never drawn
+penpath cutout family.jpg
+penpath cutout dog.jpg --subject any
+penpath convert family_cutout.png -o family.svg
+penpath convert family.jpg -o family.svg --remove-background
+penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink -s skin=auto
+
 # Spread a dark or flat photo evenly over the algorithm's own tone steps
 penpath convert photo.jpg --pfm hatch --equalize-levels
 

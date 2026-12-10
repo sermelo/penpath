@@ -1,0 +1,18 @@
+# Example photos
+
+The source photos for the [gallery](../../GALLERY.md) and the README pictures.
+Each one is public domain or CC0, downloaded from Wikimedia Commons as the
+1280 px thumbnail, then scaled to at most 900 px on the long side and saved as
+JPEG at quality 85 with Pillow. The other gallery sources (the astronaut, the
+lake, Santa and the Christmas tree) are test fixtures, recorded in
+[tests/fixtures/images/reference/README.md](../../../tests/fixtures/images/reference/README.md)
+and [tests/fixtures/images/colour/README.md](../../../tests/fixtures/images/colour/README.md).
+
+| File | What it is | Size (px) | Source | Licence | Author |
+|------|------------|-----------|--------|---------|--------|
+| `cat.jpg` | Tabby kitten with blue eyes, close up | 749x900 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tabby_cat_with_blue_eyes-3336579.jpg) (from Pixabay) | CC0 | AdinaVoicu |
+| `owl.jpg` | Northern spotted owl on a branch | 607x900 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Northern_Spotted_Owl.USFWS.jpg) | Public domain (US Fish and Wildlife Service) | John and Karen Hollingsworth, USFWS |
+| `cathedral.jpg` | South wall of Speyer Cathedral, arched windows | 900x675 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:South_facade_of_the_Speyer_Cathedral_(9).jpg) | CC0 | Immanuel Giel |
+| `sunflower.jpg` | Sunflower head hanging down, green leaves | 900x628 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sunflower_head_2015_G1.jpg) | Public domain | George Chernilevsky |
+
+CC0 and public-domain works need no attribution; the authors are named anyway.
