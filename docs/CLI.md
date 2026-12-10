@@ -1128,49 +1128,44 @@ penpath config path
 ## Project File Format (`project.yaml`)
 
 ```yaml
-# penpath project file v1
+# penpath project file
 version: 1
 
 style: hatch                 # saved look: sketch, hatch or outline (optional)
 
-input:
-  path: "photo.jpg"
+image:
+  path: "photo.jpg"            # relative to the folder you run penpath in
   auto_orient: true
-  auto_equalize: true   # linear levels normalization before drawing (default)
+  remove_background: null      # people or any: cut the subject out first (ml extra)
+  auto_equalize: true          # linear levels normalization before drawing (default)
   background: true             # mask paper before separation (palette default)
   background_threshold: 10.0   # CIE Lab ΔE treated as paper
   background_method: local     # local paper field, or global single colour
   key_layer: null              # final black edge layer (palette on, single pen off)
   saturation: 1.0              # Lab chroma multiplier (0-3; 1.0 = off)
   palette_adapt: false         # choose the multiplier from image and palette
-
-filters:
-  - grayscale:
-      method: luminance
-  - posterize:
-      levels: 4
-      dither: floyd_steinberg
-  - gaussian_blur:
-      radius: 1.0
+  filters:
+    steps:
+      - name: grayscale
+        kwargs: {method: luminance}
+      - name: posterize
+        kwargs: {levels: 4, dither: floyd_steinberg}
+      - name: gaussian_blur
+        kwargs: {radius: 1.0}
 
 pfm:
-  name: sketch_lines
+  pfm_type: sketch_lines
   settings:
     line_density: 0.3
     max_fill: 80.0
     min_length: 2.0
     max_length: 40.0
-    angle_range: [0.0, 360.0]
-    shading_enabled: true
-    squiggle_enabled: false
-    erase_enabled: false
     seed: null
 
 pen:
   name: fine
-  # or inline:
-  # width_mm: 0.3
-  # color: "#000000"
+  width_mm: 0.3
+  color: "#000000"
 
 # Instead of `pen`, use a built-in palette:
 # palette: stabilo_88
@@ -1185,17 +1180,12 @@ pen:
 
 paper:
   name: a4
-  # or inline:
-  # width_mm: 210
-  # height_mm: 297
-  # margin_mm: 10
-  # or four per-side margins in [top, right, bottom, left] order:
-  # margin_mm: [10, 20, 10, 20]
-  # fit: fit                   # fit, fill or none (default: fit)
+  width_mm: 210
+  height_mm: 297
+  margin_mm: 10                # or four per-side margins: [top, right, bottom, left]
+  fit: fit                     # fit, fill or none (default: fit)
 
-output:
-  path: "plot.svg"
-  vpype: true
+output_path: "plot.svg"
 ```
 
 `pen:`, `palette:` and `pens:` are mutually exclusive (a file setting more than
@@ -1264,10 +1254,14 @@ pfm:
 **Minimal Example**:
 ```yaml
 version: 1
-input:
+image:
   path: "photo.jpg"
-output:
-  path: "plot.svg"
+  filters: {}
+pfm:
+  pfm_type: sketch_lines
+pen: {name: fine, width_mm: 0.3}
+paper: {name: a4, width_mm: 210, height_mm: 297}
+output_path: "plot.svg"
 ```
 
 ---
