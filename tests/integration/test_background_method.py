@@ -31,7 +31,8 @@ def _convert(
     runner: CliRunner, output: Path, tmp_path: Path, *flags: str, palette: bool = True
 ) -> Result:
     """Run convert on the gradient fixture with a fixed seed and direct export."""
-    options = ["--palette", "stabilo_88"] if palette else []
+    # nearest: these tests count strokes of the pale pen in one-pen-per-pixel regions.
+    options = ["--palette", "stabilo_88", "--palette-split", "nearest"] if palette else []
     return runner.invoke(
         main,
         [
@@ -66,6 +67,7 @@ image:
     steps: []
   dpi: 300
   background_method: {method}
+  palette_split: nearest
   background_threshold: 5.0
 paper:
   name: a4
