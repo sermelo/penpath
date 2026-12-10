@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "penpath"
-version = "0.1.0"
+version = "0.2.0"
 description = "Turn photos into pen-plotter drawings: plot-ready SVG, previews and G-code"
 dynamic = ["readme"]
 requires-python = ">=3.14"

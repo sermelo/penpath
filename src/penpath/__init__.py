@@ -1,6 +1,6 @@
 """penpath - Turn images into pen plotter paths from Python or the command line."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __author__ = "Sergio Merino"
 __email__ = "sergio.merino.a@gmail.com"
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+Portraits without an online image model, and fewer, better styles. Background removal (`penpath cutout`, `--remove-background`) and the new `pen_and_ink` engraving style run locally; styles, presets and settings that gave weak or duplicate results are removed (see Removed: some ids from 0.1.0 now stop with a message naming the replacement).
+
 ### Added
 
 - `penpath cutout` (optional `ml` extra): remove a photo's background with a small local model, keeping the people (U²-Net human segmentation) or any main subject (`--subject any`, IS-Net), both Apache-2.0 and run on the CPU. Writes a transparent PNG, or fills the background with `--background white`. Library: `penpath.core.image.cutout.subject_mask` and `apply_mask`.
@@ -31,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `penpath cutout`: the models' masks are made at 320 or 1024 px and were blurry and a few pixels off the real edge, so a drawing of the cut-out showed the outline twice (at the mask's edge and at the real one). The edge is now snapped to the photo's own edges with a colour guided filter (`--no-refine` keeps the old edge; library: `refine_edges`).
 - `penpath convert` printed "SVG saved to" but wrote no file when nothing was drawn (a blank or very light image); it now writes a blank page of the paper's size, after the "No lines generated" warning. `Drawing.to_svg` does the same.
 - `penpath convert` drew transparent parts of an image as if they were their (often black) hidden colour; transparent pixels are now blank paper.
+- The project-file examples in the README and `docs/CLI.md` used keys the loader does not read; they now match the real format, and a test loads every one.
 
 ## [0.1.0] - 2026-12-09
 
@@ -50,5 +55,6 @@ First release on PyPI.
 
 - Declare the package licence as GPL-3.0-or-later so the published metadata matches the GPLv3 text in [LICENSE](LICENSE).
 
-[Unreleased]: https://github.com/sermelo/penpath/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/sermelo/penpath/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/sermelo/penpath/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sermelo/penpath/releases/tag/v0.1.0

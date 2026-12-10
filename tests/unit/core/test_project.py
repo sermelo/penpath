@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 import yaml
 
+import penpath
 from penpath.core.image.background import DEFAULT_BACKGROUND_THRESHOLD
 from penpath.core.image.pipeline import FilterPipeline
 from penpath.core.models import ImageRef, Paper, Pen, Project, SketchLinesPFM, SketchSquaresPFM
@@ -186,6 +187,8 @@ class TestSaveYaml:
         assert "created:" in content
         assert "modified:" in content
         assert "version:" in content
+        # The metadata names the penpath release that wrote the file.
+        assert yaml.safe_load(content)["metadata"]["version"] == penpath.__version__
 
 
 class TestRoundTrip:

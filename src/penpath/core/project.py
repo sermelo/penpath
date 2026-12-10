@@ -7,6 +7,7 @@ and human-readable output including comments.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any
 
@@ -274,7 +275,7 @@ def save_yaml(project: Project, path: Path) -> None:
         data["metadata"] = {
             "created": datetime.now(UTC).isoformat(),
             "modified": datetime.now(UTC).isoformat(),
-            "version": "0.1.0",
+            "version": package_version("penpath"),
         }
 
     try:
