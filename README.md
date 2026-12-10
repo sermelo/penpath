@@ -286,7 +286,7 @@ penpath gcode card.svg --profile marlin_pen --place center --frame --frame-pause
 Save your entire pipeline in a YAML file for version control and iteration.
 
 ```bash
-# Create a project file manually (see minimal example below)
+# Create a project file by hand (see the example below; every key in docs/CLI.md)
 # Edit my_project.yaml to taste
 penpath convert photo.jpg --project my_project.yaml
 ```
@@ -294,66 +294,48 @@ penpath convert photo.jpg --project my_project.yaml
 **Example `project.yaml`:**
 
 ```yaml
-# penpath project file v1
+# penpath project file
 version: 1
 
-input:
-  path: "photo.jpg"
-  auto_orient: true
-
-filters:
-  - grayscale:
-      method: luminance
-  - posterize:
-      levels: 4
-      dither: floyd_steinberg
-  - gaussian_blur:
-      radius: 1.0
+image:
+  path: "photo.jpg"            # relative to the folder you run penpath in
+  filters:
+    steps:
+      - name: grayscale
+        kwargs: {method: luminance}
+      - name: posterize
+        kwargs: {levels: 4, dither: floyd_steinberg}
 
 pfm:
-  name: sketch_lines
+  pfm_type: sketch_lines
   settings:
     line_density: 0.3
-    max_fill: 80.0
-    min_length: 2.0
-    max_length: 40.0
-    angle_range: [0.0, 360.0]
-    shading_enabled: true
-    squiggle_enabled: false
-    erase_enabled: false
-    seed: null
+    seed: 42
 
-pen:
+pen:                           # or palette: stabilo_88
   name: fine
-  # or inline:
-  # width_mm: 0.3
-  # color: "#000000"
-  # pen_type: fineliner
+  width_mm: 0.3
 
 paper:
   name: a4
-  # or inline:
-  # width_mm: 210
-  # height_mm: 297
-  # margin_mm: 10
-  # or four per-side margins in [top, right, bottom, left] order:
-  # margin_mm: [10, 20, 10, 20]
-  # fit: fit   # fit, fill or none (default fit)
-  # background_color: "#FFFFFF"
+  width_mm: 210
+  height_mm: 297
 
-output:
-  path: "plot.svg"
-  vpype: true
+output_path: "plot.svg"
 ```
 
 **Minimal example:**
 
 ```yaml
 version: 1
-input:
+image:
   path: "photo.jpg"
-output:
-  path: "plot.svg"
+  filters: {}
+pfm:
+  pfm_type: sketch_lines
+pen: {name: fine, width_mm: 0.3}
+paper: {name: a4, width_mm: 210, height_mm: 297}
+output_path: "plot.svg"
 ```
 
 ---
