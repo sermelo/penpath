@@ -2,7 +2,8 @@
 # Regenerate every picture in the README and docs/GALLERY.md.
 # Run from anywhere: bash examples/gallery/generate.sh
 # The portrait example uses `penpath cutout`, which needs the `ml` extra
-# (pip install "penpath[ml]") and downloads a 176 MB model on first use.
+# (pip install "penpath[ml]") and downloads a 176 MB model on first use; the
+# relief examples use the 99 MB depth model from the same extra.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [ -x .venv/bin/penpath ]; then PATH="$PWD/.venv/bin:$PATH"; export PATH; fi
@@ -43,6 +44,9 @@ draw hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210
 draw pen_and_ink_owl "$SRC/owl.jpg" --pfm pen_and_ink
 draw pen_and_ink_cat "$SRC/cat.jpg" --pfm pen_and_ink
 draw curve_pen_and_ink_cat "$SRC/cat.jpg" --pfm pen_and_ink -f curve:strength=0.5
+draw relief_owl "$SRC/owl.jpg" --pfm relief -s depth=auto
+draw relief_owl_detail0 "$SRC/owl.jpg" --pfm relief -s depth=auto -s detail=0
+draw relief_cat "$SRC/cat.jpg" --pfm relief -s depth=auto
 
 # Colour: the Stabilo 88 palette, one SVG layer per pen.
 draw palette_sunflower "$SRC/sunflower.jpg" --palette stabilo_88 --pfm hatch --paper 297x210

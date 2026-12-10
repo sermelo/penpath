@@ -58,6 +58,8 @@ _SKIPPED: dict[str, str] = {
     "penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto": (
         "downloads the 99 MB depth model"
     ),
+    "penpath convert face.jpg -o relief.svg --pfm relief "
+    "-s depth=auto -s detail=2 -s spacing=1.5": "downloads the 99 MB depth model",
     "penpath cutout family.jpg": "downloads the 176 MB background-removal model",
     "penpath cutout dog.jpg --subject any": "downloads the 179 MB background-removal model",
     "penpath convert family.jpg -o family.svg --remove-background": (
