@@ -168,8 +168,8 @@ class Drawing:
 
         vpype optimises geometry one pen at a time when available; penpath
         writes the final SVG on both paths, so the millimetre layout and the
-        metadata are identical. A drawing with no strokes writes no file, as
-        the CLI did before this logic moved into core.
+        metadata are identical. A drawing with no strokes writes a blank page
+        of the paper's size, so the file named in the CLI's message exists.
 
         Parameters
         ----------
@@ -189,6 +189,15 @@ class Drawing:
         """
         output_path = Path(path)
         if not any(self.strokes_by_pen):
+            write_penpath_svg(
+                [[] for _ in self.pens],
+                self.paper,
+                self.pens,
+                output_path,
+                self.image_placement,
+                self.resolution,
+                self.fit_mode,
+            )
             return output_path
 
         report = reporter if reporter is not None else _NULL_REPORTER
