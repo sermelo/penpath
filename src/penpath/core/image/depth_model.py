@@ -84,7 +84,8 @@ def cache_dir() -> Path:
     return base / "penpath"
 
 
-def _sha256(path: Path) -> str:
+def file_sha256(path: Path) -> str:
+    """Return the SHA-256 of a file as hex, read in chunks."""
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(_CHUNK), b""):
@@ -141,7 +142,7 @@ def model_path(
     except OSError as error:
         partial.unlink(missing_ok=True)
         raise ModelError(f"cannot download model {model.name} from {model.url}: {error}") from error
-    digest = _sha256(partial)
+    digest = file_sha256(partial)
     if digest != model.sha256:
         partial.unlink(missing_ok=True)
         raise ModelError(
@@ -275,7 +276,7 @@ def auto_depth_path(image_path: str | Path, image: Image.Image, *, tiles: bool =
     EXIF orientation) and the tile mode, so a changed photo gets a new map.
     """
     key = hashlib.sha256()
-    key.update(_sha256(Path(image_path)).encode())
+    key.update(file_sha256(Path(image_path)).encode())
     key.update(f"{image.size}:{tiles}:{DEPTH_MODEL.sha256[:12]}".encode())
     target = cache_dir() / "depth" / f"{key.hexdigest()[:32]}.png"
     if not target.exists():
@@ -292,6 +293,7 @@ __all__ = [
     "auto_depth_path",
     "cache_dir",
     "estimate_depth",
+    "file_sha256",
     "model_path",
     "onnx_session",
     "save_depth",

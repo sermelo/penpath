@@ -18,7 +18,14 @@ black-and-white pen-and-ink engraving with cross-hatching", without the model:
    neighbouring lines stop at different places and tone boundaries blend
    instead of being cut in a straight line. ``jitter=0`` gives hard,
    graphic tone blocks (preset ``bold``).
-5. **Silhouette.** The subject's outline, smoothed, so a light figure on white
+5. **Faces.** With a skin mask (``skin=auto`` in ``penpath convert``: found
+   by colour, no model) each face or arm is ranked against itself, and only
+   its darkest ``skin_share`` gets the lightest family, in large patches: no
+   dirt-like hatch islands on cheeks.
+6. **Feature lines.** Eyes, mouths and folds as whole strokes: XDoG with
+   hysteresis, traced, nearly-meeting ends joined; finer and more sensitive in
+   skin. ``busy`` drops the crowd of short marks on zips and knits.
+7. **Silhouette.** The subject's outline, smoothed, so a light figure on white
    paper still has an edge.
 
 The work is done on a grid of at least ``grid`` pixels per millimetre (the
@@ -40,6 +47,15 @@ from shapely import LineString
 from skimage import measure
 
 from penpath.core.drawing.common import check_scale, darkness_map
+from penpath.core.drawing.feature_lines import (
+    drop_busy,
+    join_lines,
+    path_length,
+    skeleton_paths,
+    smooth_path,
+    xdog_mask,
+)
+from penpath.core.image.skin import drop_small, load_skin
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -82,6 +98,33 @@ class PenAndInkSettings(BaseModel):
         Default 0.5.
     min_length : float
         Shortest hatch line kept, in millimetres (>= 0). Default 1.2.
+    skin : str
+        Skin mask of the same image (white = skin), ``auto`` to find skin by
+        colour in ``penpath convert``, or empty to treat skin like the rest.
+        Default empty.
+    skin_share : float
+        Darkest share of each skin patch that is hatched (0 - 1). Default 0.3.
+    skin_island : float
+        Smallest hatch patch kept in skin, in square millimetres (>= 0). Default 25.
+    lines : bool
+        Draw feature lines (eyes, mouths, folds). Default True.
+    line_scale : float
+        Width of the structures the feature lines follow, in millimetres (> 0).
+        Default 0.22.
+    line_threshold : float
+        Contrast a feature line needs (> 0); smaller finds fainter lines. Default 0.006.
+    line_weak : float
+        Hysteresis (0 - 1): faint line parts down to this fraction of
+        ``line_threshold`` are kept when they touch strong ones, so lines come out
+        whole. 0 turns it off. Default 0.45.
+    line_join : float
+        Join feature line ends closer than this, in millimetres (>= 0, 0 = off),
+        when they point at each other. Default 1.
+    line_min : float
+        Shortest feature line kept, in millimetres (>= 0). Default 1.2.
+    busy : float
+        Drop feature lines under 4 mm where line ink covers more than this share
+        of a 4 mm window (0 - 1; zips, knits); 0 keeps them all. Default 0.
     silhouette : bool
         Draw the subject's outline (outlines shorter than 10 mm are skipped).
         Default True.
@@ -101,6 +144,16 @@ class PenAndInkSettings(BaseModel):
     depth_blur: float = Field(default=1.5, ge=0.0)
     tone_blur: float = Field(default=0.5, ge=0.0)
     min_length: float = Field(default=1.2, ge=0.0)
+    skin: str = ""
+    skin_share: float = Field(default=0.3, ge=0.0, le=1.0)
+    skin_island: float = Field(default=25.0, ge=0.0)
+    lines: bool = True
+    line_scale: float = Field(default=0.22, gt=0.0)
+    line_threshold: float = Field(default=0.006, gt=0.0)
+    line_weak: float = Field(default=0.45, ge=0.0, lt=1.0)
+    line_join: float = Field(default=1.0, ge=0.0)
+    line_min: float = Field(default=1.2, ge=0.0)
+    busy: float = Field(default=0.0, ge=0.0, le=1.0)
     silhouette: bool = True
     grid: float = Field(default=8.0, ge=2.0, le=16.0)
     seed: int | None = None
@@ -156,18 +209,25 @@ def family_regions(
     rank: NDArray[np.float64],
     subject: NDArray[np.bool_],
     shares: tuple[float, ...],
-    island_px: int,
+    island_px: float,
     reach_px: int,
+    skin: tuple[NDArray[np.bool_], float] | None = None,
 ) -> list[NDArray[np.bool_]]:
-    """Where each family may draw: its tone region without small islands, grown by ``reach_px``."""
+    """Where each family may draw: its tone region without small islands, grown by ``reach_px``.
+
+    With ``skin`` (mask, smallest patch in pixels) only the first family may
+    draw in skin, and only in patches of that size.
+    """
     regions = []
-    for share in shares:
+    for index, share in enumerate(shares):
         region = (rank >= 1.0 - share) & subject
         region = ndimage.median_filter(region.astype(np.uint8), size=max(3, reach_px)) > 0
-        labels, count = ndimage.label(region)
-        if count:
-            sizes = np.bincount(labels.ravel())[1:]
-            region = np.isin(labels, 1 + np.flatnonzero(sizes >= island_px))
+        kept = drop_small(region, island_px)
+        if skin is not None:
+            mask, skin_island_px = skin
+            in_skin = drop_small(region & mask, skin_island_px) if index == 0 else False
+            kept = (kept & ~mask) | in_skin
+        region = kept
         if reach_px > 0:
             region = ndimage.binary_dilation(region, iterations=reach_px)
         regions.append(np.asarray(region & subject))
@@ -223,6 +283,65 @@ def hatch_family(
     return paths
 
 
+def skin_rank(
+    rank: NDArray[np.float64],
+    darkness: NDArray[np.float64],
+    skin: NDArray[np.bool_],
+    first_threshold: float,
+    skin_share: float,
+) -> NDArray[np.float64]:
+    """Rank each skin patch against itself.
+
+    Only a patch's darkest ``skin_share`` reaches the first family's
+    ``first_threshold`` (just above it); the rest of the skin stays below it,
+    whatever the face's brightness compared with the clothes.
+    """
+    own = np.zeros(rank.shape)
+    labels, count = ndimage.label(skin)
+    for index in range(1, count + 1):
+        patch = labels == index
+        own[patch] = tone_rank(darkness, patch)[patch]
+    cut = 1.0 - skin_share
+    shadow = first_threshold + (own - cut) * 0.5
+    lit = own / max(cut, 1e-6) * (first_threshold - 0.12)
+    return np.where(skin, np.where(own >= cut, shadow, lit), rank)
+
+
+def feature_paths(
+    light: NDArray[np.float64],
+    subject: NDArray[np.bool_],
+    skin: NDArray[np.bool_] | None,
+    settings: PenAndInkSettings,
+    grid: float,
+) -> list[NDArray[np.float64]]:
+    """Feature lines inside the subject, (row, col) paths on the grid."""
+    sigma = settings.line_scale * grid
+    ink = xdog_mask(light, sigma, settings.line_threshold, settings.line_weak)
+    if skin is not None and skin.any():
+        fine = xdog_mask(light, 0.8 * sigma, 0.7 * settings.line_threshold, settings.line_weak)
+        ink |= fine & ndimage.binary_dilation(skin, iterations=max(1, round(0.5 * grid)))
+    if not subject.all():
+        # The step from the subject to white paper is itself a strong XDoG
+        # response up to ~2 sigma inside; the silhouette already draws it.
+        margin = round(0.8 * grid + 2.0 * sigma)
+        ink &= ndimage.binary_erosion(subject, iterations=max(1, margin))
+    ink = drop_small(ink, 0.6 * grid**2)
+    paths = [_simplify(path, 0.6) for path in skeleton_paths(ink)]
+    if settings.line_join > 0.0:
+        paths = join_lines(paths, settings.line_join * grid)
+    paths = [smooth_path(path) for path in paths]
+    paths = [path for path in paths if path_length(path) >= settings.line_min * grid]
+    if settings.busy > 0.0:
+        paths = drop_busy(paths, ink, 4.0 * grid, settings.busy, 4.0 * grid)
+    return paths
+
+
+def _simplify(path: NDArray[np.float64], tolerance: float) -> NDArray[np.float64]:
+    if len(path) < 3:
+        return path
+    return np.asarray(LineString(path).simplify(tolerance).coords, dtype=np.float64)
+
+
 def _relief(
     settings: PenAndInkSettings, subject: NDArray[np.bool_], grid: float
 ) -> NDArray[np.float64]:
@@ -276,8 +395,8 @@ def pen_and_ink_strokes(
     Returns
     -------
     list[LineString]
-        Strokes in working-image pixel coordinates (origin top-left), family by
-        family from light to dark.
+        Strokes in working-image pixel coordinates (origin top-left): hatch
+        families from light to dark, then feature lines, then the silhouette.
 
     Raises
     ------
@@ -295,17 +414,28 @@ def pen_and_ink_strokes(
     subject = subject_of(darkness)
     if not subject.any():
         return []
-    smooth = guided_smooth(darkness, radius=max(1, round(0.6 * grid)), eps=0.004)
+    guided = guided_smooth(darkness, radius=max(1, round(0.6 * grid)), eps=0.004)
+    smooth = guided
     if settings.tone_blur > 0.0:
-        smooth = ndimage.gaussian_filter(smooth, settings.tone_blur * grid)
+        smooth = ndimage.gaussian_filter(guided, settings.tone_blur * grid)
     rank = tone_rank(smooth, subject)
+    skin = load_skin(settings.skin, (width, height)) & subject if settings.skin else None
+    if skin is not None and skin.sum() > 50.0 * grid**2:
+        rank = skin_rank(rank, smooth, skin, 1.0 - settings.shares[0], settings.skin_share)
+    else:
+        skin = None
     # Where line ends may fall: the rank smoothed inside the subject only, so the
     # white background does not lighten the subject's dark edges.
     weight = ndimage.gaussian_filter(subject.astype(np.float64), 0.8 * grid)
     calm = ndimage.gaussian_filter(rank * subject, 0.8 * grid) / np.maximum(weight, 1e-6)
     reach = round(2.0 * grid) if settings.jitter > 0.0 else round(0.6 * grid)
     regions = family_regions(
-        rank, subject, settings.shares, round(settings.island * grid**2), reach
+        rank,
+        subject,
+        settings.shares,
+        settings.island * grid**2,
+        reach,
+        None if skin is None else (skin, settings.skin_island * grid**2),
     )
     relief = _relief(settings, subject, grid)
     rng = random.Random(settings.seed or 0)
@@ -326,6 +456,9 @@ def pen_and_ink_strokes(
             rng,
         )
         strokes.extend(_to_line(path, upscale) for path in paths)
+    if settings.lines:
+        features = feature_paths(1.0 - guided, subject, skin, settings, grid)
+        strokes.extend(_to_line(path, upscale) for path in features)
     if settings.silhouette and not subject.all():
         strokes += [_to_line(path, upscale) for path in silhouette_paths(subject, grid)]
     return [line for line in strokes if not line.is_empty and line.length > 0.0]

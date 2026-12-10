@@ -422,7 +422,7 @@ penpath convert photo.jpg -o flow.svg --pfm flow_hatch -s seed=42
 penpath convert face.jpg -o depth.svg --pfm property_hatch:depth -s depth=face_depth.png
 penpath convert face.jpg -o depth-blend.svg --pfm depth_blend_hatch:default -s depth=face_depth.png
 # Engraving-style cross-hatching; a white background stays paper
-penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink:soft -s depth=auto
+penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink:soft -s depth=auto -s skin=auto
 
 # Saved looks: sketch (the default), hatch, outline
 penpath convert photo.jpg --style outline -o outline.svg

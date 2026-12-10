@@ -228,11 +228,17 @@ FLOW_HATCH_PRESETS: dict[str, FlowHatchSettings] = {
 }
 
 PEN_AND_INK_PRESETS: dict[str, PenAndInkSettings] = {
-    # Lighter, staggered line ends that blend tones; the default.
+    # Lighter, staggered line ends that blend tones, whole feature lines; the default.
     "soft": PenAndInkSettings(),
-    # Darker, hard-edged tone blocks with denser lines: strong contrast for close-ups.
+    # Darker, hard-edged tone blocks with denser lines and plain feature lines: strong
+    # contrast for close-ups.
     "bold": PenAndInkSettings(
-        shares=(0.45, 0.22, 0.08), spacing=(1.1, 1.0, 0.8), jitter=0.0, island=2.25
+        shares=(0.45, 0.22, 0.08),
+        spacing=(1.1, 1.0, 0.8),
+        jitter=0.0,
+        island=2.25,
+        line_weak=0.0,
+        line_join=0.0,
     ),
 }
 

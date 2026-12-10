@@ -117,8 +117,9 @@ def test_depth_bows_the_lines(tmp_path: Path) -> None:
         chord = LineString([line.coords[0], line.coords[-1]])
         return max(chord.distance(LineString([point, point])) for point in line.coords)
 
-    straight = _draw(_disc(), silhouette=False, jitter=0.0)
-    bowed = _draw(_disc(), silhouette=False, jitter=0.0, depth=str(depth), bulge=6.0)
+    flat = {"silhouette": False, "lines": False, "jitter": 0.0}
+    straight = _draw(_disc(), **flat)
+    bowed = _draw(_disc(), **flat, depth=str(depth), bulge=6.0)
     assert max(map(bend, straight)) < 1.0
     assert max(map(bend, bowed)) > 2.0
 
@@ -151,3 +152,70 @@ def test_convert_runs_the_pen_and_ink_preset(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert output.read_text().count("<path") > 10
+
+
+def _portrait(tmp_path: Path) -> tuple[Image.Image, Path]:
+    """A grey face with dark eyes and mouth on a light coat, plus its skin mask."""
+    image = Image.new("L", (160, 160), 255)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((20, 90, 140, 160), fill=215)  # coat
+    draw.ellipse((45, 15, 115, 95), fill=140)  # face: the darker part of the subject
+    draw.line((62, 45, 74, 45), fill=20, width=2)  # eyes
+    draw.line((86, 45, 98, 45), fill=20, width=2)
+    draw.arc((65, 55, 95, 80), 20, 160, fill=20, width=2)  # mouth
+    mask = Image.new("L", (160, 160), 0)
+    ImageDraw.Draw(mask).ellipse((45, 15, 115, 95), fill=255)
+    skin = tmp_path / "skin.png"
+    mask.save(skin)
+    return image, skin
+
+
+def _on_face(lines: list[LineString]) -> list[LineString]:
+    return [line for line in lines if math.hypot(line.centroid.x - 80, line.centroid.y - 55) < 25]
+
+
+def test_skin_mask_keeps_the_face_light(tmp_path: Path) -> None:
+    image, skin = _portrait(tmp_path)
+    hatch_only = {"lines": False, "silhouette": False, "jitter": 0.0}
+    plain = sum(line.length for line in _on_face(_draw(image, **hatch_only)))
+    gentle = sum(line.length for line in _on_face(_draw(image, **hatch_only, skin=str(skin))))
+    assert plain > 0
+    assert gentle < 0.5 * plain
+
+
+def test_feature_lines_draw_eyes_and_mouth(tmp_path: Path) -> None:
+    image, skin = _portrait(tmp_path)
+    no_hatch = {"shares": (0.01,), "angles": (0.0,), "spacing": (5.0,), "silhouette": False}
+    with_lines = _on_face(_draw(image, **no_hatch, skin=str(skin)))
+    without = _on_face(_draw(image, **no_hatch, skin=str(skin), lines=False))
+    assert len(with_lines) >= len(without) + 3  # two eyes and a mouth
+
+
+def test_convert_resolves_skin_auto_from_the_colour_photo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PENPATH_CACHE_DIR", str(tmp_path / "cache"))
+    photo = tmp_path / "face.png"
+    image = Image.new("RGB", (200, 200), "white")
+    ImageDraw.Draw(image).ellipse((40, 30, 160, 170), fill=(224, 172, 140))
+    image.save(photo)
+    output = tmp_path / "out.svg"
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert",
+            str(photo),
+            "-o",
+            str(output),
+            "--no-vpype",
+            "--paper",
+            "a5",
+            "--pfm",
+            "pen_and_ink:soft",
+            "-s",
+            "skin=auto",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "Skin mask:" in result.output
+    assert list((tmp_path / "cache" / "skin").glob("*.png"))
