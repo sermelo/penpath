@@ -11,6 +11,7 @@ YAML file. penpath ships a few to start from:
 | `servo` | A pen plotter with a servo or solenoid lift (GRBL, Marlin, ...) | `up_code` / `down_code` commands |
 | `generic` | A plain Z-lift plotter with no offset; also handy for tests | Z axis |
 | `aquila` | The Voxelab Aquila the project was tested on: a worked example of `marlin_pen` with measured numbers | Z axis |
+| `laser_grbl` | A GRBL diode laser engraver: every pen is a beam power, all in one job (untested on hardware; see [LASER.md](LASER.md)) | Beam off (`M5`) / on (`M4 S{power}`) |
 
 `penpath info profiles` lists them, with any of your own.
 
@@ -71,6 +72,10 @@ GRBL's spindle PWM (`M3 S30` / `M3 S90`) or Marlin's `M280 P0 S30` /
 `M280 P0 S90`, each followed by a short dwell (`G4 P0.2`) so the pen settles.
 Try both commands by hand before the first plot. The G-code marks each lift
 with a `; penpath pen up` / `down` comment, which `penpath preview` follows.
+
+**Laser**: a laser profile uses the same two commands to switch the beam off
+and on, and adds a `laser` section with the power of each pen. Start from
+`laser_grbl` and read [LASER.md](LASER.md), including its safety section.
 
 ## 4. Start, end and pen changes
 

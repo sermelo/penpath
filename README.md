@@ -210,6 +210,16 @@ check the paper. [docs/MACHINES.md](docs/MACHINES.md) walks through setting up
 a machine, and [docs/AQUILA.md](docs/AQUILA.md) is a worked example on a
 Voxelab Aquila 3D printer.
 
+A diode laser engraver can burn the same drawings: import the SVG into
+LightBurn, LaserGRBL or xTool Creative Space as lines, or write GRBL laser
+G-code where each pen becomes a beam power (darker pen, more power) in one job.
+The `laser_grbl` template is untested on real hardware; read
+[docs/LASER.md](docs/LASER.md) and its safety section first.
+
+```bash
+penpath gcode plot.svg --profile laser_grbl -o laser.gcode
+```
+
 ## Tune it
 
 ```bash
@@ -313,6 +323,7 @@ photo ─▶ filters ─▶ drawing style (PFM) ─▶ line optimisation ─▶ 
 | [Cookbook](docs/COOKBOOK.md) | One example per option, grouped by task |
 | [CLI reference](docs/CLI.md) | Every command, flag, filter, paper, pen and file format |
 | [Machines](docs/MACHINES.md) | Setting up a plotter or 3D printer with a pen holder |
+| [Laser](docs/LASER.md) | Engraving penpath drawings with a diode laser, and laser safety |
 | [Testing](docs/TESTING.md) | Test suite and quality gates |
 | [Changelog](CHANGELOG.md) | What changed in each release |
 

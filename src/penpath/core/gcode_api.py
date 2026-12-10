@@ -8,9 +8,11 @@ The emitter, the profile format and the CLI output are unchanged.
 
 from __future__ import annotations
 
+import math
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypeAlias, cast
@@ -133,12 +135,16 @@ class GcodeResult:
     output_path: Path | None
 
 
-def estimate_plot_seconds(profile: MachineProfile, total: LayerMetrics) -> float:
+def estimate_plot_seconds(
+    profile: MachineProfile,
+    total: LayerMetrics,
+    layers: Sequence[GcodeLayer] = (),
+) -> float:
     """Estimate plot time from the profile's draw, travel and Z feeds.
 
     Z travel is one down and one up per stroke plus a final lift, over the
     distance between ``z_up`` and ``z_down``. A command-driven (servo) lift
-    adds no time, since its duration is not known.
+    or a laser adds no time, since its duration is not known.
 
     Parameters
     ----------
@@ -146,13 +152,27 @@ def estimate_plot_seconds(profile: MachineProfile, total: LayerMetrics) -> float
         Validated machine profile supplying the three feed rates.
     total : LayerMetrics
         Machine cost totals of the emitted strokes.
+    layers : Sequence[GcodeLayer]
+        The emitted layers. With a laser profile whose ``laser.pens`` set their
+        own ``draw_mm_s``, those layers are timed at their own speed; the rest
+        of the drawn length at ``feed.draw_mm_s``.
 
     Returns
     -------
     float
         Estimated plot time in seconds.
     """
-    draw_seconds = float(total["drawing_length_mm"]) / profile.feed.draw_mm_s
+    drawn_mm = float(total["drawing_length_mm"])
+    draw_seconds = 0.0
+    laser = profile.laser
+    if laser is not None:
+        for layer in layers:
+            speed = laser.pen_draw_mm_s(layer.pen)
+            if speed is not None:
+                length = _drawn_length(layer)
+                draw_seconds += length / speed
+                drawn_mm -= length
+    draw_seconds += max(0.0, drawn_mm) / profile.feed.draw_mm_s
     travel_seconds = float(total["pen_up_travel_mm"]) / profile.feed.travel_mm_s
     stroke_count = int(total["num_strokes"])
     z_moves = 2 * stroke_count + 1 if stroke_count else 0
@@ -181,6 +201,16 @@ def _summary_strokes(layers: Sequence[GcodeLayer]) -> list[PenStroke]:
         for polyline in layer.polylines
         if len(polyline) >= 2
     ]
+
+
+def _drawn_length(layer: GcodeLayer) -> float:
+    """Return the drawn length of one layer's polylines (two or more points), in mm."""
+    return sum(
+        math.dist(a, b)
+        for polyline in layer.polylines
+        if len(polyline) >= 2
+        for a, b in pairwise(polyline)
+    )
 
 
 def _available_hint(profiles_path: Path | None) -> str:
@@ -361,7 +391,7 @@ def gcode(
         placement=placement,
         layers=sum(1 for layer in emit_layers if any(len(line) >= 2 for line in layer.polylines)),
         machine_cost=total,
-        estimated_seconds=estimate_plot_seconds(machine, total),
+        estimated_seconds=estimate_plot_seconds(machine, total, emit_layers),
         page_bounds_pen=drawing_bounds_pen(emit_layers, machine, page_size, placement),
         shifted=placement.shifted,
         requested_origin_mm=placement.requested_origin_mm,

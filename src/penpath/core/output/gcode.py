@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Final, Literal, TypeAlias
+
+from PIL import ImageColor
 
 from penpath.core.profiles import MachineProfile
 
@@ -62,10 +64,15 @@ class GcodeLayer:
         Layer label, which is the pen name used in the layer comment.
     polylines : Sequence[Sequence[tuple[float, float]]]
         Points in SVG millimetres, origin top-left, Y growing down.
+    color : str | None
+        The pen's stroke colour (CSS colour, e.g. ``"#000000"``), when known.
+        A laser profile burns a layer harder the darker this colour is; it is
+        not part of equality.
     """
 
     pen: str
     polylines: Sequence[Polyline]
+    color: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -382,6 +389,54 @@ def _profile_values(profile: MachineProfile) -> dict[str, str]:
     }
 
 
+def pen_darkness(color: str | None) -> float:
+    """Return how dark a pen colour looks, from 0 (white) to 1 (black).
+
+    The darkness is ``1 - L*/100`` with CIE lightness ``L*`` of the colour's
+    sRGB relative luminance, so a mid grey is about half dark. An unknown or
+    unreadable colour counts as black (1.0), the strongest setting.
+    """
+    if color is None:
+        return 1.0
+    try:
+        rgb = ImageColor.getrgb(color)
+    except ValueError:
+        return 1.0
+    linear = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in (channel / 255.0 for channel in rgb[:3])
+    ]
+    luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    lightness = (
+        116.0 * luminance ** (1.0 / 3.0) - 16.0
+        if luminance > 216.0 / 24389.0
+        else luminance * 24389.0 / 27.0
+    )
+    return min(1.0, max(0.0, 1.0 - lightness / 100.0))
+
+
+def _laser_values(profile: MachineProfile, layer: GcodeLayer | None) -> dict[str, str]:
+    """Return a laser layer's placeholders, or none for a pen machine.
+
+    The power follows the layer's pen (its ``laser.pens`` entry, else its
+    colour's darkness). A pen's own ``draw_mm_s`` replaces ``{feed_draw}``, so
+    its drawing moves run at that speed.
+    """
+    laser = profile.laser
+    if laser is None:
+        return {}
+    pen = layer.pen if layer is not None else ""
+    color = layer.color if layer is not None else None
+    power_pct = laser.pen_power_pct(pen, pen_darkness(color))
+    draw_mm_s = laser.pen_draw_mm_s(pen) or profile.feed.draw_mm_s
+    return {
+        "power": str(laser.s_value(power_pct)),
+        "power_pct": f"{power_pct:.1f}",
+        "s_max": str(laser.s_max),
+        "feed_draw": f"{draw_mm_s * SECONDS_PER_MINUTE:.0f}",
+    }
+
+
 def _block(text: str, values: dict[str, str]) -> list[str]:
     """Fill placeholders in a verbatim code block and split it into lines."""
     if not text.strip():
@@ -406,7 +461,9 @@ def _header(
         f"usable_y={_format_mm(usable_ymin)}..{_format_mm(usable_ymax)}",
     ]
     pen = profile.pen
-    if pen.uses_commands:
+    if profile.laser is not None:
+        fields.append(f"lift=laser s_max={profile.laser.s_max}")
+    elif pen.uses_commands:
         fields.append("lift=commands")
     else:
         if pen.z_up is not None:
@@ -834,6 +891,7 @@ def _fit_layers(
                 )
                 for polyline in layer.polylines
             ],
+            layer.color,
         )
         for layer in layers
     ]
@@ -1039,13 +1097,17 @@ def build_gcode(
     line_values = _profile_values(profile)
     feed_travel = f" F{line_values['feed_travel']}"
     feed_z = f" F{line_values['feed_z']}"
-    common_values = line_values | {
-        "pen": "",
-        "pen_index": "0",
-        "layer_index": "0",
-        "pen_count": str(layer_count),
-        "layer_count": str(layer_count),
-    }
+    common_values = (
+        line_values
+        | _laser_values(profile, used_layers[0] if used_layers else None)
+        | {
+            "pen": "",
+            "pen_index": "0",
+            "layer_index": "0",
+            "pen_count": str(layer_count),
+            "layer_count": str(layer_count),
+        }
+    )
     prefix = profile.gcode.comment_prefix
 
     lines = [_header(profile, page_size_mm, final_placement)]
@@ -1072,13 +1134,17 @@ def build_gcode(
                 )
             )
         lines.append(f"{prefix} frame pen={frame_pen}")
+        frame_layer = next(
+            (layer for layer in used_layers if layer.pen == frame_pen),
+            used_layers[0] if used_layers else None,
+        )
         frame_lines, pen_is_down = _emit_stroke(
             frame.points(page_size_mm),
             profile,
             page_size_mm[1],
             origin,
             usable,
-            line_values,
+            line_values | _laser_values(profile, frame_layer),
             feed_travel,
             feed_z,
             pen_is_down,
@@ -1087,11 +1153,16 @@ def build_gcode(
         if frame.pause:
             lines.append(f"M0 {FRAME_PAUSE_MESSAGE}")
     for index, layer in enumerate(used_layers, start=1):
-        values = common_values | {
-            "pen": layer.pen,
-            "pen_index": str(index),
-            "layer_index": str(index),
-        }
+        layer_line_values = line_values | _laser_values(profile, layer)
+        values = (
+            common_values
+            | _laser_values(profile, layer)
+            | {
+                "pen": layer.pen,
+                "pen_index": str(index),
+                "layer_index": str(index),
+            }
+        )
         if _pen_change_needed(profile, index) and not (index == 1 and frame_change_emitted):
             lines.extend(_pen_change_lines(profile, values))
         lines.append(f"{prefix} layer {index}/{layer_count} pen={layer.pen}")
@@ -1105,14 +1176,14 @@ def build_gcode(
                 page_size_mm[1],
                 origin,
                 usable,
-                line_values,
+                layer_line_values,
                 feed_travel,
                 feed_z,
                 pen_is_down,
             )
             lines.extend(stroke_lines)
         if pen_is_down:
-            lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=line_values))
+            lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=layer_line_values))
             pen_is_down = False
         lines.extend(_block(profile.gcode.layer_end, values))
     lines.extend(_block(profile.gcode.end, common_values))
@@ -1139,6 +1210,7 @@ __all__ = [
     "frame_polyline",
     "lead_in_mm",
     "page_origin_mm",
+    "pen_darkness",
     "place_page",
     "usable_area",
 ]

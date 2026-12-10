@@ -10,7 +10,8 @@ built-in of the same name.
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+import re
+from collections.abc import Iterator, Sequence
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
@@ -211,6 +212,83 @@ class PenChangeStep(_ProfileModel):
         return self
 
 
+_PowerPct = Annotated[float, Field(gt=0.0, le=100.0)]
+
+
+class LaserPen(_ProfileModel):
+    """Beam power and drawing speed for one named pen (SVG layer) of a laser job."""
+
+    power_pct: _PowerPct | None = None
+    draw_mm_s: _MmPositive | None = None
+
+    @model_validator(mode="after")
+    def _check_something_set(self) -> Self:
+        if self.power_pct is None and self.draw_mm_s is None:
+            raise ValueError("a laser.pens entry needs power_pct, draw_mm_s or both")
+        return self
+
+
+class LaserProfile(_ProfileModel):
+    """Beam power per pen for a laser that burns each SVG layer as a grey.
+
+    Each layer's power follows its pen's darkness: ``power_pct`` is
+    ``[lightest, darkest]``, a black pen burns at the second value, a white
+    one at the first and a grey in between (by CIE lightness). An entry in
+    ``pens`` with the layer's name sets that layer's power and speed instead.
+    The ``S`` value written is ``power_pct`` percent of ``s_max`` (GRBL's
+    ``$30``), rounded to an integer.
+    """
+
+    s_max: Annotated[int, Field(gt=0)] = 1000
+    power_pct: tuple[_PowerPct, _PowerPct]
+    pens: dict[str, LaserPen] = Field(default_factory=dict)
+
+    def s_value(self, power_pct: float) -> int:
+        """Return the ``S`` value for a power in percent of ``s_max``."""
+        return round(self.s_max * power_pct / 100.0)
+
+    def pen_power_pct(self, pen: str, darkness: float) -> float:
+        """Return a pen's power in percent: its ``pens`` entry, else by darkness.
+
+        ``darkness`` runs from 0 (white) to 1 (black) and is clamped to that range.
+        """
+        entry = self.pens.get(pen)
+        if entry is not None and entry.power_pct is not None:
+            return entry.power_pct
+        lightest, darkest = self.power_pct
+        return lightest + (darkest - lightest) * min(1.0, max(0.0, darkness))
+
+    def pen_draw_mm_s(self, pen: str) -> float | None:
+        """Return a pen's own drawing speed, or ``None`` to use ``feed.draw_mm_s``."""
+        entry = self.pens.get(pen)
+        return entry.draw_mm_s if entry is not None else None
+
+    @model_validator(mode="after")
+    def _check_power(self) -> Self:
+        lightest, darkest = self.power_pct
+        if lightest > darkest:
+            raise ValueError(
+                f"laser.power_pct is [lightest, darkest]; {lightest:g} must not be "
+                f"above {darkest:g}"
+            )
+        checks = [("laser.power_pct", lightest)] + [
+            (f"laser.pens.{name}.power_pct", entry.power_pct)
+            for name, entry in self.pens.items()
+            if entry.power_pct is not None
+        ]
+        for key, power in checks:
+            if self.s_value(power) < 1:
+                raise ValueError(
+                    f"{key} {power:g}% of s_max {self.s_max} rounds to S0; raise the power or s_max"
+                )
+        return self
+
+
+LASER_PLACEHOLDERS: Final = ("power", "power_pct", "s_max")
+"""Placeholders filled per layer only when a profile has a ``laser`` section."""
+_LASER_PLACEHOLDER_RE: Final = re.compile(r"\{(" + "|".join(LASER_PLACEHOLDERS) + r")\}")
+
+
 class PenChangeProfile(_ProfileModel):
     """When to change pens and the ordered steps of one change."""
 
@@ -239,6 +317,10 @@ class MachineProfile(_ProfileModel):
         Verbatim start/end and per-layer code blocks.
     pen_change : PenChangeProfile
         Pen-change mode and ordered steps.
+    laser : LaserProfile | None
+        Per-layer beam power and speed for a laser; ``None`` for a pen machine.
+        A laser profile switches the beam with ``pen.up_code`` (off) and
+        ``pen.down_code`` (on, with ``{power}``) and never moves Z.
     """
 
     version: Literal[1] = PROFILE_FILE_VERSION
@@ -249,6 +331,51 @@ class MachineProfile(_ProfileModel):
     pen: PenProfile
     gcode: GcodeProfile = Field(default_factory=GcodeProfile)
     pen_change: PenChangeProfile = Field(default_factory=PenChangeProfile)
+    laser: LaserProfile | None = None
+
+    def _code_texts(self) -> Iterator[tuple[str, str]]:
+        """Yield ``(key, text)`` for every text that placeholders are filled in."""
+        for key in ("up_code", "down_code"):
+            text = getattr(self.pen, key)
+            if text is not None:
+                yield f"pen.{key}", text
+        for key in ("start", "end", "layer_start", "layer_end"):
+            yield f"gcode.{key}", getattr(self.gcode, key)
+        for number, step in enumerate(self.pen_change.steps, start=1):
+            for key in ("raw", "message", "pause"):
+                text = getattr(step, key)
+                if text is not None:
+                    yield f"pen_change.steps[{number}].{key}", text
+
+    @model_validator(mode="after")
+    def _check_laser(self) -> Self:
+        if self.laser is None:
+            for key, text in self._code_texts():
+                match = _LASER_PLACEHOLDER_RE.search(text)
+                if match is not None:
+                    raise ValueError(
+                        f"{key} uses {{{match.group(1)}}}, which needs a laser section "
+                        "with the per-layer power (see docs/LASER.md)"
+                    )
+            return self
+        pen = self.pen
+        if not pen.uses_commands:
+            raise ValueError(
+                "a laser profile switches the beam with pen.up_code (off, e.g. M5) and "
+                "pen.down_code (on, e.g. M4 S{power}); set both"
+            )
+        if any(
+            value is not None for value in (pen.z_up, pen.z_down, pen.z_touch, pen.z_hover)
+        ) or any(step.z is not None for step in self.pen_change.steps):
+            raise ValueError(
+                "a laser profile never moves Z: remove the pen Z heights and pen_change "
+                "z steps; put a single focus move in gcode.start if your machine needs one"
+            )
+        if "{power}" not in (pen.down_code or ""):
+            raise ValueError(
+                "pen.down_code must set the beam power with {power}, for example M4 S{power}"
+            )
+        return self
 
 
 def with_margin_mm(profile: MachineProfile, margin_mm: float | Sequence[float]) -> MachineProfile:
@@ -338,7 +465,9 @@ def _load_user_profiles(path: Path) -> dict[str, object]:
             f"Profile file {path} must be a mapping of names to profiles, "
             "for example 'my_machine:' followed by an indented profile"
         )
-    if any(key in data for key in ("bed", "feed", "pen", "gcode", "pen_change", "version")):
+    if any(
+        key in data for key in ("bed", "feed", "pen", "gcode", "pen_change", "laser", "version")
+    ):
         raise ProfileFileError(
             f"Profile file {path} must be a mapping of names to profiles; "
             "put your profile under a name, for example 'my_machine:'"
@@ -478,11 +607,14 @@ def profile_template(
 
 
 __all__ = [
+    "LASER_PLACEHOLDERS",
     "PROFILE_FILE_VERSION",
     "BedProfile",
     "FeedProfile",
     "GcodeProfile",
     "InvalidProfileError",
+    "LaserPen",
+    "LaserProfile",
     "MachineProfile",
     "PageProfile",
     "PenChangeProfile",
