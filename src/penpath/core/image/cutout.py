@@ -10,6 +10,10 @@ like the depth model:
 - ``any``: IS-Net (DIS) general use, 1024 px input, about 3 s and 1.7 GB. For
   subjects that are not people (toys, animals, objects).
 
+The models see the photo at 320 or 1024 px, so their mask is blurry and can sit a
+few pixels off the real edge once scaled back up. :func:`refine_edges` snaps it to
+the photo's own edges with a colour guided filter (no model).
+
 Both files come from the rembg project's model releases. Nothing here is needed
 to use penpath; a cut-out made by any other tool works the same way.
 """
@@ -35,6 +39,8 @@ Subject = Literal["people", "any"]
 _RELEASES = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/"
 _IMAGENET = ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
 _MIN_BLOB_SHARE = 0.15
+_REFINE_MAX_SIDE = 2048
+"""Longest side the edge refinement works at (memory: ~0.5 GB at 2048 px)."""
 
 
 @dataclass(frozen=True)
@@ -116,11 +122,72 @@ def clean_mask(mask: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.where(filled & ~keep, 1.0, np.where(near, mask, 0.0))
 
 
+def _box(values: NDArray[np.float32], radius: int) -> NDArray[np.float32]:
+    """Mean over a square window, per channel."""
+    size = (2 * radius + 1, 2 * radius + 1) + (1,) * (values.ndim - 2)
+    return np.asarray(ndimage.uniform_filter(values, size=size, mode="reflect"))
+
+
+def _guided(
+    guide: NDArray[np.float32], mask: NDArray[np.float32], radius: int, eps: float
+) -> NDArray[np.float32]:
+    """Guided filter (He et al. 2010) of ``mask`` with a colour ``guide``."""
+    mean_guide = _box(guide, radius)
+    mean_mask = _box(mask, radius)
+    covariance = _box(guide * mask[..., None], radius) - mean_guide * mean_mask[..., None]
+    outer = (guide[..., :, None] * guide[..., None, :]).reshape(*mask.shape, 9)
+    variance = _box(outer, radius).reshape(*mask.shape, 3, 3)
+    variance -= mean_guide[..., :, None] * mean_guide[..., None, :]
+    variance += eps * np.eye(3, dtype=np.float32)
+    gain = np.linalg.solve(variance, covariance[..., None])[..., 0].astype(np.float32)
+    offset = (mean_mask - (gain * mean_guide).sum(-1)).astype(np.float32)
+    return np.asarray((_box(gain, radius) * guide).sum(-1) + _box(offset, radius))
+
+
+def refine_edges(
+    mask: NDArray[np.float64], image: Image.Image, *, model_size: int = 320
+) -> NDArray[np.float64]:
+    """Snap a soft mask's edges to the photo's own edges.
+
+    A colour guided filter with the photo as guide, over a window of about two
+    model pixels, moves the mask's transition onto the nearest colour edge; the
+    result is then steepened (transition about a quarter as wide), so a drawing
+    of the cut-out has one outline, at the real edge.
+
+    Parameters
+    ----------
+    mask : numpy.ndarray
+        ``(height, width)`` mask in ``[0, 1]`` at the photo's size.
+    image : PIL.Image.Image
+        The photo.
+    model_size : int
+        Input size of the model that made the mask (sets the window).
+
+    Returns
+    -------
+    numpy.ndarray
+        Refined mask, same shape, in ``[0, 1]``.
+    """
+    height, width = mask.shape
+    scale = min(1.0, _REFINE_MAX_SIDE / max(height, width))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    guide = np.asarray(image.convert("RGB").resize(size, Image.Resampling.BILINEAR), np.float32)
+    small = Image.fromarray(mask.astype(np.float32)).resize(size, Image.Resampling.BILINEAR)
+    radius = max(2, round(2 * max(size) / model_size))
+    refined = _guided(guide / 255.0, np.asarray(small, np.float32), radius, 1e-3)
+    steep = np.clip((refined - 0.5) * 4.0 + 0.5, 0.0, 1.0)
+    full = Image.fromarray(steep.astype(np.float32)).resize(
+        (width, height), Image.Resampling.BILINEAR
+    )
+    return np.clip(np.asarray(full, np.float64), 0.0, 1.0)
+
+
 def subject_mask(
     image: Image.Image,
     subject: Subject = "people",
     *,
     clean: bool = True,
+    refine: bool = True,
     download: bool = True,
     progress: Callable[[int, int], None] | None = None,
 ) -> NDArray[np.float64]:
@@ -134,6 +201,8 @@ def subject_mask(
         ``people`` (U²-Net human, default) or ``any`` (IS-Net) for other subjects.
     clean : bool
         Drop small stray parts and fill holes (default True), see :func:`clean_mask`.
+    refine : bool
+        Snap the edges to the photo's own edges (default True), see :func:`refine_edges`.
     download : bool
         Download the model if it is not cached yet. Default True.
     progress : Callable[[int, int], None] | None
@@ -156,7 +225,9 @@ def subject_mask(
     model = MODELS[subject]
     path = model_path(model.file, download=download, progress=progress)
     mask = _infer(onnx_session(path, "removing the background"), image, model)
-    return clean_mask(mask) if clean else mask
+    if clean:
+        mask = clean_mask(mask)
+    return refine_edges(mask, image, model_size=model.input_size) if refine else mask
 
 
 def apply_mask(
@@ -197,4 +268,12 @@ def apply_mask(
     return out
 
 
-__all__ = ["MODELS", "SegmentationModel", "Subject", "apply_mask", "clean_mask", "subject_mask"]
+__all__ = [
+    "MODELS",
+    "SegmentationModel",
+    "Subject",
+    "apply_mask",
+    "clean_mask",
+    "refine_edges",
+    "subject_mask",
+]

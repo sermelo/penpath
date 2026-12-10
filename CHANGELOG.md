@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `penpath cutout`: the models' masks are made at 320 or 1024 px and were blurry and a few pixels off the real edge, so a drawing of the cut-out showed the outline twice (at the mask's edge and at the real one). The edge is now snapped to the photo's own edges with a colour guided filter (`--no-refine` keeps the old edge; library: `refine_edges`).
 - `penpath convert` drew transparent parts of an image as if they were their (often black) hidden colour; transparent pixels are now blank paper.
 
 ## [0.1.0] - 2026-12-09

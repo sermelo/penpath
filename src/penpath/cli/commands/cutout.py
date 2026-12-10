@@ -39,6 +39,11 @@ console = Console(stderr=True)
 )
 @click.option("--no-clean", is_flag=True, help="Keep small stray parts and holes in the mask.")
 @click.option(
+    "--no-refine",
+    is_flag=True,
+    help="Keep the model's soft edge instead of snapping it to the photo's own edges.",
+)
+@click.option(
     "--no-download",
     is_flag=True,
     help="Fail instead of downloading the model when it is not cached yet.",
@@ -54,6 +59,7 @@ def cutout_cmd(
     subject: str,
     background: str | None,
     no_clean: bool,
+    no_refine: bool,
     no_download: bool,
     no_auto_orient: bool,
 ) -> None:
@@ -81,6 +87,7 @@ def cutout_cmd(
             photo,
             cast("Subject", subject),
             clean=not no_clean,
+            refine=not no_refine,
             download=not no_download,
             progress=progress,
         )
