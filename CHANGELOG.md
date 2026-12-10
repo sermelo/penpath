@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `soft_background` filter: keep the background but blur and lighten it, so the subject stands out like in a photo with a shallow depth of field (#233). The subject comes from a mask (`mask=PATH`, or `mask=people` / `mask=any` to make it with the cut-out model during convert, cached) or a depth map (`depth=PATH|auto`). Settings: `strength` (default 0.5), `blur` (default 3 px), `contrast` (default 1; lower flattens the background towards its average tone), `floor` (default 0; a lowest background darkness so a high strength makes it sparser but never blank). Library: `penpath.core.image.cutout.load_mask` and `auto_mask_path`.
 - `triangles` PFM: the picture as a triangle mesh. Dots are placed with density following darkness (the same weighted Voronoi stippling as `tsp`, plus a minimum density for light areas and dots along the border), joined by a Delaunay triangulation, and every edge is drawn, chained into long strokes. Settings: `point_spacing`, `tone_gamma`, `min_density`, `max_points`, `relax_iterations`, `border`, `seed`.
 
 ## [0.2.0] - 2026-12-10

@@ -581,6 +581,36 @@ def _resolve_auto_skin(project: Project, report: Reporter) -> Project:
     return resolved
 
 
+def _resolve_auto_mask(project: Project, report: Reporter) -> Project:
+    """Replace ``mask=people`` / ``mask=any`` in filters by a cached cut-out mask.
+
+    The mask is made once per subject from the source image (as loaded,
+    EXIF-oriented) with :func:`penpath.core.image.cutout.auto_mask_path`.
+    """
+    from penpath.core.image.cutout import MODELS
+
+    subjects = {
+        step.kwargs["mask"]
+        for step in project.image.filters.steps
+        if step.enabled and step.kwargs.get("mask") in MODELS
+    }
+    if not subjects:
+        return project
+    from penpath.core.image.cutout import auto_mask_path
+
+    image = load_image(project.image.path, auto_orient=project.image.auto_orient)
+    paths: dict[str, str] = {}
+    for subject in sorted(subjects):
+        report.message(f"Finding the subject with {MODELS[subject].file.name}")
+        paths[subject] = str(auto_mask_path(project.image.path, image, subject))
+        report.message(f"Subject mask: {paths[subject]}")
+    resolved = project.model_copy(deep=True)
+    for step in resolved.image.filters.steps:
+        if step.enabled and step.kwargs.get("mask") in paths:
+            step.kwargs["mask"] = paths[step.kwargs["mask"]]
+    return resolved
+
+
 def _pfm_plan(project: Project, use_palette: bool) -> _PFMPlan:
     """Select the PFM and apply legacy sketch-lines defaults for a palette."""
     draw, _ = get_pfm(project.pfm.pfm_type)
@@ -783,6 +813,7 @@ def draw_project(
     report = reporter if reporter is not None else _NULL_REPORTER
     project = _resolve_auto_depth(project, report)
     project = _resolve_auto_skin(project, report)
+    project = _resolve_auto_mask(project, report)
     pens = project.palette
     flags = _pipeline_flags(project)
     setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)

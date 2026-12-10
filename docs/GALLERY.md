@@ -264,6 +264,57 @@ penpath cutout owl.jpg -o owl_cutout.png --subject any
 penpath convert owl_cutout.png -o owl.svg --pfm patch_hatch
 ```
 
+### Or keep it soft
+
+The `soft_background` filter keeps the background but blurs it (fewer short
+marks) and lightens it (less ink), like a photo with a shallow depth of field.
+The subject mask comes from the same model as `penpath cutout`.
+
+| Drawn as it is | Soft background | Background removed |
+|:--------------:|:---------------:|:------------------:|
+| ![Owl in patch_hatch with the branches](images/gallery/patch_hatch_owl.png) | ![Owl in patch_hatch with a soft background](images/gallery/soft_background_owl.png) | ![Owl in patch_hatch after penpath cutout](images/gallery/cutout_patch_hatch_owl.png) |
+| ![Astronaut in flow_hatch with the background](images/gallery/flow_hatch_astronaut.png) | ![Astronaut in flow_hatch with a soft background](images/gallery/soft_background_astronaut.png) | ![Astronaut in flow_hatch after penpath cutout](images/gallery/cutout_flow_hatch_astronaut.png) |
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any
+penpath convert face.jpg -o astronaut.svg --pfm flow_hatch -f soft_background:mask=any
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f "soft_background:mask=any,strength=0.7"
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f "soft_background:mask=any,strength=0.4,contrast=0.2"
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch -f "soft_background:mask=any,strength=0.8,contrast=0.5,floor=0.1"
+```
+
+Strength sets how much lighter the background is, and so how few lines it gets
+(owl in `patch_hatch`, 119 m of line without the filter):
+
+| Low (`strength=0.3`) | Medium (`strength=0.5`, default) | High (`strength=0.7`) |
+|:--------------------:|:--------------------------------:|:---------------------:|
+| ![Owl with a slightly lighter background](images/gallery/soft_background_owl_s03.png) | ![Owl with a lighter background](images/gallery/soft_background_owl.png) | ![Owl with a faint background](images/gallery/soft_background_owl_s07.png) |
+| 86 m of line | 78 m | 54 m |
+
+Above about 0.75 `patch_hatch` leaves the background blank, the same as removing it.
+
+**Less dense, never blank.** At a high `strength` most styles drop the
+lightest tones to blank paper. `floor` keeps a lowest darkness so the
+background stays drawn, only sparser. With `flow_hatch` the owl's background
+becomes a few flowing lines (69 m of line instead of 133 m):
+
+| `flow_hatch` as it is | `strength=0.8,contrast=0.5,floor=0.1` |
+|:---------------------:|:-------------------------------------:|
+| ![Owl in flow_hatch with the branches](images/gallery/flow_hatch_owl.png) | ![Owl in flow_hatch with a sparse background](images/gallery/soft_background_owl_floor.png) |
+
+`contrast` (default 1 = unchanged) flattens the background towards its average
+tone: the branches and blotches become one even texture. It keeps the average,
+so it saves no ink by itself; combine it with `strength`. Owl at `strength=0.4`:
+
+| `contrast=1` (default) | `contrast=0.2` |
+|:----------------------:|:--------------:|
+| ![Owl with a lighter background, contrast kept](images/gallery/soft_background_owl_s04.png) | ![Owl with a lighter, flat background](images/gallery/soft_background_owl_s04_flat.png) |
+
+`strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
+calmer. It works best with styles that draw absolute tone (`hatch`,
+`patch_hatch`, `flow_hatch`, `stipple`): `pen_and_ink` ranks tones within the
+picture, so a lighter background makes it draw the subject darker.
+
 It helps least when the subject already fills the frame (the cat close-up:
 the cut-out keeps 82% of it) or when the background is the picture
 (landscapes, buildings).

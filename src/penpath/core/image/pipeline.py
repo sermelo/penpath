@@ -23,6 +23,7 @@ from penpath.core.image.filters import (
     invert,
     kuwahara,
     posterize,
+    soft_background,
     threshold,
     tone_range,
 )
@@ -56,6 +57,7 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "indication": indication,
     "depth_fade": depth_fade,
     "kuwahara": kuwahara,
+    "soft_background": soft_background,
 }
 
 

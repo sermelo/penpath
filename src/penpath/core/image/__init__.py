@@ -27,6 +27,7 @@ from penpath.core.image.filters import (
     invert,
     kuwahara,
     posterize,
+    soft_background,
     threshold,
     tone_range,
 )
@@ -99,6 +100,7 @@ __all__ = [
     "posterize",
     "remove_background",
     "separate_palette",
+    "soft_background",
     "subject_mask",
     "threshold",
     "tone_range",

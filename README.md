@@ -122,6 +122,41 @@ of a face is hatched. The same style, with and without the cut-out:
 | ![Owl photo](docs/images/sources/owl.jpg) | ![Owl drawn with the branches](docs/images/gallery/pen_and_ink_owl.png) | ![Owl drawn after penpath cutout](docs/images/gallery/cutout_pen_and_ink_owl.png) |
 | ![Sunflower photo](docs/images/sources/sunflower.jpg) | ![Sunflower in colour with the leaves](docs/images/gallery/palette_sunflower.png) | ![Sunflower in colour after penpath cutout](docs/images/gallery/cutout_palette_sunflower.png) |
 
+To keep the scene but let it recede, blur and lighten the background instead
+of removing it (same model, same `ml` extra):
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any
+penpath convert family.jpg -o family.svg --pfm flow_hatch -f "soft_background:mask=people,strength=0.7,blur=6"
+```
+
+| Drawn as it is | Soft background | Background removed |
+|:--------------:|:---------------:|:------------------:|
+| ![Owl in patch_hatch with the branches](docs/images/gallery/patch_hatch_owl.png) | ![Owl in patch_hatch with a soft background](docs/images/gallery/soft_background_owl.png) | ![Owl in patch_hatch after penpath cutout](docs/images/gallery/cutout_patch_hatch_owl.png) |
+
+Strength sets how much lighter the background is, and so how few lines it gets
+(owl in `patch_hatch`, 119 m of line without the filter):
+
+| Low (`strength=0.3`) | Medium (`strength=0.5`, default) | High (`strength=0.7`) |
+|:--------------------:|:--------------------------------:|:---------------------:|
+| ![Owl with a slightly lighter background](docs/images/gallery/soft_background_owl_s03.png) | ![Owl with a lighter background](docs/images/gallery/soft_background_owl.png) | ![Owl with a faint background](docs/images/gallery/soft_background_owl_s07.png) |
+| 86 m of line | 78 m | 54 m |
+
+`strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
+calmer, and `contrast` (default 1) below 1 flattens it into one even tone.
+At high strength add `floor` so the background gets sparser but never blank:
+
+| `flow_hatch` as it is | `strength=0.8,contrast=0.5,floor=0.1` |
+|:---------------------:|:-------------------------------------:|
+| ![Owl in flow_hatch with the branches](docs/images/gallery/flow_hatch_owl.png) | ![Owl in flow_hatch with a sparse background](docs/images/gallery/soft_background_owl_floor.png) |
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch -f "soft_background:mask=any,strength=0.8,contrast=0.5,floor=0.1"
+```
+
+It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
+`flow_hatch`); more in the [gallery](docs/GALLERY.md#or-keep-it-soft).
+
 It helps least when the subject already fills the frame (a close-up face) or
 the background is the picture (a landscape, a building). Make sure you may
 use the photo: the people in it have a say.

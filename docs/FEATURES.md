@@ -23,6 +23,7 @@
 | 10 | Edge detect (Canny, Sobel) | Extract contours for outline styles | Method, thresholds, sigma | M | OpenCV | **later** |
 | 11 | Stylize filters (oil, emboss, stamp, halftone) | Artistic pre-processing | Per-filter params | M | OpenCV / custom | **out** — not core to "photo → plottable SVG" |
 | 41 | Background removal | Plot only the people or the main subject, not a busy background | Subject (`people` / `any`), fill colour, clean-up, no-download | S | onnxruntime (optional `ml` extra), NumPy, SciPy, Pillow | **done** — `penpath cutout` with U²-Net human / IS-Net (Apache-2.0, local, CPU); `convert` treats transparent pixels as paper |
+| 44 | Soft background | Keep the scene but blur and lighten it, like a shallow depth of field | Subject mask (`people` / `any` / file) or depth map, strength, blur | S | NumPy, SciPy (onnxruntime for `people` / `any`) | **done** — `soft_background` filter (#233) |
 | 12 | Filter pipeline / presets | Chain and save filter sequences | Ordered list, enable/disable per step | S | — | **later** |
 | **Drawing Algorithms (PFMs)** ||||||
 | 13 | Sketch Lines (hatching) | Versatile pen-and-ink look from photos | Line density, max fill, min/max length, angle range, shading on/off, squiggles, erasing, seed; no strokes across light areas (`white_threshold`, fixed level) or across areas lighter than the stroke's start (`bridge_contrast`, #205) | L | NumPy, custom geometry | **MVP** |

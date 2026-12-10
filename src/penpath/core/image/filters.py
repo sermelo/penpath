@@ -747,6 +747,115 @@ def depth_fade(
     return _on_luminance(image, transform)
 
 
+def soft_background(
+    image: Image.Image,
+    mask: str = "",
+    depth: str = "",
+    strength: float = 0.5,
+    blur: float = 3.0,
+    contrast: float = 1.0,
+    floor: float = 0.0,
+) -> Image.Image:
+    """Blur, flatten and lighten the background, keeping the subject sharp (shallow depth of field).
+
+    A middle way between keeping the whole scene and removing the background
+    (``--remove-background``): the scene stays, but with less detail (so
+    fewer short marks) and lighter tones (so it recedes and costs less ink).
+    The subject comes from a cut-out mask (``mask``) or from a depth map
+    (``depth``, split like :func:`depth_fade`); give exactly one.
+
+    The background is blurred with a Gaussian that only averages background
+    pixels (normalised by the blurred mask), so the subject's dark edges do
+    not bleed into it as a halo; then its tones are pulled towards their
+    average (``contrast``), its darkness is multiplied by ``1 - strength``
+    and lifted into ``[floor, 1]``. The mask's own soft edge blends the two.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    mask : str
+        Subject mask file: a cut-out with transparency (opaque = subject) or a
+        greyscale image (white = subject), see
+        :func:`penpath.core.image.cutout.load_mask`. ``penpath convert`` also
+        takes ``people`` or ``any``: it makes the mask with the cut-out model
+        (``penpath[ml]``) and caches it.
+    depth : str
+        Depth map file (near = white), instead of ``mask``; ``penpath convert``
+        also takes ``auto``.
+    strength : float
+        How much the background lightens, 0 - 1 (default 0.5; 1 = paper).
+    blur : float
+        Gaussian sigma of the background blur in working-image pixels, in
+        [0, 50] (default 3; 0 = no blur).
+    contrast : float
+        Background contrast kept, 0 - 1 (default 1 = unchanged; 0 = one flat
+        tone, the background's average). Lower values give an even
+        background with no dark or blank patches.
+    floor : float
+        Lowest background darkness, 0 - 0.5 (default 0). Above 0 the
+        background never fades to blank paper, however high ``strength``
+        is: its darkness becomes ``floor + (1 - floor) * d``. A value just
+        above the drawing style's blank cut-off (about 0.1 - 0.2) keeps a
+        light, sparse texture everywhere behind the subject.
+
+    Returns
+    -------
+    PIL.Image.Image
+        The softened image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If neither or both of ``mask`` and ``depth`` are given, a parameter is
+        out of range, or the mask cannot be read.
+    penpath.core.image.depth.DepthMapError
+        If the depth map cannot be read or does not match the image's shape.
+    """
+    if bool(mask) == bool(depth):
+        raise ValueError(
+            "soft_background needs exactly one subject source: "
+            "soft_background:mask=PATH (or people/any) or soft_background:depth=PATH (or auto)"
+        )
+    if not 0.0 <= strength <= 1.0:
+        raise ValueError(f"strength must be in [0, 1], got {strength}")
+    if not 0.0 <= blur <= 50.0:
+        raise ValueError(f"blur must be in [0, 50], got {blur}")
+    if not 0.0 <= contrast <= 1.0:
+        raise ValueError(f"contrast must be in [0, 1], got {contrast}")
+    if not 0.0 <= floor <= 0.5:
+        raise ValueError(f"floor must be in [0, 0.5], got {floor}")
+    if mask:
+        from penpath.core.image.cutout import load_mask
+
+        subject = load_mask(mask, image.size)
+    else:
+        from penpath.core.image.depth import load_depth, subject_mask
+
+        subject = subject_mask(load_depth(depth, image.size))
+    background = 1.0 - subject
+
+    def transform(gray: Image.Image) -> Image.Image:
+        darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+        if blur > 0.0:
+            from scipy import ndimage
+
+            weight = ndimage.gaussian_filter(background, blur)
+            spread = ndimage.gaussian_filter(darkness * background, blur)
+            blurred = np.where(weight > 1e-3, spread / np.maximum(weight, 1e-3), darkness)
+        else:
+            blurred = darkness
+        if contrast < 1.0:
+            total = float(background.sum())
+            mean = float((blurred * background).sum()) / total if total > 0.0 else 0.0
+            blurred = mean + contrast * (blurred - mean)
+        faded = floor + (1.0 - floor) * (1.0 - strength) * blurred
+        softened = subject * darkness + background * faded
+        return Image.fromarray(np.clip(np.rint((1.0 - softened) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
 _KUWAHARA_SECTORS = 8
 # Smooth sector weight cos^8(d/2) around each sector's centre angle, written as
 # a cosine series so the kernel loop accumulates 9 angular moments instead of
