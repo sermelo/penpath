@@ -143,7 +143,7 @@ Strength sets how much lighter the background is, and so how few lines it gets
 | 86 m of line | 78 m | 54 m |
 
 `strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
-calmer. It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
+calmer, and `contrast` (default 1) below 1 flattens it into one even tone. It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
 `flow_hatch`); more in the [gallery](docs/GALLERY.md#or-keep-it-soft).
 
 It helps least when the subject already fills the frame (a close-up face) or

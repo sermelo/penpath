@@ -753,8 +753,9 @@ def soft_background(
     depth: str = "",
     strength: float = 0.5,
     blur: float = 3.0,
+    contrast: float = 1.0,
 ) -> Image.Image:
-    """Blur and lighten the background, keeping the subject sharp (shallow depth of field).
+    """Blur, flatten and lighten the background, keeping the subject sharp (shallow depth of field).
 
     A middle way between keeping the whole scene and removing the background
     (``--remove-background``): the scene stays, but with less detail (so
@@ -764,7 +765,8 @@ def soft_background(
 
     The background is blurred with a Gaussian that only averages background
     pixels (normalised by the blurred mask), so the subject's dark edges do
-    not bleed into it as a halo; then its darkness is multiplied by
+    not bleed into it as a halo; then its tones are pulled towards their
+    average (``contrast``) and its darkness is multiplied by
     ``1 - strength``. The mask's own soft edge blends the two.
 
     Parameters
@@ -785,6 +787,10 @@ def soft_background(
     blur : float
         Gaussian sigma of the background blur in working-image pixels, in
         [0, 50] (default 3; 0 = no blur).
+    contrast : float
+        Background contrast kept, 0 - 1 (default 1 = unchanged; 0 = one flat
+        tone, the background's average). Lower values give an even
+        background with no dark or blank patches.
 
     Returns
     -------
@@ -808,6 +814,8 @@ def soft_background(
         raise ValueError(f"strength must be in [0, 1], got {strength}")
     if not 0.0 <= blur <= 50.0:
         raise ValueError(f"blur must be in [0, 50], got {blur}")
+    if not 0.0 <= contrast <= 1.0:
+        raise ValueError(f"contrast must be in [0, 1], got {contrast}")
     if mask:
         from penpath.core.image.cutout import load_mask
 
@@ -828,6 +836,10 @@ def soft_background(
             blurred = np.where(weight > 1e-3, spread / np.maximum(weight, 1e-3), darkness)
         else:
             blurred = darkness
+        if contrast < 1.0:
+            total = float(background.sum())
+            mean = float((blurred * background).sum()) / total if total > 0.0 else 0.0
+            blurred = mean + contrast * (blurred - mean)
         softened = subject * darkness + background * (1.0 - strength) * blurred
         return Image.fromarray(np.clip(np.rint((1.0 - softened) * 255.0), 0, 255).astype(np.uint8))
 

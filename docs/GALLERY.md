@@ -279,6 +279,7 @@ The subject mask comes from the same model as `penpath cutout`.
 penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any
 penpath convert face.jpg -o astronaut.svg --pfm flow_hatch -f soft_background:mask=any
 penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f "soft_background:mask=any,strength=0.7"
+penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f "soft_background:mask=any,strength=0.4,contrast=0.2"
 ```
 
 Strength sets how much lighter the background is, and so how few lines it gets
@@ -290,6 +291,14 @@ Strength sets how much lighter the background is, and so how few lines it gets
 | 86 m of line | 78 m | 54 m |
 
 Above about 0.75 `patch_hatch` leaves the background blank, the same as removing it.
+
+`contrast` (default 1 = unchanged) flattens the background towards its average
+tone: the branches and blotches become one even texture. It keeps the average,
+so it saves no ink by itself; combine it with `strength`. Owl at `strength=0.4`:
+
+| `contrast=1` (default) | `contrast=0.2` |
+|:----------------------:|:--------------:|
+| ![Owl with a lighter background, contrast kept](images/gallery/soft_background_owl_s04.png) | ![Owl with a lighter, flat background](images/gallery/soft_background_owl_s04_flat.png) |
 
 `strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
 calmer. It works best with styles that draw absolute tone (`hatch`,

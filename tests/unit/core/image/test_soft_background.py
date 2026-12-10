@@ -146,8 +146,15 @@ def test_load_mask_reports_a_missing_file(tmp_path: Path) -> None:
 
 def test_is_a_registered_filter_with_typed_params(tmp_path: Path) -> None:
     assert get_filter("soft_background") is soft_background
-    pipeline = build_filter_pipeline(["soft_background:mask=m.png,strength=0.7,blur=4"])
-    assert pipeline.steps[0].kwargs == {"mask": "m.png", "strength": 0.7, "blur": 4.0}
+    pipeline = build_filter_pipeline(
+        ["soft_background:mask=m.png,strength=0.7,blur=4,contrast=0.5"]
+    )
+    assert pipeline.steps[0].kwargs == {
+        "mask": "m.png",
+        "strength": 0.7,
+        "blur": 4.0,
+        "contrast": 0.5,
+    }
 
 
 @pytest.mark.usefixtures("fake_model")
@@ -178,3 +185,23 @@ def test_convert_resolves_mask_people(tmp_path: Path) -> None:
     assert "Subject mask:" in result.output
     assert output.exists()
     assert _FakeSession.calls == 1
+
+
+def test_contrast_flattens_the_background_around_its_average(tmp_path: Path) -> None:
+    values = np.full((60, 60), 230, np.uint8)
+    values[:, :10] = 30  # a dark band in the background
+    image = Image.fromarray(values)
+    mask = str(_square_mask(tmp_path / "m.png"))
+    kept = _darkness(soft_background(image, mask=mask, strength=0.0, blur=0.0))
+    flat = _darkness(soft_background(image, mask=mask, strength=0.0, blur=0.0, contrast=0.0))
+    background = np.ones((60, 60), bool)
+    background[20:40, 20:40] = False
+    assert kept[background].std() > 0.3
+    assert flat[background].std() < 0.01
+    assert flat[background].mean() == pytest.approx(kept[background].mean(), abs=0.02)
+    np.testing.assert_allclose(flat[25:35, 25:35], kept[25:35, 25:35], atol=0.01)
+
+
+def test_rejects_bad_contrast(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="contrast must be in"):
+        soft_background(_striped(), mask=str(_square_mask(tmp_path / "m.png")), contrast=1.5)
