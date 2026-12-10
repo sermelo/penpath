@@ -28,7 +28,8 @@ def _convert(
     runner: CliRunner, output: Path, tmp_path: Path, *flags: str, palette: bool = True
 ) -> Result:
     """Run convert on the muted landscape with a fixed seed and direct export."""
-    options = ["--palette", "stabilo_88"] if palette else []
+    # The boost is measured on the nearest split: how many pixels change pen.
+    options = ["--palette", "stabilo_88", "--palette-split", "nearest"] if palette else []
     return runner.invoke(
         main,
         [
@@ -141,6 +142,8 @@ class TestBoostAtTheCLI:
                     "--no-vpype",
                     "--palette",
                     "stabilo_88",
+                    "--palette-split",
+                    "nearest",
                     "--no-auto-equalize",
                     *flags,
                 ],
@@ -185,6 +188,7 @@ image:
   filters:
     steps: []
   dpi: 300
+  palette_split: nearest
   saturation: {body}
 paper:
   name: a4

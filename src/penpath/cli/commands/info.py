@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import textwrap
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import click
 from pydantic.fields import FieldInfo
@@ -234,8 +234,18 @@ def info_palettes(fmt: str) -> None:
     show_default=True,
     help="Built-in palette name or inline 'name=width,#hex;...'",
 )
+@click.option(
+    "--palette-split",
+    "split",
+    type=click.Choice(["mix", "nearest"]),
+    default="mix",
+    show_default=True,
+    help="mix: pens blend (a pixel can use up to three); nearest: one pen per pixel",
+)
 @click.option("--format", "fmt", type=click.Choice(["table", "json", "yaml"]), default="table")
-def info_palette_match(image_path: Path, palette_spec: str, fmt: str) -> None:
+def info_palette_match(
+    image_path: Path, palette_spec: str, split: Literal["mix", "nearest"], fmt: str
+) -> None:
     """Show which palette pens raw colour separation picks for an image.
 
     IMAGE_PATH: Image to measure before any filter, masking or drawing
@@ -246,13 +256,14 @@ def info_palette_match(image_path: Path, palette_spec: str, fmt: str) -> None:
     except Exception as e:
         raise click.ClickException(f"Failed to load image: {e}") from e
     try:
-        match = palette_match(image, palette.pens)
+        match = palette_match(image, palette.pens, split)
     except ValueError as e:
         raise click.ClickException(str(e)) from e
 
     data: dict[str, Any] = {
         "path": str(image_path),
         "palette": palette.name,
+        "split": split,
         "width": match.width,
         "height": match.height,
         "rows": [
@@ -553,6 +564,46 @@ def info_filters(fmt: str) -> None:
             "params": {
                 "white_cut": "float 0-0.5, darkness that becomes paper (default: 0)",
                 "black_lift": "float 0-0.5, how much lighter black becomes (default: 0)",
+            },
+        },
+        "depth_fade": {
+            "description": "Lighten what is far, so the near subject stands out",
+            "params": {
+                "depth": "depth map PATH or auto (required)",
+                "strength": "float 0-1 (default: 0.6)",
+                "softness": "float, width of the near/far transition (default: 0.03)",
+            },
+        },
+        "kuwahara": {
+            "description": "Painterly smoothing that keeps edges and their direction",
+            "params": {
+                "radius": "float 1-12, pixels (default: 4.0)",
+                "sharpness": "float 1-20 (default: 8.0)",
+            },
+        },
+        "soft_background": {
+            "description": "Blur and lighten the background so the subject stands out",
+            "params": {
+                "mask": "PATH, people or any (or give depth)",
+                "depth": "depth map PATH or auto (or give mask)",
+                "strength": "float 0-1 (default: 0.5)",
+                "blur": "float 0-50, pixels (default: 3.0)",
+                "contrast": "float 0-1, 1 keeps the background contrast (default: 1.0)",
+                "floor": "float 0-0.5, lowest background darkness (default: 0)",
+            },
+        },
+        "kernel": {
+            "description": "Convolution kernel: sharpen, edges, relief, motion blur or a matrix",
+            "params": {
+                "name": "sharpen|unsharp|motion_blur|emboss|laplacian|log|dog|sobel|prewitt|scharr",
+                "matrix": "rows ';' values spaces, odd square up to 9x9 (instead of name)",
+                "mix": "float 0-3, blend / edge darkness (default: 1.0)",
+                "sigma": "float 0.3-20, for unsharp, log, dog, emboss (default: 1.0)",
+                "size": "int 2-51, motion_blur length (default: 9)",
+                "angle": "float degrees, motion_blur and emboss (default: 0)",
+                "gain": "float 0.1-20, edge strength (default: 1.0)",
+                "normalize": "bool, divide a tone matrix by its sum (default: true)",
+                "keep_image": "bool, false gives edges alone (default: true)",
             },
         },
     }

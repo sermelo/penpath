@@ -32,8 +32,9 @@ REQUIRED_TREE_PENS = {
     "stabilo_88_yellow",
     "stabilo_88_black",
     "stabilo_88_green",
-    "stabilo_88_light_green",
 }
+"""Tree layers. With the default ``mix`` split the dark tree greens are green
+plus black, so ``light_green`` is not required (the ``nearest`` split used it)."""
 
 
 def _convert(image_name: str, tmp_path: Path) -> Path:

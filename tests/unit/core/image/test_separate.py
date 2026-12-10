@@ -39,7 +39,9 @@ def _swatch_owner(colour: tuple[int, int, int], pens: list[Pen]) -> str:
         for x in range(2, 28):
             image.putpixel((x, y), colour)
     owners = [
-        pen.name for pen, layer in separate_palette(image, pens) if np.any(np.asarray(layer) < 255)
+        pen.name
+        for pen, layer in separate_palette(image, pens, method="nearest")
+        if np.any(np.asarray(layer) < 255)
     ]
     assert len(owners) == 1
     return owners[0]
@@ -49,7 +51,7 @@ def test_separate_palette_regions_are_dark_only_for_own_pen() -> None:
     image = _three_region_image()
     pens = [RED, BLUE, WHITE]
 
-    separated = separate_palette(image, pens)
+    separated = separate_palette(image, pens, method="nearest")
 
     assert [pen for pen, _ in separated] == pens
     for _, layer in separated:
@@ -69,7 +71,7 @@ def test_separate_palette_regions_are_dark_only_for_own_pen() -> None:
 
 
 def test_separate_palette_follows_pen_order() -> None:
-    separated = separate_palette(_three_region_image(), [BLUE, RED])
+    separated = separate_palette(_three_region_image(), [BLUE, RED], method="nearest")
 
     assert [pen for pen, _ in separated] == [BLUE, RED]
     blue_layer = np.asarray(separated[0][1])
@@ -86,7 +88,7 @@ def test_separate_palette_follows_pen_order() -> None:
 def test_separate_palette_single_pen_keeps_all_luminance() -> None:
     image = _three_region_image()
 
-    separated = separate_palette(image, [BLUE])
+    separated = separate_palette(image, [BLUE], method="nearest")
 
     assert len(separated) == 1
     assert separated[0][0] is BLUE
@@ -95,7 +97,7 @@ def test_separate_palette_single_pen_keeps_all_luminance() -> None:
 
 def test_separate_palette_empty_palette_raises() -> None:
     with pytest.raises(ValueError, match="at least one pen"):
-        separate_palette(_three_region_image(), [])
+        separate_palette(_three_region_image(), [], method="nearest")
 
 
 def test_separate_palette_no_pixels_raises() -> None:
@@ -107,14 +109,14 @@ def test_separate_palette_invalid_pen_colour_names_pen() -> None:
     broken = Pen(name="broken", width_mm=0.4, color="not-a-colour")
 
     with pytest.raises(ValueError, match="broken"):
-        separate_palette(_three_region_image(), [broken])
+        separate_palette(_three_region_image(), [broken], method="nearest")
 
 
 def test_separate_palette_with_builtin_stabilo_palette() -> None:
     image = _three_region_image()
     pens = get_palette("stabilo_88").pens
 
-    separated = separate_palette(image, pens)
+    separated = separate_palette(image, pens, method="nearest")
 
     assert [pen for pen, _ in separated] == pens
     assert all(layer.mode == "L" and layer.size == image.size for _, layer in separated)
@@ -136,7 +138,7 @@ def test_separate_palette_accepts_named_css_colours() -> None:
     red = Pen(name="red", width_mm=0.4, color="red")
     white = Pen(name="white", width_mm=0.4, color="white")
 
-    separated = separate_palette(_three_region_image(), [red, white])
+    separated = separate_palette(_three_region_image(), [red, white], method="nearest")
 
     assert [pen for pen, _ in separated] == [red, white]
     red_layer = np.asarray(separated[0][1])
@@ -147,7 +149,7 @@ def test_separate_palette_drops_isolated_colour_speckles() -> None:
     image = Image.new("RGB", (30, 30), "white")
     image.putpixel((15, 15), (255, 0, 0))
 
-    separated = separate_palette(image, [RED, WHITE])
+    separated = separate_palette(image, [RED, WHITE], method="nearest")
 
     assert np.all(np.asarray(separated[0][1]) == 255)
     assert np.all(np.asarray(separated[1][1]) == 255)
@@ -158,7 +160,7 @@ def test_separate_palette_keeps_thin_connected_features() -> None:
     for index in range(64):
         image.putpixel((index, index), (255, 0, 0))
 
-    separated = separate_palette(image, [RED, WHITE])
+    separated = separate_palette(image, [RED, WHITE], method="nearest")
 
     expected = np.zeros((80, 80), dtype=bool)
     expected[np.arange(64), np.arange(64)] = True
@@ -172,7 +174,7 @@ def test_separate_palette_handles_non_rgb_input(mode: str) -> None:
     image = _three_region_image().convert(mode)
     pens = [RED, BLUE, WHITE]
 
-    separated = separate_palette(image, pens)
+    separated = separate_palette(image, pens, method="nearest")
 
     assert [pen for pen, _ in separated] == pens
     assert all(layer.mode == "L" and layer.size == image.size for _, layer in separated)
@@ -228,7 +230,7 @@ def test_separate_palette_dark_neutral_picks_black_and_pale_neutral_keeps_light_
 def test_separate_palette_pure_red_and_blue_stay_on_distinct_chromatic_pens() -> None:
     """Pure colours still separate into distinct, non-neutral regions."""
     image = _three_region_image()
-    layers = [np.asarray(layer) for _, layer in separate_palette(image, STABILO)]
+    layers = [np.asarray(layer) for _, layer in separate_palette(image, STABILO, method="nearest")]
     red_mask = _region_mask(30, 2, 13)
     blue_mask = _region_mask(30, 16, 27)
     red_owners = [index for index, layer in enumerate(layers) if np.any(layer[red_mask] < 128)]

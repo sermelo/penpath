@@ -165,7 +165,10 @@ use the photo: the people in it have a say.
 ## Colour: one layer per pen
 
 `--palette` splits a colour photo across a set of real pens. Each pen becomes
-one SVG layer, drawn light to dark, and the G-code pauses for every pen change:
+one SVG layer, drawn light to dark, and the G-code pauses for every pen change.
+Colours are mixed like printed inks: a colour no pen has is drawn with up to
+two colour pens plus black, so their hatching blends on the paper
+(`--palette-split nearest` gives each pixel one pen instead):
 
 ```bash
 penpath convert photo.jpg -o colour.svg --palette stabilo_88
