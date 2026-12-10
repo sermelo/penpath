@@ -128,8 +128,8 @@ def test_to_svg_reports_export_and_falls_back_when_vpype_is_missing(
     )
 
 
-def test_empty_drawing_writes_no_svg(tmp_path: Path) -> None:
-    """A drawing with no strokes leaves the output path untouched."""
+def test_empty_drawing_writes_a_blank_page(tmp_path: Path) -> None:
+    """A drawing with no strokes writes a paper-sized SVG with no paths."""
     output = tmp_path / "empty.svg"
     drawing = draw_project(_project(output), max_resolution_px=64, reporter=RecordingReporter())
     empty = Drawing(
@@ -146,7 +146,10 @@ def test_empty_drawing_writes_no_svg(tmp_path: Path) -> None:
     reporter = RecordingReporter()
 
     assert empty.to_svg(output, reporter=reporter) == output
-    assert not output.exists()
+    text = output.read_text()
+    assert f'width="{drawing.paper.width_mm:g}mm"' in text
+    assert "<path" not in text
+    assert "<polyline" not in text
     assert reporter.starts == []
 
 
@@ -195,3 +198,21 @@ def test_cli_stage_reporter_satisfies_core_protocol() -> None:
 
     reporter = StageReporter(Console(file=StringIO()))
     use_reporter(reporter)
+
+
+def test_cli_convert_of_a_blank_image_writes_the_file_it_reports(tmp_path: Path) -> None:
+    """``SVG saved to`` names a file that exists, also when nothing is drawn."""
+    from click.testing import CliRunner
+    from PIL import Image
+
+    from penpath.cli.main import main
+
+    photo = tmp_path / "white.png"
+    Image.new("RGB", (64, 48), "white").save(photo)
+    output = tmp_path / "out.svg"
+    result = CliRunner().invoke(
+        main, ["convert", str(photo), "-o", str(output), "--no-vpype", "--paper", "a5"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "No lines generated" in result.output
+    assert output.exists()
