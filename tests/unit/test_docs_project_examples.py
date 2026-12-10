@@ -31,7 +31,7 @@ EXAMPLES = _project_examples()
 
 
 def test_the_docs_have_project_examples() -> None:
-    assert len(EXAMPLES) >= 4  # README: example + minimal; CLI.md: full + minimal
+    assert len(EXAMPLES) >= 3  # README: one example; CLI.md: full + minimal
 
 
 @pytest.mark.parametrize(("label", "text"), EXAMPLES, ids=[label for label, _ in EXAMPLES])

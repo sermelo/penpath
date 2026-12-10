@@ -11,12 +11,13 @@ _LINK = re.compile(r"\]\(([^)\s]+\.(?:png|jpg|jpeg|svg))\)")
 _DOC_LINKS = (
     (_REPO_ROOT / "README.md", _REPO_ROOT),
     (_REPO_ROOT / "docs" / "FEATURES.md", _REPO_ROOT / "docs"),
+    (_REPO_ROOT / "docs" / "GALLERY.md", _REPO_ROOT / "docs"),
 )
 _TEXT_FILES = (_REPO_ROOT / "README.md", *_REPO_ROOT.glob("docs/*.md"))
 
 
 def test_every_local_doc_image_link_exists() -> None:
-    """A reader never hits a broken image link in README or FEATURES."""
+    """A reader never hits a broken image link in README, FEATURES or GALLERY."""
     for doc, base in _DOC_LINKS:
         targets = _LINK.findall(doc.read_text(encoding="utf-8"))
         local = [target for target in targets if not target.startswith(("http://", "https://"))]
