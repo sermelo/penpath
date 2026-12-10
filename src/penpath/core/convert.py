@@ -382,6 +382,16 @@ def _pipeline_flags(project: Project) -> _PipelineFlags:
     )
 
 
+def _remove_background(
+    image: Image.Image, subject: Literal["people", "any"], report: Reporter
+) -> Image.Image:
+    """Cut the subject out with the local model; the background becomes transparent."""
+    from penpath.core.image.cutout import MODELS, apply_mask, subject_mask
+
+    report.message(f"Removing the background with {MODELS[subject].file.name}")
+    return apply_mask(image, subject_mask(image, subject))
+
+
 def _prepare_image(
     project: Project,
     flags: _PipelineFlags,
@@ -393,7 +403,10 @@ def _prepare_image(
     # Placement is derived from the source size so the drawing rectangle does
     # not move when the working image is downscaled.
     report.start("Loading image")
-    image = flatten_alpha(load_image(project.image.path, auto_orient=project.image.auto_orient))
+    image = load_image(project.image.path, auto_orient=project.image.auto_orient)
+    if project.image.remove_background is not None:
+        image = _remove_background(image, project.image.remove_background, report)
+    image = flatten_alpha(image)
     source_size_px = image.size
     origin_x_mm, origin_y_mm = project.paper.drawable_origin_mm
     fit_mode = project.paper.fit
