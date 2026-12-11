@@ -105,6 +105,14 @@ _LINE_WEAK = 0.45
 _LINE_JOIN_MM = 1.0
 _SIMPLIFY_MM = 0.05
 
+PALETTE_ANGLE_STEP_DEG = 30.0
+"""Degrees to rotate each part's hatch angle for each successive palette pen.
+
+``penpath convert`` adds ``index * PALETTE_ANGLE_STEP_DEG`` via
+:func:`with_angle_offset` so colour layers do not sit exactly on top of each
+other. The same-named hatch constant carries the same meaning.
+"""
+
 
 class RegionsSettings(BaseModel):
     """Settings for the Regions PFM.
@@ -164,6 +172,14 @@ class RegionsSettings(BaseModel):
         Shortest feature line kept, in millimetres (>= 0). Default 3.
     seed : int | None
         Random seed for the scribbles. None is non-deterministic. Default None.
+    angle_offset : float
+        Degrees added to every part's hatch angle, wrapped modulo 180
+        (zero keeps the edge-aligned directions). Set by ``penpath convert``
+        per palette pen. Default 0.
+    phase : float
+        Extra hatch-line phase as a fraction of the spacing (0 to 1), so
+        pens that share an angle interleave instead of overlapping. Set
+        by ``penpath convert`` per palette pen. Default 0.
     """
 
     colour: str = "auto"
@@ -183,6 +199,8 @@ class RegionsSettings(BaseModel):
     line_threshold: float = Field(default=0.01, gt=0.0, le=1.0)
     line_min: float = Field(default=3.0, ge=0.0, le=100.0)
     seed: int | None = None
+    angle_offset: float = 0.0
+    phase: float = Field(default=0.0, ge=0.0, le=1.0)
 
     @field_validator("levels")
     @classmethod
@@ -672,6 +690,39 @@ def scribble_in_mask(
     return [np.asarray(path) for path in paths if len(path) > 2]
 
 
+def with_angle_offset(
+    settings: RegionsSettings, degrees: float, phase: float = 0.0
+) -> RegionsSettings:
+    """Return a copy with each part's hatch turned by ``degrees`` and lines shifted.
+
+    Palette conversion passes ``index * PALETTE_ANGLE_STEP_DEG`` for the angle
+    and a matching ``phase`` fraction of the spacing, so successive pens lay
+    their hatch in different directions and, where the angle wraps back onto
+    an earlier pen's, interleave between its lines instead of on top of them.
+    Segmentation and the per-part directions are shared; only the drawing
+    turns. ``degrees`` wraps modulo 180, so 180 restores the original angles.
+    The input model is not mutated.
+
+    Parameters
+    ----------
+    settings : RegionsSettings
+        Original regions settings, typically from a preset.
+    degrees : float
+        Rotation in degrees to add to every part's hatch angle.
+    phase : float
+        Extra hatch-line phase as a fraction of the spacing, in [0, 1].
+
+    Returns
+    -------
+    RegionsSettings
+        A new settings model with rotated angles and all other fields unchanged.
+    """
+    updates: dict[str, object] = {"angle_offset": (settings.angle_offset + degrees) % 180.0}
+    if phase:
+        updates["phase"] = (settings.phase + phase) % 1.0
+    return settings.model_copy(update=updates)
+
+
 def _target_area(
     mask: NDArray[np.bool_],
     dark: NDArray[np.float64],
@@ -681,7 +732,7 @@ def _target_area(
     pen_px: float,
 ) -> float:
     """Pixels of the part that the hatch the scribble replaces would cover."""
-    phase = 0.0
+    phase = settings.phase * spacing_px
     target_paths: list[NDArray[np.float64]] = []
     layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
     for turn, shift, level in layers:
@@ -750,7 +801,7 @@ def _hatch_paths(
     spacing_px: float,
 ) -> list[NDArray[np.float64]]:
     """Draw the four hatch layers of a part: its angle, then the cross angle."""
-    phase = _hatch_phase(part, index, spacing_px)
+    phase = _hatch_phase(part, index, spacing_px) + settings.phase * spacing_px
     layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
     paths: list[NDArray[np.float64]] = []
     for turn, shift, level in layers:
@@ -774,10 +825,11 @@ def _part_strokes(
     box = part.box
     mask = parts[box] == index
     dark = darkness[box]
-    angle = part.angle or 0.0
+    angle = ((part.angle or 0.0) + settings.angle_offset) % 180.0
     local: list[NDArray[np.float64]] = []
     if part.kind == "solid":
-        local = hatch_in_mask(mask, dark, 0.0, angle, 0.9 * pen_px, 0.0, _SOLID_MIN_RUN_MM)
+        solid_phase = settings.phase * 0.9 * pen_px
+        local = hatch_in_mask(mask, dark, 0.0, angle, 0.9 * pen_px, solid_phase, _SOLID_MIN_RUN_MM)
     elif part.kind == "hatch":
         local = _hatch_paths(index, part, mask, dark, angle, settings, spacing_px)
     elif part.kind == "scribble":
@@ -874,6 +926,7 @@ def regions_strokes(
 
 
 __all__ = [
+    "PALETTE_ANGLE_STEP_DEG",
     "RegionsSettings",
     "assign_angles",
     "hatch_in_mask",
@@ -882,4 +935,5 @@ __all__ = [
     "regions_strokes",
     "scribble_in_mask",
     "segment",
+    "with_angle_offset",
 ]

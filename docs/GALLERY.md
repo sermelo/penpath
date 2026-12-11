@@ -340,6 +340,21 @@ penpath convert cathedral.jpg -o cathedral.svg --pfm regions --paper 297x210
 |:---:|
 | ![Owl: feathers scribbled, branch and background hatched in other directions](images/gallery/regions_owl.png) |
 
+With `--palette`, each pen's hatching turns by 30 degrees per palette position
+(and shifts by a fraction of the spacing), so pens that share an angle
+interleave between each other's lines instead of drawing on the same tracks;
+the segmentation itself is shared. On the sunflower the yellow petals stay
+recognizable, the green bracts and stem read, and the colours mix instead of
+sitting on top of one another (issue #283).
+
+| Sunflower (palette) |
+|:---:|
+| ![Sunflower in colour: petals, calyx and leaves hatched by coloured pens at turned angles](images/gallery/regions_palette_sunflower.png) |
+
+```bash
+penpath convert sunflower.jpg -o sunflower.svg --palette stabilo_88 --pfm regions --paper 297x210
+```
+
 On the owl the feathers are scribbled and the branch and background hatched at
 other angles, so the bird stands out with no cut-out.
 
