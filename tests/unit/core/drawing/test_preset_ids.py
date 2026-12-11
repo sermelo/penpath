@@ -30,6 +30,7 @@ BUILTIN_PFMS = (
     "flow_hatch",
     "pen_and_ink",
     "relief",
+    "regions",
 )
 
 

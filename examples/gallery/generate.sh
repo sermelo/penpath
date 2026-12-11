@@ -52,6 +52,8 @@ draw guided_hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210 -f 
 draw relief_owl "$SRC/owl.jpg" --pfm relief -s depth=auto
 draw relief_owl_detail0 "$SRC/owl.jpg" --pfm relief -s depth=auto -s detail=0
 draw relief_cat "$SRC/cat.jpg" --pfm relief -s depth=auto
+draw regions_cathedral "$SRC/cathedral.jpg" --pfm regions --paper 297x210
+draw regions_owl "$SRC/owl.jpg" --pfm regions
 
 # Colour: the Stabilo 88 palette, one SVG layer per pen.
 draw palette_sunflower "$SRC/sunflower.jpg" --palette stabilo_88 --pfm hatch --paper 297x210

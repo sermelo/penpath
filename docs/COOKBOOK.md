@@ -150,6 +150,11 @@ penpath convert face.jpg --pfm relief -s depth=face_depth.png -o relief.svg
 # Make the depth map during convert (ml extra), more of the small forms, closer lines
 penpath convert face.jpg -o relief.svg --pfm relief -s depth=auto -s detail=2 -s spacing=1.5
 
+# Regions: each part of the picture hatched in its own direction (buildings, clear parts)
+penpath convert photo.jpg --pfm regions -s seed=42 -o regions.svg
+# Bigger elements sharing one direction, and no scribbles
+penpath convert photo.jpg --pfm regions -s merge=20 -s scribble=false -o regions.svg
+
 # Squiggle: one wavy line per row, taller and tighter waves in dark areas
 penpath convert photo.jpg --pfm squiggle -o squiggle.svg
 # Pen and ink: engraving-style cross-hatching made from the photo itself
