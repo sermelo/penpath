@@ -19,7 +19,10 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
 4. **Tone stays local.** Inside a part the hatch follows each pixel's darkness:
    the part's angle at ``levels[0]``, the same angle in between at
    ``levels[1]`` (twice as dense, same look), then the cross direction at
-   ``levels[2]`` and ``levels[3]``. Scribble ink matches that coverage.
+   ``levels[2]`` and ``levels[3]``. A scribble's covered area is matched to
+   what that hatch would cover: the walk is drawn, rasterised at the pen
+   width, and topped up until the areas agree, because a looping walk wastes
+   ink on crossings and covers less paper than its length promises (#282).
 5. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
    lines as ``contour`` (``lines``).
 
@@ -83,6 +86,10 @@ _SCRIBBLE_STEP_MM = 0.35
 _SCRIBBLE_LOOK_MM = 1.2
 _SCRIBBLE_STROKE_MM = (20.0, 50.0)
 _SCRIBBLE_TURNS = (-0.6, -0.25, 0.0, 0.25, 0.6)
+_SCRIBBLE_AVOID = 0.6
+"""Darkness penalty for already inked pixels when topping a scribble up."""
+_SCRIBBLE_ROUNDS = 4
+"""Top-up rounds after the first walk when matching a scribble's covered area."""
 _LINE_SCALE_MM = 0.3
 _LINE_WEAK = 0.45
 _LINE_JOIN_MM = 1.0
@@ -445,23 +452,48 @@ def hatch_in_mask(
     return segments
 
 
+def _covered(
+    mask_shape: tuple[int, int], paths: list[NDArray[np.float64]], pen_px: float
+) -> NDArray[np.bool_]:
+    """Pen-wide raster of ``paths``: which pixels the pen would ink."""
+    from PIL import Image, ImageDraw
+
+    height, width = mask_shape
+    canvas = Image.new("1", (width, height), 0)
+    draw = ImageDraw.Draw(canvas)
+    stroke_px = max(1, round(pen_px))
+    for path in paths:
+        if len(path) >= 2:
+            draw.line(
+                [(float(x), float(y)) for x, y in path],
+                fill=1,
+                width=stroke_px,
+                joint="curve",
+            )
+    return np.asarray(canvas, dtype=bool)
+
+
 def scribble_in_mask(
     mask: NDArray[np.bool_],
     darkness: NDArray[np.float64],
     ink_px: float,
     rng: np.random.Generator,
+    inked: NDArray[np.float64] | None = None,
 ) -> list[NDArray[np.float64]]:
     """Loose looping strokes of about ``ink_px`` total length, kept inside ``mask``.
 
     Each stroke starts at a pixel picked by darkness squared and walks with a
     slowly drifting turn, choosing at every step the darkest of a few
     directions ahead (with a little noise); it turns back at the mask's edge.
-    All strokes of the part walk at once.
+    All strokes of the part walk at once. When ``inked`` is given (a 0 - 1
+    weight per pixel that has already been drawn over), places it covers steer
+    weaker, so a top-up walk goes where the paper is still bare.
     """
     if ink_px < 3.0 * _GRID:
         return []
     rows, cols = np.nonzero(mask)
-    weights = darkness[rows, cols] ** 2 + 1e-6
+    avoid = inked if inked is not None else np.zeros(mask.shape, dtype=np.float64)
+    weights = darkness[rows, cols] ** 2 * (1.0 - 0.9 * avoid[rows, cols]) + 1e-6
     weights /= weights.sum()
     height, width = mask.shape
     step = _SCRIBBLE_STEP_MM * _GRID
@@ -490,7 +522,9 @@ def scribble_in_mask(
         inside = (xi >= 0) & (xi < width) & (yi >= 0) & (yi < height)
         xc, yc = np.clip(xi, 0, width - 1), np.clip(yi, 0, height - 1)
         inside &= mask[yc, xc]
-        values = np.where(inside, darkness[yc, xc], -1.0) + rng.uniform(0.0, 0.25, inside.shape)
+        values = np.where(
+            inside, darkness[yc, xc] - _SCRIBBLE_AVOID * avoid[yc, xc], -1.0
+        ) + rng.uniform(0.0, 0.25, inside.shape)
         moving = inside.any(axis=1)
         blocked = live[~moving]
         heading[blocked] += math.pi * rng.uniform(0.6, 1.4, blocked.size)
@@ -540,6 +574,86 @@ def with_angle_offset(
     return settings.model_copy(update=updates)
 
 
+def _target_area(
+    mask: NDArray[np.bool_],
+    dark: NDArray[np.float64],
+    angle: float,
+    settings: RegionsSettings,
+    spacing_px: float,
+    pen_px: float,
+) -> float:
+    """Pixels of the part that the hatch the scribble replaces would cover."""
+    phase = settings.phase * spacing_px
+    target_paths: list[NDArray[np.float64]] = []
+    layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
+    for turn, shift, level in layers:
+        target_paths += hatch_in_mask(
+            mask, dark, level, (angle + turn) % 180.0, spacing_px, phase + shift * spacing_px
+        )
+    return float(_covered(mask.shape, target_paths, pen_px)[mask].sum())
+
+
+def _scribble_to_area(
+    mask: NDArray[np.bool_],
+    dark: NDArray[np.float64],
+    target_px: float,
+    pen_px: float,
+    rng: np.random.Generator,
+) -> list[NDArray[np.float64]]:
+    """Scribble strokes whose pen-wide covered area reaches ``target_px``.
+
+    The first walk gets the length the area would need without crossings
+    (``target / pen``); a looping walk covers less than that, so the drawing
+    is rasterised and topped up until the covered area matches, steering the
+    extra walks away from already inked pixels. A part too small or bright to
+    top up keeps what it has.
+    """
+    if target_px <= 0.0:
+        return []
+    strokes = scribble_in_mask(mask, dark, target_px / pen_px, rng)
+    inked = _covered(mask.shape, strokes, pen_px)
+    covered = int((inked & mask).sum())
+    for _ in range(_SCRIBBLE_ROUNDS):
+        if covered >= target_px:
+            break
+        missing = target_px - covered
+        fresh = float((~inked & mask).sum())
+        if fresh <= 1.0:
+            break
+        # Ink needed for the missing area: a fresh walk newly covers much
+        # less than pen_px per pixel of length where it loops over itself,
+        # so ask for twice the naive length and let the raster judge.
+        extra = min(2.0 * missing / pen_px, fresh / pen_px * 2.0)
+        if extra < 3.0 * _GRID:
+            break
+        top_up = scribble_in_mask(mask, dark, extra, rng, inked=inked.astype(np.float64))
+        if not top_up:
+            break
+        strokes += top_up
+        inked = _covered(mask.shape, strokes, pen_px)
+        covered = int((inked & mask).sum())
+    return strokes
+
+
+def _hatch_paths(
+    index: int,
+    mask: NDArray[np.bool_],
+    dark: NDArray[np.float64],
+    angle: float,
+    settings: RegionsSettings,
+    spacing_px: float,
+) -> list[NDArray[np.float64]]:
+    """Draw the four hatch layers of a part: its angle, then the cross angle."""
+    phase = ((index * 0.37 % 1.0) + settings.phase) * spacing_px
+    layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
+    paths: list[NDArray[np.float64]] = []
+    for turn, shift, level in layers:
+        paths += hatch_in_mask(
+            mask, dark, level, (angle + turn) % 180.0, spacing_px, phase + shift * spacing_px
+        )
+    return paths
+
+
 def _part_strokes(
     index: int,
     part: _Part,
@@ -560,21 +674,10 @@ def _part_strokes(
         solid_phase = settings.phase * 0.9 * pen_px
         local = hatch_in_mask(mask, dark, 0.0, angle, 0.9 * pen_px, solid_phase, _SOLID_MIN_RUN_MM)
     elif part.kind == "hatch":
-        phase = ((index * 0.37 % 1.0) + settings.phase) * spacing_px
-        layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
-        for turn, shift, level in layers:
-            local += hatch_in_mask(
-                mask,
-                dark,
-                level,
-                (angle + turn) % 180.0,
-                spacing_px,
-                phase + shift * spacing_px,
-            )
+        local = _hatch_paths(index, mask, dark, angle, settings, spacing_px)
     elif part.kind == "scribble":
-        layers_reached = sum((dark >= level).astype(np.float64) for level in settings.levels)
-        ink = float((layers_reached * mask).sum()) / spacing_px
-        local = scribble_in_mask(mask, dark, ink, rng)
+        target = _target_area(mask, dark, angle, settings, spacing_px, pen_px)
+        local = _scribble_to_area(mask, dark, target, pen_px, rng)
     offset = np.array([box[1].start, box[0].start], dtype=np.float64)
     return [stroke + offset for stroke in local]
 

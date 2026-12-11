@@ -17,7 +17,10 @@ from penpath.cli.main import main
 from penpath.core.drawing.pfm_regions import (
     PALETTE_ANGLE_STEP_DEG,
     RegionsSettings,
+    _covered,
     _Part,
+    _scribble_to_area,
+    _target_area,
     assign_angles,
     hatch_in_mask,
     load_colour,
@@ -30,6 +33,7 @@ from penpath.core.drawing.registry import get_pfm, list_pfms
 
 PX_PER_MM = 5.0
 PEN = 0.3
+_GRID_FOR_TESTS = 5.0
 
 
 def _draw(image: Image.Image, **overrides: object) -> list[LineString]:
@@ -297,6 +301,89 @@ def test_same_angle_pens_interleave_instead_of_overlapping() -> None:
     assert _chance_ratio(first, interleaved) < 1.8
     assert _chance_ratio(first, shifted) < 2.2
     assert _chance_ratio(first, interleaved) < _chance_ratio(first, identical)
+
+
+def _square_mask() -> tuple[np.ndarray, np.ndarray]:
+    mask = np.zeros((100, 100), dtype=bool)
+    mask[20:80, 20:80] = True
+    return mask, np.full((100, 100), 0.6)
+
+
+def test_scribble_to_area_covers_what_the_hatch_would() -> None:
+    """A scribble must cover the pen-wide area its hatch replacement covers (#282).
+
+    Matching line length alone left uniform mid-dark patches at only about
+    75% of the hatch coverage.
+    """
+    mask, darkness = _square_mask()
+    pen_px = PEN * _GRID_FOR_TESTS
+    target = _target_area(mask, darkness, 0.0, RegionsSettings(), 6.0, pen_px)
+    strokes = _scribble_to_area(mask, darkness, target, pen_px, np.random.default_rng(1))
+    covered = int((_covered(mask.shape, strokes, pen_px) & mask).sum())
+    assert target > 0.0
+    assert 0.8 * target <= covered <= 1.15 * target
+
+
+def test_scribble_to_area_overshoots_the_naive_length() -> None:
+    """Loops waste ink, so matching the area needs more length than target/pen."""
+    mask, darkness = _square_mask()
+    pen_px = PEN * _GRID_FOR_TESTS
+    target = _target_area(mask, darkness, 0.0, RegionsSettings(), 6.0, pen_px)
+    strokes = _scribble_to_area(mask, darkness, target, pen_px, np.random.default_rng(1))
+    total = sum(float(np.hypot(*np.diff(s, axis=0).T).sum()) for s in strokes)
+    assert total > 1.1 * target / pen_px
+
+
+def test_scribble_to_area_follows_per_pixel_tone() -> None:
+    """A part half light, half dark gets its area from each pixel's own tone."""
+    mask, _ = _square_mask()
+    darkness = np.full((100, 100), 0.3)
+    darkness[:, 50:] = 0.75
+    pen_px = PEN * _GRID_FOR_TESTS
+    target = _target_area(mask, darkness, 0.0, RegionsSettings(), 6.0, pen_px)
+    strokes = _scribble_to_area(mask, darkness, target, pen_px, np.random.default_rng(2))
+    covered = int((_covered(mask.shape, strokes, pen_px) & mask).sum())
+    assert 0.8 * target <= covered <= 1.15 * target
+
+
+def test_scribble_to_area_honours_the_pen_width() -> None:
+    """Check the target area is pen-wide.
+
+    A fatter pen's hatch covers more, and its scribble buys that area with
+    (much) less length per covered pixel.
+    """
+    mask, darkness = _square_mask()
+    thin = PEN * _GRID_FOR_TESTS
+    fat = 2.0 * thin
+    thin_target = _target_area(mask, darkness, 0.0, RegionsSettings(), 6.0, thin)
+    fat_target = _target_area(mask, darkness, 0.0, RegionsSettings(), 6.0, fat)
+    thin_strokes = _scribble_to_area(mask, darkness, thin_target, thin, np.random.default_rng(1))
+    fat_strokes = _scribble_to_area(mask, darkness, fat_target, fat, np.random.default_rng(1))
+
+    def length(paths: list[np.ndarray]) -> float:
+        return sum(float(np.hypot(*np.diff(s, axis=0).T).sum()) for s in paths)
+
+    assert fat_target > thin_target
+    assert length(fat_strokes) / fat < 0.7 * length(thin_strokes) / thin
+
+
+def test_target_area_is_zero_for_a_light_part() -> None:
+    mask, _ = _square_mask()
+    darkness = np.full((100, 100), 0.1)
+    assert _target_area(mask, darkness, 0.0, RegionsSettings(), 6.0, PEN * _GRID_FOR_TESTS) == 0.0
+    assert (
+        _scribble_to_area(mask, darkness, 0.0, PEN * _GRID_FOR_TESTS, np.random.default_rng(1))
+        == []
+    )
+
+
+def test_scribble_to_area_keeps_strokes_inside_the_mask() -> None:
+    mask, darkness = _square_mask()
+    pen_px = PEN * _GRID_FOR_TESTS
+    target = _target_area(mask, darkness, 0.0, RegionsSettings(), 6.0, pen_px)
+    for stroke in _scribble_to_area(mask, darkness, target, pen_px, np.random.default_rng(1)):
+        assert stroke[:, 0].min() >= 18 and stroke[:, 0].max() <= 82
+        assert stroke[:, 1].min() >= 18 and stroke[:, 1].max() <= 82
 
 
 def test_convert_resolves_colour_auto_from_the_source_photo(

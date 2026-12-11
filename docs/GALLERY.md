@@ -356,7 +356,14 @@ penpath convert sunflower.jpg -o sunflower.svg --palette stabilo_88 --pfm region
 ```
 
 On the owl the feathers are scribbled and the branch and background hatched at
-other angles, so the bird stands out with no cut-out. Soft photos without
+other angles, so the bird stands out with no cut-out.
+
+![Owl before and after the scribble coverage fix (#282)](images/gallery/regions_owl_before_after.png)
+
+A scribble covers the same pen-wide area its hatch replacement would: the
+walk loops and crosses itself, which used to leave scribbled parts paler
+than the photo while the hatched background around them matched it. Soft
+photos without
 clear parts (a blurred background, a close-up face) gain nothing: the smooth
 areas break into patches with different directions, and `flow_hatch` suits
 them better. The direction is the part's strongest edges, not always the one
