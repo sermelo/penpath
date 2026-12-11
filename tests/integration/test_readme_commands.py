@@ -61,6 +61,10 @@ _SKIPPED: dict[str, str] = {
     "penpath convert face.jpg -o relief.svg --pfm relief "
     "-s depth=auto -s detail=2 -s spacing=1.5": "downloads the 99 MB depth model",
     "penpath cutout family.jpg": "downloads the 176 MB background-removal model",
+    "penpath convert thumbnail.jpg -o drawing.svg --pfm flow_hatch --upscale": (
+        "downloads the 5 MB upscaling model"
+    ),
+    "penpath upscale thumbnail.jpg": "downloads the 5 MB upscaling model",
     "penpath cutout dog.jpg --subject any": "downloads the 179 MB background-removal model",
     "penpath convert family.jpg -o family.svg --remove-background": (
         "downloads the 176 MB background-removal model"
@@ -459,5 +463,6 @@ class TestReadmeCommandParsing:
             "mask=people",
             "mask=any",
             "background-subject people",
+            "upscale",
         )
         assert all(any(word in key for word in words) for key in _SKIPPED)

@@ -185,6 +185,11 @@ class ImageRef(BaseModel):
         (:mod:`penpath.core.image.cutout`, optional ``ml`` extra): ``people``
         keeps the people, ``any`` the main subject. The background becomes
         blank paper. None (the default) keeps the photo as it is.
+    upscale : {"auto", "always"} | None
+        Enlarge the photo 4x with a local model before anything else
+        (:func:`penpath.core.image.upscale.upscale`, ``ml`` extra): ``auto``
+        only when the photo is smaller than the working resolution,
+        ``always`` every time (photos up to 2 MP). ``None`` (default) is off.
     auto_equalize : bool
         Stretch the working image's luminance range to 0-255 once, before
         palette separation. True by default; old project files load as true.
@@ -266,6 +271,7 @@ class ImageRef(BaseModel):
     dpi: int = Field(default=300, ge=72, le=2400)
     auto_orient: bool = True
     remove_background: Literal["people", "any"] | None = None
+    upscale: Literal["auto", "always"] | None = None
     auto_equalize: bool = True
     equalize_levels: bool = False
     auto_levels_clip: float = Field(default=0.0, ge=0.0, le=10.0, allow_inf_nan=False)

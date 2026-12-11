@@ -3,7 +3,8 @@
 # Run from anywhere: bash examples/gallery/generate.sh
 # The portrait example uses `penpath cutout`, which needs the `ml` extra
 # (pip install "penpath[ml]") and downloads a 176 MB model on first use; the
-# relief examples use the 99 MB depth model from the same extra.
+# relief examples use the 99 MB depth model from the same extra, the small-photo
+# examples the 5 MB upscaling model.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [ -x .venv/bin/penpath ]; then PATH="$PWD/.venv/bin:$PATH"; export PATH; fi
@@ -60,6 +61,11 @@ draw portrait_cutout "$BUILD/santa_cutout.png" --pfm pen_and_ink -s skin=auto
 
 # Background removed first: the same style with and without the cut-out
 penpath cutout "$REF/face.jpg" -o "$BUILD/astronaut_cutout.png" --subject any > /dev/null
+# Small photo, drawn as it is and upscaled first (cat_small.jpg: cat.jpg at 300 px, JPEG 35).
+for pfm in flow_hatch pen_and_ink; do
+  draw "small_cat_${pfm}_plain" "$SRC/cat_small.jpg" --pfm "$pfm"
+  draw "small_cat_${pfm}_up" "$SRC/cat_small.jpg" --pfm "$pfm" --upscale
+done
 penpath cutout "$SRC/owl.jpg" -o "$BUILD/owl_cutout.png" --subject any > /dev/null
 draw background_density_owl "$SRC/owl.jpg" --pfm flow_hatch --background-density 0.5 --background-subject "$BUILD/owl_cutout.png"
 draw background_pfm_owl_stipple "$SRC/owl.jpg" --pfm flow_hatch --background-pfm stipple --background-subject "$BUILD/owl_cutout.png"

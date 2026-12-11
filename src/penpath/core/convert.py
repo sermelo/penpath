@@ -377,6 +377,30 @@ def _remove_background(
     return apply_mask(image, subject_mask(image, subject))
 
 
+def _upscale(
+    image: Image.Image, project: Project, max_resolution_px: int | None, report: Reporter
+) -> Image.Image:
+    """Enlarge the photo 4x with the local model (``auto``: only when it is too small)."""
+    from penpath.core.image.upscale import SCALE, UPSCALE_MODEL, upscale
+
+    width, height = image.size
+    if project.image.upscale == "auto":
+        plan = plan_working_resolution(
+            image.size,
+            project.paper,
+            project.palette[0].width_mm,
+            max_longest_px=max_resolution_px,
+        )
+        if max(width, height) >= plan.working_px:
+            report.message(
+                f"Not upscaling: the photo ({width}x{height} px) is already at least "
+                f"the working resolution ({plan.working_px} px)"
+            )
+            return image
+    report.message(f"Upscaling {width}x{height} px {SCALE}x with {UPSCALE_MODEL.name}")
+    return upscale(image)
+
+
 def _prepare_image(
     project: Project,
     flags: _PipelineFlags,
@@ -389,6 +413,11 @@ def _prepare_image(
     # not move when the working image is downscaled.
     report.start("Loading image")
     image = load_image(project.image.path, auto_orient=project.image.auto_orient)
+    # Placement follows the photo as loaded, so upscaling never changes the
+    # drawing's size on paper (with fit=none it is the photo's size at its DPI).
+    placement_size_px = image.size
+    if project.image.upscale is not None:
+        image = _upscale(image, project, max_resolution_px, report)
     if project.image.remove_background is not None:
         image = _remove_background(image, project.image.remove_background, report)
     image = flatten_alpha(image)
@@ -396,7 +425,7 @@ def _prepare_image(
     origin_x_mm, origin_y_mm = project.paper.drawable_origin_mm
     fit_mode = project.paper.fit
     image_placement = fit_image_placement(
-        image_size_px=source_size_px,
+        image_size_px=placement_size_px,
         area_width_mm=project.paper.drawable_width_mm,
         area_height_mm=project.paper.drawable_height_mm,
         image_dpi=project.image.dpi,

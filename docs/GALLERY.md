@@ -331,6 +331,26 @@ penpath convert photo.jpg -o lake.svg --pfm stipple --paper 297x210
 - Preset `stipple:fine`: smaller, denser dots.
 - `-s dot_shape=circle` or `-s dot_shape=tap`: rings, or a pen tap in place.
 
+## Small or blurry photos: upscale first
+
+A small photo (a thumbnail, a picture saved from a chat) draws blurred, and its
+JPEG blocks become stray marks. `--upscale` enlarges it 4x first with a small
+local model, Real-ESRGAN `realesr-general-x4v3` (BSD-3-Clause, 5 MB, about
+2 s; optional `ml` extra), which sharpens edges and cleans JPEG artifacts. It
+only runs when the photo is smaller than penpath's working resolution
+(`--upscale=always` to force it), and the drawing keeps its size on paper.
+The cat below is a 250x300 px JPEG at quality 35:
+
+```bash
+penpath convert cat_small.jpg -o cat.svg --pfm flow_hatch --upscale
+penpath upscale cat_small.jpg            # or just the bigger photo: cat_small_x4.png
+```
+
+| Style | Drawn as it is | `--upscale` |
+|:-----:|:--------------:|:-----------:|
+| `flow_hatch` | ![Small cat photo in flow_hatch, blurred eyes](images/gallery/small_cat_flow_hatch_plain.png) | ![Small cat photo upscaled first, in flow_hatch](images/gallery/small_cat_flow_hatch_up.png) |
+| `pen_and_ink` | ![Small cat photo in pen_and_ink](images/gallery/small_cat_pen_and_ink_plain.png) | ![Small cat photo upscaled first, in pen_and_ink](images/gallery/small_cat_pen_and_ink_up.png) |
+
 ## Remove the background first
 
 For most photos this helps more than any setting. `penpath cutout` removes the
