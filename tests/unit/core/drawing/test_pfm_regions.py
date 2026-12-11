@@ -175,6 +175,53 @@ def test_part_without_direction_avoids_its_neighbours_angle() -> None:
     assert _gap(glass.angle, 45.0) == pytest.approx(90.0)
 
 
+def test_calm_neighbours_share_one_angle() -> None:
+    """Touching calm parts take one angle, not the farthest candidate (#277)."""
+    box = (slice(0, 1), slice(0, 1))
+    left = _Part(box, 100.0, 0.5, 0, None, "hatch", 0.002, smooth_group=0)
+    right = _Part(box, 90.0, 0.48, 1, 30.0, "hatch", 0.004, smooth_group=0)
+    assign_angles([left, right], [{1}, {0}])
+    assert left.angle == pytest.approx(30.0)
+    assert right.angle == pytest.approx(30.0)
+
+
+def test_calm_parts_are_not_turned_apart() -> None:
+    """The look-alike turn pass leaves calm parts alone (#277)."""
+    box = (slice(0, 1), slice(0, 1))
+    calm = _Part(box, 10.0, 0.5, 1, 35.0, "hatch", 0.002, smooth_group=0)
+    wall = _Part(box, 100.0, 0.5, 0, 30.0, "hatch", 0.05)
+    assign_angles([wall, calm], [{1}, {0}])
+    assert calm.angle == pytest.approx(35.0)
+
+
+def test_free_part_between_calm_neighbours_takes_their_angle() -> None:
+    """A free part flanked by calm parts of similar tone joins their direction."""
+    box = (slice(0, 1), slice(0, 1))
+    calm = _Part(box, 100.0, 0.5, 0, 60.0, "hatch", 0.002, smooth_group=0)
+    middle = _Part(box, 50.0, 0.52, 0, None, "hatch", 0.02)
+    assign_angles([calm, middle], [{1}, {0}])
+    assert middle.angle == pytest.approx(60.0)
+
+
+def test_smooth_zero_keeps_the_farthest_candidate() -> None:
+    """With ``smooth=0`` no part is calm, so free parts avoid neighbours (#277)."""
+    box = (slice(0, 1), slice(0, 1))
+    wall = _Part(box, 100.0, 0.5, 0, 45.0, "hatch", 0.0001)
+    glass = _Part(box, 10.0, 0.5, 1, None, "hatch", 0.0001)
+    assign_angles([wall, glass], [{1}, {0}])
+    assert _gap(glass.angle, 45.0) == pytest.approx(90.0)  # type: ignore[arg-type]
+
+
+def test_calm_group_uses_element_peak_when_no_member_is_clear() -> None:
+    """A calm group with no clear member takes its element's peak angle."""
+    box = (slice(0, 1), slice(0, 1))
+    first = _Part(box, 100.0, 0.5, 0, None, "hatch", 0.002, 72.5, smooth_group=0)
+    second = _Part(box, 50.0, 0.5, 1, None, "hatch", 0.003, 10.0, smooth_group=0)
+    assign_angles([first, second], [{1}, {0}])
+    assert first.angle == pytest.approx(72.5)
+    assert second.angle == pytest.approx(72.5)
+
+
 def test_hatch_in_mask_respects_mask_and_threshold() -> None:
     mask = np.zeros((40, 40), dtype=bool)
     mask[10:30, 10:30] = True
@@ -415,3 +462,78 @@ def test_convert_resolves_colour_auto_from_the_source_photo(
     assert "Colour photo for segmentation:" in result.output
     assert list((tmp_path / "cache" / "colour").glob("*.png"))
     assert output.exists()
+
+
+def test_smooth_setting_below_zero_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        RegionsSettings(smooth=-0.5)
+
+
+def _soft_two_patch_image() -> Image.Image:
+    """Two calm mid-grey patches meeting at a soft edge, no stripes (#277)."""
+    image = Image.new("L", (300, 200), 150)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((150, 0, 299, 199), fill=165)
+    # Soften the seam so neither side has a hard edge of its own.
+    from PIL import ImageFilter
+
+    return image.filter(ImageFilter.GaussianBlur(radius=3))
+
+
+def test_soft_patches_share_a_direction_across_the_seam() -> None:
+    """Calm areas hatch one way across their seam instead of patchily (#277)."""
+    strokes = _draw(_soft_two_patch_image(), lines=False)
+    on_seam = [
+        s for s in strokes if s.length > 8.0 and 120 <= s.centroid.x <= 180 and s.centroid.y > 3.0
+    ]
+    assert on_seam
+    angles = [_angle(s) for s in on_seam]
+    # The dominant direction is consistent: most long strokes near the seam
+    # run within 20 degrees of the median angle, not split across patches.
+    median = float(np.median(angles))
+    aligned = [a for a in angles if _gap(a, median) < 20.0]
+    assert len(aligned) >= 0.7 * len(angles)
+
+
+def _soft_gradient_image() -> Image.Image:
+    """A smooth left-to-right gradient with no texture or hard edges (#277)."""
+    width, height = 400, 200
+    values = np.tile(np.linspace(90, 180, width), (height, 1)).astype(np.uint8)
+    return Image.fromarray(values)
+
+
+def test_soft_gradient_stays_calm_in_one_direction() -> None:
+    """A smooth gradient hatches one way, not in per-band directions (#277)."""
+    strokes = [s for s in _draw(_soft_gradient_image(), lines=False) if s.length > 8.0]
+    assert strokes
+    angles = [_angle(s) for s in strokes]
+    median = float(np.median(angles))
+    aligned = [a for a in angles if _gap(a, median) < 20.0]
+    assert len(aligned) >= 0.7 * len(angles)
+
+
+def test_convert_regions_smooth_photo_end_to_end(tmp_path: Path) -> None:
+    """End to end: a soft photo converts with ``--pfm regions`` (#277)."""
+    photo = tmp_path / "soft.png"
+    values = np.tile(np.linspace(90, 180, 300), (200, 1)).astype(np.uint8)
+    Image.fromarray(values).save(photo)
+    output = tmp_path / "soft.svg"
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert",
+            str(photo),
+            "-o",
+            str(output),
+            "--no-vpype",
+            "--paper",
+            "a5",
+            "--pfm",
+            "regions",
+            "-s",
+            "seed=1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert output.exists()
+    assert output.read_text().count("<path") > 0

@@ -10,9 +10,13 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
 2. **Direction.** Each part takes the edge direction at the peak of its
    orientation histogram. A part with no clear peak (``direction``) takes its
    element's direction, or else the candidate angle farthest from its
-   neighbours'. Neighbouring parts of different elements with nearly the same
-   angle and tone are turned 45 degrees, so the border shows as a change of
-   direction.
+   neighbours'. Parts with little edge energy (``smooth``) are calm: touching
+   calm parts of similar tone are grouped and drawn with one shared angle and
+   one hatch phase, so a blurred background or a close-up face reads as a
+   single calm area instead of blotchy patches with different directions
+   (#277). Neighbouring non-calm parts of different elements with nearly the
+   same angle and tone are turned 45 degrees, so the border shows as a change
+   of direction.
 3. **Kind.** Small dark parts are filled solid (``solid``, ``solid_area``),
    very light ones stay paper (``blank``), busy texture with no direction is
    scribbled (``busy``), the rest is hatched.
@@ -77,6 +81,12 @@ _TURN_DEG = 45.0
 """Turn given to a part whose neighbour has the same angle and tone."""
 _SAME_ANGLE_DEG = 20.0
 _SAME_TONE = 0.15
+_SMOOTH_TONE_GAP = 0.15
+"""Largest mean-tone difference for two calm parts to share a direction."""
+_SMOOTH_EDGE_REF = 0.012
+"""Mean gradient magnitude (per grid pixel) that ``smooth=1`` calls calm."""
+_SMOOTH_DEFAULT_ANGLE = 45.0
+"""Angle of a calm area with no clear direction anywhere around it."""
 _SAMPLE_PX = 0.5
 """Sampling step along a hatch line, in grid pixels."""
 _MIN_RUN_MM = 0.6
@@ -128,6 +138,12 @@ class RegionsSettings(BaseModel):
         How clearly a part's edges must agree to give it its own direction:
         orientation-histogram peak over its mean (>= 1). Larger lets fewer parts
         choose; the rest take an angle unlike their neighbours'. Default 2.
+    smooth : float
+        How little edge energy a hatched part needs to count as a calm area
+        (0 - 4): mean gradient magnitude below ``smooth`` x 0.012 per grid
+        pixel. Touching calm parts of similar tone share one angle and one
+        hatch phase, so blurred backgrounds and close-up faces stay calm
+        instead of breaking into patches (#277). 0 turns this off. Default 1.
     spacing : float
         Distance between hatch lines of one direction, in millimetres (> 0,
         never below twice the pen width). Default 1.2.
@@ -171,6 +187,7 @@ class RegionsSettings(BaseModel):
     segment_scale: float = Field(default=300.0, gt=0.0, le=100000.0)
     merge: float = Field(default=12.0, ge=0.0, le=200.0)
     direction: float = Field(default=2.0, ge=1.0, le=36.0)
+    smooth: float = Field(default=1.0, ge=0.0, le=4.0)
     spacing: float = Field(default=1.2, gt=0.0, le=20.0)
     levels: tuple[float, ...] = (0.15, 0.4, 0.6, 0.8)
     solid: float = Field(default=0.72, ge=0.0, le=1.0)
@@ -207,6 +224,14 @@ class _Part:
     element: int
     angle: float | None
     kind: str
+    edge: float = 0.0
+    """Mean edge strength (gradient magnitude) inside the part."""
+
+    element_angle: float | None = None
+    """Orientation-histogram peak over the part's whole element, if clear."""
+
+    smooth_group: int = -1
+    """Calm group shared with touching calm parts, or -1 when not calm."""
 
 
 def load_colour(path: str, size: tuple[int, int]) -> NDArray[np.float64]:
@@ -336,6 +361,7 @@ def _describe_parts(
         area = float(mask.sum()) / (_GRID * _GRID)
         tone = float(darkness[box][mask].mean())
         element = int(np.bincount(elements[box][mask]).argmax())
+        edge = float(weight[box][mask].mean()) if mask.any() else 0.0
         angle, strength = peak_direction(bins[box], weight[box], mask)
         if tone >= settings.solid and area <= settings.solid_area:
             kind = "solid"
@@ -350,23 +376,145 @@ def _describe_parts(
         else:
             kind = "hatch"
         own: float | None = angle
+        peak_angle, peak_strength = element_dirs[element]
         if strength < settings.direction:
-            element_angle, element_strength = element_dirs[element]
-            own = element_angle if element_strength >= settings.direction else None
-        described.append(_Part(box, area, tone, element, own, kind))
+            own = peak_angle if peak_strength >= settings.direction else None
+        described.append(
+            _Part(
+                box,
+                area,
+                tone,
+                element,
+                own,
+                kind,
+                edge,
+                peak_angle if peak_strength >= 1.0 else None,
+            )
+        )
+    _group_smooth(described, _adjacency(parts, len(described)), settings)
     return described
 
 
+def _is_calm(part: _Part, settings: RegionsSettings) -> bool:
+    """Whether a hatched part has little enough edge energy to count as calm."""
+    return (
+        settings.smooth > 0.0
+        and part.kind == "hatch"
+        and part.edge < settings.smooth * _SMOOTH_EDGE_REF
+    )
+
+
+def _group_smooth(
+    described: list[_Part], neighbours: list[set[int]], settings: RegionsSettings
+) -> None:
+    """Group touching calm parts of similar tone into one shared area (#277).
+
+    Sets ``smooth_group`` on every calm part; -1 stays for the rest. The
+    grouping is by touching, so the disconnected pieces one Felzenszwalb
+    label can have never join up across the picture.
+    """
+    count = len(described)
+    if count == 0 or settings.smooth <= 0.0:
+        return
+    rows = []
+    cols = []
+    for index, part in enumerate(described):
+        if not _is_calm(part, settings):
+            continue
+        for other in neighbours[index]:
+            if (
+                other > index
+                and _is_calm(described[other], settings)
+                and abs(described[other].tone - part.tone) < _SMOOTH_TONE_GAP
+            ):
+                rows.append(index)
+                cols.append(other)
+    if not rows:
+        for index, part in enumerate(described):
+            if _is_calm(part, settings):
+                part.smooth_group = index
+        return
+    links = sparse.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(count, count))
+    _, groups = csgraph.connected_components(links, directed=False)
+    _label_smooth(described, settings, groups.tolist())
+
+
+def _label_smooth(described: list[_Part], settings: RegionsSettings, groups: list[int]) -> None:
+    """Assign calm group numbers 0 upward from a component label per part."""
+    seen: dict[int, int] = {}
+    for index, part in enumerate(described):
+        if not _is_calm(part, settings):
+            continue
+        if groups[index] not in seen:
+            seen[groups[index]] = len(seen)
+        part.smooth_group = seen[groups[index]]
+
+
+def _smooth_angle(described: list[_Part], members: list[int], neighbours: list[set[int]]) -> float:
+    """One angle for a calm group: its clearest member's, else a calm neighbour's."""
+    clear = [
+        (described[i].area, angle) for i in members if (angle := described[i].angle) is not None
+    ]
+    if clear:
+        return max(clear)[1]
+    peaks = [
+        (described[i].area, angle)
+        for i in members
+        if (angle := described[i].element_angle) is not None
+    ]
+    if peaks:
+        return max(peaks)[1]
+    member_set = set(members)
+    outside = [
+        (described[other].area, angle)
+        for index in members
+        for other in neighbours[index]
+        if other not in member_set
+        and described[other].kind == "hatch"
+        and described[other].smooth_group < 0
+        and (angle := described[other].angle) is not None
+    ]
+    if outside:
+        return max(outside)[1]
+    return _SMOOTH_DEFAULT_ANGLE
+
+
 def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
-    """Give every part an angle; separate look-alike neighbours by direction."""
+    """Give every part an angle; separate look-alike neighbours by direction.
+
+    Calm parts (``smooth_group`` set, see :func:`_group_smooth`) are first
+    given one angle per calm group, so a smooth area never breaks into
+    patches with different directions (#277). The turn-apart pass below
+    then leaves every calm part alone: a calm border is shown by tone steps
+    (feature lines and band changes), not by a sudden change of direction.
+    """
+    groups: dict[int, list[int]] = {}
+    for index, part in enumerate(described):
+        if part.smooth_group >= 0:
+            groups.setdefault(part.smooth_group, []).append(index)
+    for members in groups.values():
+        angle = _smooth_angle(described, members, neighbours)
+        for index in members:
+            described[index].angle = angle
     order = sorted(range(len(described)), key=lambda index: -described[index].area)
     for index in order:
         if described[index].angle is not None:
             continue
-        taken = [
-            angle
+        calm_neighbours = {
+            neighbour_angle
             for other in neighbours[index]
-            if described[other].kind == "hatch" and (angle := described[other].angle) is not None
+            if described[other].smooth_group >= 0
+            and (neighbour_angle := described[other].angle) is not None
+            and abs(described[other].tone - described[index].tone) < _SMOOTH_TONE_GAP
+        }
+        if described[index].kind == "hatch" and calm_neighbours:
+            described[index].angle = min(calm_neighbours)
+            continue
+        taken = [
+            taken_angle
+            for other in neighbours[index]
+            if described[other].kind == "hatch"
+            and (taken_angle := described[other].angle) is not None
         ]
         described[index].angle = max(
             _CANDIDATES,
@@ -374,12 +522,13 @@ def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
         )
     for index in order:
         part = described[index]
-        if part.kind != "hatch" or part.angle is None:
+        if part.kind != "hatch" or part.angle is None or part.smooth_group >= 0:
             continue
         for other in neighbours[index]:
             near = described[other]
             if (
                 near.kind == "hatch"
+                and near.smooth_group < 0
                 and near.angle is not None
                 and near.element != part.element
                 and near.area < part.area
@@ -635,8 +784,16 @@ def _scribble_to_area(
     return strokes
 
 
+def _hatch_phase(part: _Part, index: int, spacing_px: float) -> float:
+    """Hatch phase across the picture, so calm neighbours' lines line up (#277)."""
+    if part.smooth_group >= 0:
+        return 0.0
+    return (index * 0.37 % 1.0) * spacing_px
+
+
 def _hatch_paths(
     index: int,
+    part: _Part,
     mask: NDArray[np.bool_],
     dark: NDArray[np.float64],
     angle: float,
@@ -644,7 +801,7 @@ def _hatch_paths(
     spacing_px: float,
 ) -> list[NDArray[np.float64]]:
     """Draw the four hatch layers of a part: its angle, then the cross angle."""
-    phase = ((index * 0.37 % 1.0) + settings.phase) * spacing_px
+    phase = _hatch_phase(part, index, spacing_px) + settings.phase * spacing_px
     layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
     paths: list[NDArray[np.float64]] = []
     for turn, shift, level in layers:
@@ -674,7 +831,7 @@ def _part_strokes(
         solid_phase = settings.phase * 0.9 * pen_px
         local = hatch_in_mask(mask, dark, 0.0, angle, 0.9 * pen_px, solid_phase, _SOLID_MIN_RUN_MM)
     elif part.kind == "hatch":
-        local = _hatch_paths(index, mask, dark, angle, settings, spacing_px)
+        local = _hatch_paths(index, part, mask, dark, angle, settings, spacing_px)
     elif part.kind == "scribble":
         target = _target_area(mask, dark, angle, settings, spacing_px, pen_px)
         local = _scribble_to_area(mask, dark, target, pen_px, rng)
