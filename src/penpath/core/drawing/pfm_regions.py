@@ -1,0 +1,625 @@
+"""Regions PFM: each part of the picture gets its own line direction and treatment.
+
+A hand-inked drawing changes the angle and kind of line with the element
+(walls in horizontal courses, window glass diagonal, frames solid, foliage
+scribbled), not only with how dark it is. This PFM imitates that (#240):
+
+1. **Segment.** The photo is split into parts (Felzenszwalb graph segmentation
+   on the colour photo), and neighbouring parts of similar colour are grouped
+   into elements (a region-adjacency graph cut on mean Lab colour).
+2. **Direction.** Each part takes the edge direction at the peak of its
+   orientation histogram. A part with no clear peak (``direction``) takes its
+   element's direction, or else the candidate angle farthest from its
+   neighbours'. Neighbouring parts of different elements with nearly the same
+   angle and tone are turned 45 degrees, so the border shows as a change of
+   direction.
+3. **Kind.** Small dark parts are filled solid (``solid``, ``solid_area``),
+   very light ones stay paper (``blank``), busy texture with no direction is
+   scribbled (``busy``), the rest is hatched.
+4. **Tone stays local.** Inside a part the hatch follows each pixel's darkness:
+   the part's angle at ``levels[0]``, the same angle in between at
+   ``levels[1]`` (twice as dense, same look), then the cross direction at
+   ``levels[2]`` and ``levels[3]``. Scribble ink matches that coverage.
+5. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
+   lines as ``contour`` (``lines``).
+
+Segmentation runs on the colour photo given by ``colour`` (``auto`` in
+``penpath convert``); without one it runs on the grey image. Everything works
+on an internal grid of 5 px/mm, so results do not depend on the working
+resolution.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from itertools import pairwise
+from typing import TYPE_CHECKING
+
+import numpy as np
+from numpy.typing import NDArray
+from pydantic import BaseModel, Field, field_validator
+from scipy import ndimage, sparse  # type: ignore[import-untyped]
+from scipy.sparse import csgraph  # type: ignore[import-untyped]
+from shapely import LineString
+from skimage import color, filters, segmentation
+
+from penpath.core.drawing.common import check_scale, darkness_map
+from penpath.core.drawing.feature_lines import (
+    join_lines,
+    path_length,
+    skeleton_paths,
+    smooth_path,
+    xdog_mask,
+)
+
+if TYPE_CHECKING:
+    from PIL import Image
+
+_GRID = 5.0
+"""Pixels per millimetre of the internal grid."""
+_SMOOTH_MM = 0.25
+"""Blur of the photo before it is segmented, in millimetres."""
+_TONE_BLUR_MM = 0.3
+"""Blur of the darkness the hatch and scribble follow, in millimetres."""
+_ORIENT_BLUR_MM = 0.3
+"""Blur before the gradients that vote for a part's direction, in millimetres."""
+_TEXTURE_BLUR_MM = (0.15, 0.5)
+"""Gradient scale and window of the fine texture that marks a part as busy."""
+_BINS = 36
+"""Orientation histogram bins over 180 degrees."""
+_CANDIDATES = (45.0, 135.0, 0.0, 90.0, 22.5, 67.5, 112.5, 157.5)
+"""Angles tried, in order, for a part with no direction of its own."""
+_TURN_DEG = 45.0
+"""Turn given to a part whose neighbour has the same angle and tone."""
+_SAME_ANGLE_DEG = 20.0
+_SAME_TONE = 0.15
+_SAMPLE_PX = 0.5
+"""Sampling step along a hatch line, in grid pixels."""
+_MIN_RUN_MM = 0.6
+_MIN_GAP_MM = 0.3
+_SOLID_MIN_RUN_MM = 0.2
+_SCRIBBLE_STEP_MM = 0.35
+_SCRIBBLE_LOOK_MM = 1.2
+_SCRIBBLE_STROKE_MM = (20.0, 50.0)
+_SCRIBBLE_TURNS = (-0.6, -0.25, 0.0, 0.25, 0.6)
+_LINE_SCALE_MM = 0.3
+_LINE_WEAK = 0.45
+_LINE_JOIN_MM = 1.0
+_SIMPLIFY_MM = 0.05
+
+
+class RegionsSettings(BaseModel):
+    """Settings for the Regions PFM.
+
+    Lengths are in millimetres on paper; the image scale is passed to
+    :func:`regions_strokes`.
+
+    Parameters
+    ----------
+    colour : str
+        Colour photo to segment (same picture as the drawn image, any size),
+        ``auto`` to use the source photo in ``penpath convert``, or empty to
+        segment the grey image. Default ``auto``.
+    part_size : float
+        Smallest part, in square millimetres (> 0). Default 6.
+    segment_scale : float
+        Felzenszwalb scale (> 0): larger gives fewer, bigger parts. Default 300.
+    merge : float
+        Mean Lab colour distance below which neighbouring parts form one
+        element (>= 0). Parts of one element share a direction when they have
+        none of their own. Default 12.
+    direction : float
+        How clearly a part's edges must agree to give it its own direction:
+        orientation-histogram peak over its mean (>= 1). Larger lets fewer parts
+        choose; the rest take an angle unlike their neighbours'. Default 2.
+    spacing : float
+        Distance between hatch lines of one direction, in millimetres (> 0,
+        never below twice the pen width). Default 1.2.
+    levels : tuple[float, ...]
+        Darkness (0 - 1) for the four hatch layers: the part's angle, the same
+        angle in between (twice as dense), the cross direction, and the cross
+        direction in between. Four strictly increasing values. Default
+        ``(0.15, 0.4, 0.6, 0.8)``.
+    solid : float
+        Mean darkness from which a small part is filled solid (0 - 1). Default 0.72.
+    solid_area : float
+        Largest part filled solid, in square millimetres (>= 0). Default 60.
+    blank : float
+        Mean darkness below which a part stays paper (0 - 1). Default 0.12.
+    busy : float
+        Fine-texture strength, relative to the picture's median, from which a
+        part with no direction is scribbled (> 0). Default 1.8.
+    scribble : bool
+        Scribble busy parts (feathers, fur, foliage); off hatches them. Default True.
+    lines : bool
+        Draw feature lines (eyes, mouths, folds) on top. Default True.
+    line_threshold : float
+        XDoG response a feature line needs (> 0); smaller finds fainter lines.
+        Default 0.01.
+    line_min : float
+        Shortest feature line kept, in millimetres (>= 0). Default 3.
+    seed : int | None
+        Random seed for the scribbles. None is non-deterministic. Default None.
+    """
+
+    colour: str = "auto"
+    part_size: float = Field(default=6.0, gt=0.0, le=10000.0)
+    segment_scale: float = Field(default=300.0, gt=0.0, le=100000.0)
+    merge: float = Field(default=12.0, ge=0.0, le=200.0)
+    direction: float = Field(default=2.0, ge=1.0, le=36.0)
+    spacing: float = Field(default=1.2, gt=0.0, le=20.0)
+    levels: tuple[float, ...] = (0.15, 0.4, 0.6, 0.8)
+    solid: float = Field(default=0.72, ge=0.0, le=1.0)
+    solid_area: float = Field(default=60.0, ge=0.0)
+    blank: float = Field(default=0.12, ge=0.0, le=1.0)
+    busy: float = Field(default=1.8, gt=0.0)
+    scribble: bool = True
+    lines: bool = True
+    line_threshold: float = Field(default=0.01, gt=0.0, le=1.0)
+    line_min: float = Field(default=3.0, ge=0.0, le=100.0)
+    seed: int | None = None
+
+    @field_validator("levels")
+    @classmethod
+    def _check_levels(cls, value: tuple[float, ...]) -> tuple[float, ...]:
+        if len(value) != 4:
+            raise ValueError(f"levels needs four values; got {len(value)}")
+        if any(not 0.0 <= level <= 1.0 for level in value):
+            raise ValueError(f"each level must be in [0, 1]; got {value}")
+        if any(later <= earlier for earlier, later in pairwise(value)):
+            raise ValueError(f"levels must be strictly increasing; got {value}")
+        return value
+
+
+@dataclass
+class _Part:
+    """One part: where it is, what it looks like and how it is drawn."""
+
+    box: tuple[slice, slice]
+    area: float
+    tone: float
+    element: int
+    angle: float | None
+    kind: str
+
+
+def load_colour(path: str, size: tuple[int, int]) -> NDArray[np.float64]:
+    """Read the colour photo to segment, as RGB 0 - 1 of ``size`` ``(width, height)``.
+
+    Transparent pixels become white paper.
+
+    Raises
+    ------
+    ValueError
+        If ``path`` is ``auto`` (only ``penpath convert`` resolves it) or the
+        file cannot be read.
+    """
+    from PIL import Image as PILImage
+
+    if path == "auto":
+        raise ValueError(
+            "colour=auto is resolved by `penpath convert` (or `penpath.api.convert`); "
+            "elsewhere pass the colour photo's path, or colour= to segment the grey image"
+        )
+    try:
+        with PILImage.open(path) as photo:
+            rgba = photo.convert("RGBA").resize(size, PILImage.Resampling.LANCZOS)
+    except OSError as error:
+        raise ValueError(f"cannot read colour image {path}: {error}") from error
+    paper = PILImage.new("RGBA", size, (255, 255, 255, 255))
+    rgb = PILImage.alpha_composite(paper, rgba).convert("RGB")
+    return np.asarray(rgb, dtype=np.float64) / 255.0
+
+
+def segment(
+    rgb: NDArray[np.float64], settings: RegionsSettings
+) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """Return (elements, parts) label maps on the internal grid; parts nest in elements.
+
+    Elements are the connected groups of neighbouring parts whose mean Lab
+    colours are closer than ``merge`` (a region-adjacency-graph cut).
+    """
+    smooth = filters.gaussian(  # type: ignore[no-untyped-call]
+        rgb, sigma=_SMOOTH_MM * _GRID, channel_axis=-1
+    )
+    min_size = max(1, round(settings.part_size * _GRID * _GRID))
+    found = segmentation.felzenszwalb(
+        smooth, scale=settings.segment_scale, sigma=0.5, min_size=min_size
+    )
+    _, parts = np.unique(found, return_inverse=True)
+    parts = parts.reshape(found.shape).astype(np.intp)
+    count = int(parts.max()) + 1
+    lab = color.rgb2lab(smooth).reshape(-1, 3)
+    sizes = np.bincount(parts.ravel(), minlength=count).astype(np.float64)
+    means = (
+        np.stack(
+            [np.bincount(parts.ravel(), weights=lab[:, k], minlength=count) for k in range(3)],
+            axis=1,
+        )
+        / sizes[:, None]
+    )
+    pairs = _neighbour_pairs(parts)
+    close = np.linalg.norm(means[pairs[:, 0]] - means[pairs[:, 1]], axis=1) < settings.merge
+    links = sparse.coo_matrix(
+        (np.ones(int(close.sum())), (pairs[close, 0], pairs[close, 1])), shape=(count, count)
+    )
+    _, element_of = csgraph.connected_components(links, directed=False)
+    return np.asarray(element_of[parts], dtype=np.intp), parts
+
+
+def _neighbour_pairs(parts: NDArray[np.intp]) -> NDArray[np.intp]:
+    """Return the unique (first, second) label pairs of touching parts, first < second."""
+    found = []
+    for here, there in ((parts[:, 1:], parts[:, :-1]), (parts[1:, :], parts[:-1, :])):
+        differs = here != there
+        first, second = here[differs], there[differs]
+        found.append(np.stack([np.minimum(first, second), np.maximum(first, second)], axis=1))
+    joined = np.concatenate(found) if found else np.empty((0, 2), dtype=np.intp)
+    return np.unique(joined, axis=0).astype(np.intp)
+
+
+def peak_direction(
+    bins: NDArray[np.intp], weight: NDArray[np.float64], mask: NDArray[np.bool_]
+) -> tuple[float, float]:
+    """Edge direction in degrees (0 = along x, y down) and its peak-over-mean strength."""
+    hist = np.bincount(bins[mask], weights=weight[mask], minlength=_BINS)
+    if hist.sum() <= 1e-12:
+        return 0.0, 1.0
+    hist = ndimage.gaussian_filter1d(hist, 1.0, mode="wrap")
+    peak = int(hist.argmax())
+    gradient = (peak + 0.5) * 180.0 / _BINS
+    return (gradient + 90.0) % 180.0, float(hist[peak] / hist.mean())
+
+
+def _angle_gap(first: float, second: float) -> float:
+    gap = abs(first - second) % 180.0
+    return min(gap, 180.0 - gap)
+
+
+def _adjacency(parts: NDArray[np.intp], count: int) -> list[set[int]]:
+    neighbours: list[set[int]] = [set() for _ in range(count)]
+    for first, second in _neighbour_pairs(parts).tolist():
+        neighbours[first].add(second)
+        neighbours[second].add(first)
+    return neighbours
+
+
+def _describe_parts(
+    grey: NDArray[np.float64],
+    darkness: NDArray[np.float64],
+    labels: tuple[NDArray[np.intp], NDArray[np.intp]],
+    settings: RegionsSettings,
+) -> list[_Part]:
+    """Measure each part and choose its kind and (when clear) its own direction."""
+    elements, parts = labels
+    blurred = ndimage.gaussian_filter(grey, _ORIENT_BLUR_MM * _GRID)
+    gy, gx = np.gradient(blurred)
+    bins = ((np.degrees(np.arctan2(gy, gx)) % 180.0) * _BINS / 180.0).astype(np.intp) % _BINS
+    weight = np.hypot(gx, gy)
+    fy, fx = np.gradient(ndimage.gaussian_filter(grey, _TEXTURE_BLUR_MM[0] * _GRID))
+    texture = ndimage.gaussian_filter(np.hypot(fx, fy), _TEXTURE_BLUR_MM[1] * _GRID)
+    texture /= float(np.median(texture)) + 1e-9
+
+    element_dirs = {
+        int(element): peak_direction(bins, weight, elements == element)
+        for element in np.unique(elements)
+    }
+    described: list[_Part] = []
+    for index, box in enumerate(ndimage.find_objects(parts + 1)):
+        mask = parts[box] == index
+        area = float(mask.sum()) / (_GRID * _GRID)
+        tone = float(darkness[box][mask].mean())
+        element = int(np.bincount(elements[box][mask]).argmax())
+        angle, strength = peak_direction(bins[box], weight[box], mask)
+        if tone >= settings.solid and area <= settings.solid_area:
+            kind = "solid"
+        elif tone < settings.blank:
+            kind = "blank"
+        elif (
+            settings.scribble
+            and strength < settings.direction
+            and float(texture[box][mask].mean()) > settings.busy
+        ):
+            kind = "scribble"
+        else:
+            kind = "hatch"
+        own: float | None = angle
+        if strength < settings.direction:
+            element_angle, element_strength = element_dirs[element]
+            own = element_angle if element_strength >= settings.direction else None
+        described.append(_Part(box, area, tone, element, own, kind))
+    return described
+
+
+def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
+    """Give every part an angle; separate look-alike neighbours by direction."""
+    order = sorted(range(len(described)), key=lambda index: -described[index].area)
+    for index in order:
+        if described[index].angle is not None:
+            continue
+        taken = [
+            angle
+            for other in neighbours[index]
+            if described[other].kind == "hatch" and (angle := described[other].angle) is not None
+        ]
+        described[index].angle = max(
+            _CANDIDATES,
+            key=lambda c: min([_angle_gap(c, t) for t in taken] or [90.0]),
+        )
+    for index in order:
+        part = described[index]
+        if part.kind != "hatch" or part.angle is None:
+            continue
+        for other in neighbours[index]:
+            near = described[other]
+            if (
+                near.kind == "hatch"
+                and near.angle is not None
+                and near.element != part.element
+                and near.area < part.area
+                and _angle_gap(part.angle, near.angle) < _SAME_ANGLE_DEG
+                and abs(part.tone - near.tone) < _SAME_TONE
+            ):
+                near.angle = (near.angle + _TURN_DEG) % 180.0
+
+
+def hatch_in_mask(
+    mask: NDArray[np.bool_],
+    darkness: NDArray[np.float64],
+    threshold: float,
+    angle: float,
+    spacing_px: float,
+    phase: float = 0.0,
+    min_run_mm: float = _MIN_RUN_MM,
+) -> list[NDArray[np.float64]]:
+    """Parallel lines at ``angle`` inside ``mask`` where darkness reaches ``threshold``.
+
+    Returns (x, y) segments in the mask's pixel coordinates, alternate lines
+    reversed.
+    """
+    rows, cols = np.nonzero(mask)
+    if rows.size == 0:
+        return []
+    theta = math.radians(angle)
+    dx, dy = math.cos(theta), math.sin(theta)
+    nx, ny = -dy, dx
+    corner_x = np.array([cols.min(), cols.max() + 1, cols.min(), cols.max() + 1], dtype=float)
+    corner_y = np.array([rows.min(), rows.min(), rows.max() + 1, rows.max() + 1], dtype=float)
+    across = corner_x * nx + corner_y * ny
+    along = corner_x * dx + corner_y * dy
+    first = math.floor((across.min() - phase) / spacing_px) * spacing_px + phase
+    offsets = np.arange(first, across.max(), spacing_px)
+    steps = np.arange(along.min(), along.max(), _SAMPLE_PX)
+    if offsets.size == 0 or steps.size == 0:
+        return []
+    xs = steps[None, :] * dx + offsets[:, None] * nx
+    ys = steps[None, :] * dy + offsets[:, None] * ny
+    height, width = mask.shape
+    xi = np.clip(np.rint(xs).astype(np.intp), 0, width - 1)
+    yi = np.clip(np.rint(ys).astype(np.intp), 0, height - 1)
+    inside = (xs >= 0) & (xs < width) & (ys >= 0) & (ys < height)
+    on = inside & mask[yi, xi] & (darkness[yi, xi] >= threshold)
+    gap = _MIN_GAP_MM * _GRID / _SAMPLE_PX
+    shortest = min_run_mm * _GRID / _SAMPLE_PX
+    segments: list[NDArray[np.float64]] = []
+    for line in range(offsets.size):
+        row = on[line]
+        if not row.any():
+            continue
+        edges = np.diff(np.concatenate([[0], row.astype(np.int8), [0]]))
+        runs: list[list[int]] = []
+        for start, end in zip(
+            np.flatnonzero(edges == 1).tolist(),
+            (np.flatnonzero(edges == -1) - 1).tolist(),
+            strict=True,
+        ):
+            if runs and start - runs[-1][1] < gap:
+                runs[-1][1] = end
+            else:
+                runs.append([start, end])
+        for start, end in runs:
+            if end - start >= shortest:
+                segment_xy = np.array(
+                    [[xs[line, start], ys[line, start]], [xs[line, end], ys[line, end]]]
+                )
+                segments.append(segment_xy if line % 2 == 0 else segment_xy[::-1])
+    return segments
+
+
+def scribble_in_mask(
+    mask: NDArray[np.bool_],
+    darkness: NDArray[np.float64],
+    ink_px: float,
+    rng: np.random.Generator,
+) -> list[NDArray[np.float64]]:
+    """Loose looping strokes of about ``ink_px`` total length, kept inside ``mask``.
+
+    Each stroke starts at a pixel picked by darkness squared and walks with a
+    slowly drifting turn, choosing at every step the darkest of a few
+    directions ahead (with a little noise); it turns back at the mask's edge.
+    All strokes of the part walk at once.
+    """
+    if ink_px < 3.0 * _GRID:
+        return []
+    rows, cols = np.nonzero(mask)
+    weights = darkness[rows, cols] ** 2 + 1e-6
+    weights /= weights.sum()
+    height, width = mask.shape
+    step = _SCRIBBLE_STEP_MM * _GRID
+    look = _SCRIBBLE_LOOK_MM * _GRID
+    turns = np.asarray(_SCRIBBLE_TURNS)
+
+    targets: list[float] = []
+    while sum(targets) < ink_px:
+        targets.append(min(ink_px - sum(targets), rng.uniform(*_SCRIBBLE_STROKE_MM) * _GRID))
+    count = len(targets)
+    remaining = np.asarray(targets)
+    starts = rng.choice(rows.size, size=count, p=weights)
+    x = cols[starts].astype(np.float64)
+    y = rows[starts].astype(np.float64)
+    heading = rng.uniform(0.0, 2.0 * math.pi, count)
+    drift = np.zeros(count)
+    stuck = np.zeros(count, dtype=np.intp)
+    paths: list[list[tuple[float, float]]] = [[(x[k], y[k])] for k in range(count)]
+    active = np.ones(count, dtype=bool)
+    while active.any():
+        live = np.flatnonzero(active)
+        drift[live] = 0.85 * drift[live] + rng.normal(0.0, 0.12, live.size)
+        candidates = (heading[live] + drift[live])[:, None] + turns[None, :]
+        xi = np.rint(x[live, None] + look * np.cos(candidates)).astype(np.intp)
+        yi = np.rint(y[live, None] + look * np.sin(candidates)).astype(np.intp)
+        inside = (xi >= 0) & (xi < width) & (yi >= 0) & (yi < height)
+        xc, yc = np.clip(xi, 0, width - 1), np.clip(yi, 0, height - 1)
+        inside &= mask[yc, xc]
+        values = np.where(inside, darkness[yc, xc], -1.0) + rng.uniform(0.0, 0.25, inside.shape)
+        moving = inside.any(axis=1)
+        blocked = live[~moving]
+        heading[blocked] += math.pi * rng.uniform(0.6, 1.4, blocked.size)
+        drift[blocked] = 0.0
+        stuck[blocked] += 1
+        go = live[moving]
+        heading[go] = candidates[moving, values[moving].argmax(axis=1)]
+        x[go] += step * np.cos(heading[go])
+        y[go] += step * np.sin(heading[go])
+        remaining[go] -= step
+        for k in go.tolist():
+            paths[k].append((x[k], y[k]))
+        active &= (remaining > 0.0) & (stuck < 20)
+    return [np.asarray(path) for path in paths if len(path) > 2]
+
+
+def _part_strokes(
+    index: int,
+    part: _Part,
+    parts: NDArray[np.intp],
+    darkness: NDArray[np.float64],
+    settings: RegionsSettings,
+    spacing_px: float,
+    pen_px: float,
+    rng: np.random.Generator,
+) -> list[NDArray[np.float64]]:
+    """Strokes of one part, in grid (x, y) coordinates."""
+    box = part.box
+    mask = parts[box] == index
+    dark = darkness[box]
+    angle = part.angle or 0.0
+    local: list[NDArray[np.float64]] = []
+    if part.kind == "solid":
+        local = hatch_in_mask(mask, dark, 0.0, angle, 0.9 * pen_px, 0.0, _SOLID_MIN_RUN_MM)
+    elif part.kind == "hatch":
+        phase = (index * 0.37 % 1.0) * spacing_px
+        layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
+        for turn, shift, level in layers:
+            local += hatch_in_mask(
+                mask,
+                dark,
+                level,
+                (angle + turn) % 180.0,
+                spacing_px,
+                phase + shift * spacing_px,
+            )
+    elif part.kind == "scribble":
+        layers_reached = sum((dark >= level).astype(np.float64) for level in settings.levels)
+        ink = float((layers_reached * mask).sum()) / spacing_px
+        local = scribble_in_mask(mask, dark, ink, rng)
+    offset = np.array([box[1].start, box[0].start], dtype=np.float64)
+    return [stroke + offset for stroke in local]
+
+
+def _feature_lines(
+    darkness: NDArray[np.float64], settings: RegionsSettings
+) -> list[NDArray[np.float64]]:
+    """XDoG feature lines as grid (x, y) polylines."""
+    ink = xdog_mask(1.0 - darkness, _LINE_SCALE_MM * _GRID, settings.line_threshold, _LINE_WEAK)
+    paths = [smooth_path(path) for path in join_lines(skeleton_paths(ink), _LINE_JOIN_MM * _GRID)]
+    return [
+        np.asarray(path)[:, ::-1]
+        for path in paths
+        if path_length(path) >= settings.line_min * _GRID
+    ]
+
+
+def regions_strokes(
+    image: Image.Image,
+    settings: RegionsSettings,
+    pixels_per_mm: float,
+    pen_width_mm: float,
+) -> list[LineString]:
+    """Draw each part of the picture with its own line direction and treatment.
+
+    Registered as the ``regions`` PFM (``--pfm regions``).
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image (any mode, converted to greyscale for tone).
+    settings : RegionsSettings
+        Algorithm configuration, in millimetres on paper. ``colour`` must be a
+        file path or empty here; ``auto`` is resolved by ``penpath convert``.
+    pixels_per_mm : float
+        Working-image pixels per paper millimetre. Must be positive.
+    pen_width_mm : float
+        Pen tip width in millimetres. Must be positive; solid parts are filled
+        at this spacing and hatch spacing never goes below twice it.
+
+    Returns
+    -------
+    list[LineString]
+        Strokes in working-image pixel coordinates (origin top-left). A blank
+        image returns an empty list.
+
+    Raises
+    ------
+    ValueError
+        If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number, or
+        ``colour`` is ``auto`` or cannot be read.
+    """
+    check_scale(pixels_per_mm, pen_width_mm)
+    from PIL import Image as PILImage
+
+    if image.width < 2 or image.height < 2:
+        return []
+    scale = _GRID / pixels_per_mm
+    size = (max(2, round(image.width * scale)), max(2, round(image.height * scale)))
+    grey_image = image.convert("L").resize(size, PILImage.Resampling.LANCZOS)
+    darkness = darkness_map(grey_image)
+    if float(darkness.max()) <= 1.0 / 255.0:
+        return []
+    grey = 1.0 - darkness
+    rgb = load_colour(settings.colour, size) if settings.colour else np.dstack([grey] * 3)
+    tone = ndimage.gaussian_filter(darkness, _TONE_BLUR_MM * _GRID)
+
+    elements, parts = segment(rgb, settings)
+    described = _describe_parts(grey, tone, (elements, parts), settings)
+    assign_angles(described, _adjacency(parts, len(described)))
+
+    rng = np.random.default_rng(settings.seed)
+    pen_px = pen_width_mm * _GRID
+    spacing_px = max(2.0 * pen_px, settings.spacing * _GRID)
+    paths: list[NDArray[np.float64]] = []
+    for index, part in enumerate(described):
+        paths += _part_strokes(index, part, parts, tone, settings, spacing_px, pen_px, rng)
+    if settings.lines:
+        paths += _feature_lines(tone, settings)
+
+    limit = np.array([image.width - 1.0, image.height - 1.0])
+    strokes: list[LineString] = []
+    for path in paths:
+        points = np.clip(np.asarray(path, dtype=np.float64) / scale, 0.0, limit)
+        line = LineString(points).simplify(_SIMPLIFY_MM * pixels_per_mm)
+        if isinstance(line, LineString) and line.length > 0.0:
+            strokes.append(line)
+    return strokes
+
+
+__all__ = [
+    "RegionsSettings",
+    "assign_angles",
+    "hatch_in_mask",
+    "load_colour",
+    "peak_direction",
+    "regions_strokes",
+    "scribble_in_mask",
+    "segment",
+]

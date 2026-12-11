@@ -9,6 +9,7 @@ same bytes as before this module was extracted.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
@@ -39,6 +40,7 @@ from penpath.core.drawing.pfm_hatch import (
 )
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, with_layer_angle_offset
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
+from penpath.core.drawing.pfm_regions import RegionsSettings
 from penpath.core.drawing.pfm_relief import ReliefSettings
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_spiral import SpiralSettings
@@ -581,7 +583,8 @@ def _separate_and_filter(
 AUTO_DEPTH = "auto"
 """``depth=auto`` in a filter or PFM setting: make the depth map with the model.
 
-``skin=auto`` in a PFM setting uses the same word: find skin by colour."""
+``skin=auto`` in a PFM setting uses the same word: find skin by colour, and
+``colour=auto`` (``regions``) the source photo in colour."""
 
 
 def _resolve_auto_depth(project: Project, report: Reporter) -> Project:
@@ -638,6 +641,38 @@ def _resolve_auto_skin(project: Project, report: Reporter) -> Project:
         update={"settings": settings.model_copy(update={"skin": path})}
     )
     return resolved
+
+
+def _resolve_auto_colour(project: Project, report: Reporter) -> Project:
+    """Replace ``colour=auto`` in the PFM settings by the colour source photo.
+
+    The PFM only gets each pen's grey image; ``regions`` segments the colour
+    photo. It is saved once as loaded (EXIF-oriented) and cached, so its pixels
+    line up with the working image.
+    """
+    settings = project.pfm.settings
+    if getattr(settings, "colour", None) != AUTO_DEPTH:
+        return project
+    path = _colour_photo(project)
+    report.message(f"Colour photo for segmentation: {path}")
+    resolved = project.model_copy(deep=True)
+    resolved.pfm = resolved.pfm.model_copy(
+        update={"settings": settings.model_copy(update={"colour": path})}
+    )
+    return resolved
+
+
+def _colour_photo(project: Project) -> str:
+    """Save the source photo as loaded (EXIF-oriented) in the cache, once; return its path."""
+    from penpath.core.image.depth_model import cache_dir, file_sha256
+
+    image = load_image(project.image.path, auto_orient=project.image.auto_orient)
+    key = f"{file_sha256(Path(project.image.path))}:{image.size}"
+    target = cache_dir() / "colour" / f"{hashlib.sha256(key.encode()).hexdigest()[:32]}.png"
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        image.save(target)
+    return str(target)
 
 
 def _uses_regions(project: Project) -> bool:
@@ -720,7 +755,7 @@ def _draw_pen(
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
     # Hatch, Patch Hatch, TSP, Triangles, Edge Sketch, Squiggle, Flow Hatch,
-    # Pen-and-ink, Relief and Contour need the physical scale,
+    # Pen-and-ink, Relief, Regions and Contour need the physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
     # single pen keeps the original angles.
@@ -736,6 +771,7 @@ def _draw_pen(
             FlowHatchSettings,
             PenAndInkSettings,
             ReliefSettings,
+            RegionsSettings,
             ContourSettings,
         ),
     ):
@@ -816,7 +852,10 @@ def _background_plan(plan: _PFMPlan, project: Project) -> tuple[_PFMPlan, Projec
         raise ValueError(f"background_pfm: {e}") from e
     draw, _ = get_pfm(pfm.pfm_type)
     background = project.model_copy(update={"pfm": pfm, "style": None})
-    return _PFMPlan(draw=draw, settings=pfm.to_typed_settings()), background
+    settings = pfm.to_typed_settings()
+    if getattr(settings, "colour", None) == AUTO_DEPTH:
+        settings = settings.model_copy(update={"colour": _colour_photo(project)})
+    return _PFMPlan(draw=draw, settings=settings), background
 
 
 def _draw_regions(
@@ -994,6 +1033,7 @@ def draw_project(
     report = reporter if reporter is not None else _NULL_REPORTER
     project = _resolve_auto_depth(project, report)
     project = _resolve_auto_skin(project, report)
+    project = _resolve_auto_colour(project, report)
     project = _resolve_auto_mask(project, report)
     pens = project.palette
     drawing_pens = _region_pens(project)

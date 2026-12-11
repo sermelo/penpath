@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import ceil
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
@@ -15,6 +17,7 @@ from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
+from penpath.core.drawing.pfm_regions import RegionsSettings
 from penpath.core.drawing.pfm_relief import ReliefSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
 from penpath.core.drawing.pfm_triangles import TrianglesSettings
@@ -212,7 +215,14 @@ def render_contact_sheet(
         )
     else:
         working = image.copy()
+    colour = working.convert("RGB")
     working = grayscale(auto_equalize(working), method="luminance")
+    # Regions segments the colour photo (``colour=auto``); give it this one.
+    colour_file = None
+    if any(getattr(entry.settings, "colour", None) == "auto" for entry in entries):
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+            colour.save(handle, format="PNG")
+            colour_file = Path(handle.name)
 
     ordered = sorted(entries, key=lambda entry: (entry.pfm, entry.preset or ""))
     working_width, working_height = working.size
@@ -244,6 +254,8 @@ def render_contact_sheet(
         try:
             pfm_fn, _ = get_pfm(entry.pfm)
             settings = entry.settings.model_copy(deep=True)
+            if colour_file is not None and getattr(settings, "colour", None) == "auto":
+                settings = settings.model_copy(update={"colour": str(colour_file)})
             pfm_kwargs: dict[str, float] = {}
             if isinstance(
                 settings,
@@ -257,6 +269,7 @@ def render_contact_sheet(
                     FlowHatchSettings,
                     PenAndInkSettings,
                     ReliefSettings,
+                    RegionsSettings,
                     ContourSettings,
                 ),
             ):
@@ -298,6 +311,8 @@ def render_contact_sheet(
                 fill=ink_color,
             )
 
+    if colour_file is not None:
+        colour_file.unlink(missing_ok=True)
     return ContactSheetResult(image=sheet, errors=errors)
 
 

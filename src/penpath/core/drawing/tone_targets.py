@@ -8,7 +8,7 @@ washed-out photo still uses every tone the algorithm can draw.
 
 Algorithms with discrete steps report them: Hatch its band thresholds, Patch
 Hatch its layer thresholds (from pen width and spacing), Contour its shape
-levels.
+levels, Regions its hatch levels.
 Continuous algorithms (Sketch Lines, Sketch Squares, Stipple, Spiral, TSP, Triangles,
 Edge Sketch, Squiggle, and Flow Hatch, whose spacing follows tone smoothly) get
 ``CONTINUOUS_LEVELS`` even steps, i.e. plain histogram equalisation.
@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from penpath.core.drawing.pfm_contour import ContourSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, layer_thresholds
+from penpath.core.drawing.pfm_regions import RegionsSettings
 from penpath.core.image.tone_levels import uniform_targets
 
 if TYPE_CHECKING:
@@ -59,6 +60,8 @@ def pfm_tone_targets(settings: BaseModel, pen_width_mm: float) -> tuple[float, .
         return _increasing(
             list(layer_thresholds(len(settings.layer_angles), spacing, pen_width_mm))
         )
+    if isinstance(settings, RegionsSettings):
+        return _increasing(list(settings.levels))
     if isinstance(settings, ContourSettings) and settings.shape_levels:
         return _increasing(list(settings.shape_levels))
     return uniform_targets(CONTINUOUS_LEVELS)

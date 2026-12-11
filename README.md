@@ -23,9 +23,10 @@ its source photo and the command that made it.
 
 ## Why penpath
 
-- **Fourteen drawing styles**: engraving, flowing and straight hatching, sketchy
-  lines, quick edge sketches, outlines, stippling, spirals, squiggles, triangle
-  meshes, a 3D relief from a depth map, a single continuous line and more. Each style's defaults are its best look; change anything with `-s`.
+- **Fifteen drawing styles**: engraving, flowing and straight hatching, hatching
+  that changes direction with each part of the picture, sketchy lines, quick
+  edge sketches, outlines, stippling, spirals, squiggles, triangle meshes, a 3D
+  relief from a depth map, a single continuous line and more. Each style's defaults are its best look; change anything with `-s`.
 - **Good results on real photos**: remove a busy background on your own
   computer, keep faces light and draw eyes and mouths as whole lines, with no
   online service and no image model.
@@ -78,6 +79,7 @@ Choose a style with `--pfm`. Different photos suit different styles:
 | `tsp` | High-contrast subjects: the whole picture as one single line. | ![astronaut](docs/images/gallery/tsp_astronaut.png) |
 | `triangles` | A light subject on a dark background, or a cut-out: a mesh of triangles, small where it's dark, large where it's light. | ![astronaut](docs/images/gallery/triangles_astronaut.png) |
 | `relief` | Animals and objects with a clear 3D shape: parallel lines raised where the subject is near, like a terrain plot, with few pen lifts. Needs a depth map (`-s depth=auto`, `ml` extra). | ![owl](docs/images/gallery/relief_owl.png) |
+| `regions` | Buildings and pictures made of clear parts: each part hatched in its own direction (walls along their courses, windows across them), small dark parts solid, texture such as feathers scribbled. | ![cathedral](docs/images/gallery/regions_cathedral.png) |
 | `stipple` | Landscapes and soft tones: dots that gather in the dark areas. | ![lake](docs/images/gallery/stipple_lake.png) |
 
 ```bash

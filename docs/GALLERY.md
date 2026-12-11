@@ -316,6 +316,45 @@ the beak and the feather layers; the cat's ears and muzzle stand out but its
 eyes stay weak: a monocular depth map is smooth, so small features need the
 photo's lines on top (see the follow-ups in issue #240).
 
+### `regions`: each part in its own direction
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Cathedral photo](images/sources/cathedral.jpg) | ![Cathedral with walls, windows and sky hatched in different directions](images/gallery/regions_cathedral.png) |
+
+Splits the photo into parts by colour and hatches each part along its own
+edges, the way an artist draws a wall along its stone courses and the windows
+across them. Neighbouring parts with the same tone still separate, because
+their lines run in different directions. Small dark parts (window panes,
+shadows) are filled solid, very light ones stay paper, and busy texture with
+no direction (feathers, fur, leaves) is scribbled. Inside each part the
+density still follows the photo's tone, and feature lines (eyes, mouths) are
+drawn on top. Uses the colour photo, so it needs no extra and no model; about
+10 s for an A4 page.
+
+```bash
+penpath convert cathedral.jpg -o cathedral.svg --pfm regions --paper 297x210
+```
+
+| Owl |
+|:---:|
+| ![Owl: feathers scribbled, branch and background hatched in other directions](images/gallery/regions_owl.png) |
+
+On the owl the feathers are scribbled and the branch and background hatched at
+other angles, so the bird stands out with no cut-out. Soft photos without
+clear parts (a blurred background, a close-up face) gain nothing: the smooth
+areas break into patches with different directions, and `flow_hatch` suits
+them better. The direction is the part's strongest edges, not always the one
+an artist would pick: the cathedral's lower wall follows its vertical
+pilasters rather than its stone courses.
+
+- `-s merge=20`: bigger elements, so more parts share a direction.
+- `-s part_size=15`: fewer, larger parts; `-s part_size=3` keeps small ones.
+- `-s direction=1.5`: more parts use their own edge direction (fewer free angles).
+- `-s scribble=false`: hatch textured parts too.
+- `-s lines=false`: no feature lines.
+- `-s spacing=1.6`: lighter, more open hatching.
+
 ### `stipple`: dots
 
 | Photo | Drawing |

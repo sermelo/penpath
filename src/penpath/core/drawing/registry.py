@@ -16,6 +16,7 @@ from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings, flow_hatch_st
 from penpath.core.drawing.pfm_hatch import HatchSettings, hatch_strokes
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, patch_hatch_strokes
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings, pen_and_ink_strokes
+from penpath.core.drawing.pfm_regions import RegionsSettings, regions_strokes
 from penpath.core.drawing.pfm_relief import ReliefSettings, relief_strokes
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings, sketch_lines
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings, sketch_squares
@@ -256,6 +257,12 @@ register_pfm(
     relief_strokes,
     ReliefSettings,
     "Ridgelines raised by depth, hidden lines removed: the 3D shape, not the tone",
+)
+register_pfm(
+    "regions",
+    regions_strokes,
+    RegionsSettings,
+    "Each part of the picture hatched in its own direction, dark details solid, texture scribbled",
 )
 
 __all__ = [
