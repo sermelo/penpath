@@ -184,6 +184,13 @@ penpath convert cat.jpg -o cat.svg --pfm edge_sketch
 - `-s max_bend=40`: strokes follow curves further before they end.
 - `-s local_contrast=true`: strokes in light areas too, as img2plot does (busier).
 - `-s line_spacing=0.5`: strokes packed closer, darker.
+- `-s busy=0.5`: fewer dashes on feathers, fur and leaves (edges whose
+  direction keeps changing); outlines stay. Off by default because it also
+  thins wanted texture such as stone and small facial features.
+
+| Owl as it is | `-s busy=0.5` |
+|:---:|:---:|
+| ![Owl as an edge sketch, feathers full of dashes](images/gallery/edge_sketch_owl.png) | ![Owl as an edge sketch with busy=0.5, calmer feathers](images/gallery/edge_sketch_owl_busy.png) |
 
 | Cathedral (`--paper 297x210`) |
 |:---:|

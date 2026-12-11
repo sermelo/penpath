@@ -157,6 +157,8 @@ def test_grow_strokes_on_flat_importance_is_empty() -> None:
         ("stop_ratio", 1.0),
         ("continue_ratio", 1.0),
         ("blur", -0.1),
+        ("busy", -0.1),
+        ("busy", 1.5),
     ],
 )
 def test_settings_are_validated(field: str, value: float) -> None:
@@ -172,3 +174,40 @@ def test_max_length_must_reach_min_length() -> None:
 def test_rejects_a_bad_scale() -> None:
     with pytest.raises(ValueError):
         edge_sketch_strokes(_disc(), EdgeSketchSettings(), 0.0, 0.3)
+
+
+def _texture_beside_an_outline(size: int = 200) -> Image.Image:
+    """Random speckle texture on the left, one clean vertical edge on the right."""
+    rng = np.random.default_rng(0)
+    data = np.full((size, size), 255, dtype=np.uint8)
+    blocks = rng.integers(0, 2, (size // 4, size // 8)).repeat(4, axis=0).repeat(4, axis=1)
+    data[:, : size // 2] = np.where(blocks == 1, 60, 200)
+    data[:, size * 3 // 4 :] = 0
+    return Image.fromarray(data)
+
+
+def _ink_by_side(strokes: list[LineString], split: float) -> tuple[float, float]:
+    left = sum(s.length for s in strokes if float(np.asarray(s.coords)[:, 0].mean()) < split)
+    return left, sum(s.length for s in strokes) - left
+
+
+def test_busy_thins_texture_and_keeps_the_outline() -> None:
+    image = _texture_beside_an_outline()
+    plain_texture, plain_outline = _ink_by_side(_draw(image), 100.0)
+    busy_texture, busy_outline = _ink_by_side(_draw(image, busy=0.8), 100.0)
+    assert plain_texture > 0.0
+    assert busy_texture < 0.6 * plain_texture
+    assert busy_outline > 0.7 * plain_outline
+
+
+def test_busy_zero_matches_the_default() -> None:
+    image = _disc()
+    assert [s.wkt for s in _draw(image, busy=0.0)] == [s.wkt for s in _draw(image)]
+
+
+def test_edge_fields_busy_lowers_importance_on_texture_only() -> None:
+    light = np.asarray(_texture_beside_an_outline(), dtype=np.float64) / 255.0
+    plain, _, _ = edge_fields(light, PX_PER_MM)
+    damped, _, _ = edge_fields(light, PX_PER_MM, busy=1.0)
+    assert damped[:, :90].sum() < 0.5 * plain[:, :90].sum()
+    assert damped[:, 140:160].sum() > 0.8 * plain[:, 140:160].sum()
