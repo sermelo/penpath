@@ -614,6 +614,18 @@ def _run_conversion(
     help="Trace a final black edge layer (default: on with --palette, off for a single pen)",
 )
 @click.option(
+    "--upscale",
+    "upscale_opt",
+    type=click.Choice(["auto", "always"]),
+    is_flag=False,
+    flag_value="auto",
+    default=None,
+    help=(
+        "Enlarge a small or blurry photo 4x with a local model first (optional ml extra): "
+        "only when it is smaller than the working resolution, or --upscale=always"
+    ),
+)
+@click.option(
     "--remove-background",
     "remove_background_opt",
     type=click.Choice(["people", "any"]),
@@ -769,6 +781,7 @@ def convert_cmd(
     background_pfm_opt: str | None,
     background_gap_opt: float | None,
     remove_background_opt: Literal["people", "any"] | None,
+    upscale_opt: Literal["auto", "always"] | None,
     paper_spec: str | None,
     margin_spec: str | None,
     fit_mode: Literal["fit", "fill", "none"] | None,
@@ -868,6 +881,8 @@ def convert_cmd(
 
     if remove_background_opt is not None:
         project.image.remove_background = remove_background_opt
+    if upscale_opt is not None:
+        project.image.upscale = upscale_opt
     if palette_split_opt is not None:
         project.image.palette_split = palette_split_opt
     if background_density_opt is not None:

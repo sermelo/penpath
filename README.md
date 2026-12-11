@@ -96,6 +96,21 @@ penpath compare photo.jpg -o all_styles.png
 `penpath info pfm flow_hatch` shows one style's settings. The
 [gallery](docs/GALLERY.md) has every source photo and command.
 
+## Small photos: upscale first
+
+A thumbnail or a photo saved from a chat draws blurred, with stray marks from
+its JPEG blocks. `--upscale` makes it 4x larger first with a 5 MB local model
+(Real-ESRGAN, BSD-3-Clause, about 2 s; optional `ml` extra), only when the
+photo is smaller than penpath's working resolution:
+
+```bash
+penpath convert thumbnail.jpg -o drawing.svg --pfm flow_hatch --upscale
+```
+
+| Drawn as it is (250x300 px JPEG) | `--upscale` |
+|:--------------------------------:|:-----------:|
+| ![Small cat photo in flow_hatch, blurred eyes](docs/images/gallery/small_cat_flow_hatch_plain.png) | ![Small cat photo upscaled first, in flow_hatch](docs/images/gallery/small_cat_flow_hatch_up.png) |
+
 ## Remove the background first
 
 The single biggest improvement for most photos. A busy background costs ink,
@@ -280,8 +295,8 @@ pip install "penpath[vpype,ml]"     # also background removal and depth maps
 
 - `vpype` merges, simplifies and sorts the lines for a shorter plot. Without it
   penpath still writes a good SVG with its own optimisation.
-- `ml` adds onnxruntime for `penpath cutout` (background removal) and
-  `penpath depth` (depth maps). The small open models are downloaded on first
+- `ml` adds onnxruntime for `penpath cutout` (background removal),
+  `penpath upscale` (small photos 4x larger) and `penpath depth` (depth maps). The small open models are downloaded on first
   use into `~/.cache/penpath`.
 - Latest unreleased code:
   `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.

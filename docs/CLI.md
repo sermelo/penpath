@@ -52,6 +52,7 @@ penpath convert [OPTIONS] INPUT_PATH [OUTPUT_PATH]
 | `--background-subject any\|people\|PATH` | — | `any` | Where the subject is for `--background-density`, `--background-pfm` and `--background-gap`: found with the cut-out model (`ml` extra, cached) or a mask file (transparency, or white = subject). Project file: `image.background_subject`. |
 | `--background-pfm PFM[:PRESET]` | — | — | Draw the background in another style, with its default settings or a preset (e.g. `stipple`, `flow_hatch:single`); the subject keeps the main style. With `--background-density`, the density applies to this style |
 | `--background-gap MM` | — | `0` | Leave this many mm of paper blank between the subject and the background (0 - 20) |
+| `--upscale[=always]` | — | off | Enlarge the photo 4x with a local model first (optional `ml` extra, same model as `penpath upscale`), only when it is smaller than the working resolution; `=always` every time (photos up to 2 MP). The drawing keeps its size on paper. Project file: `image.upscale: auto\|always`. |
 | `--remove-background[=any]` | — | off | Remove the photo's background with a local model before drawing (optional `ml` extra, same models as `penpath cutout`): the people by default, `=any` for any main subject. The background becomes blank paper. |
 | `--no-auto-orient` | — | `false` | Skip EXIF rotation and keep the stored pixel orientation and size (same as `auto_orient: false` in a project file) |
 | `--auto-equalize` / `--no-auto-equalize` | — | `true` | Normalize the working image's luminance range (linear auto levels) once before drawing. Use `--no-auto-equalize` to keep the original tones. |
@@ -545,6 +546,33 @@ cost of sometimes keeping a bit of what it stands on.
 penpath cutout family.jpg                      # family_cutout.png, transparent background
 penpath convert family_cutout.png -o family.svg
 penpath cutout teddy.jpg --subject any --background white
+```
+
+### `penpath upscale` — Enlarge a small photo 4x (optional `ml` extra)
+
+```
+penpath upscale IMAGE [-o OUTPUT] [--no-download] [--no-auto-orient]
+```
+
+Writes the photo 4x larger as a PNG (default `<image>_x4.png`), with sharp
+edges and JPEG artifacts cleaned, for small or JPEG-damaged photos that
+otherwise draw blurred, with stray marks. `convert --upscale` does the same
+in one step. The model is Real-ESRGAN `realesr-general-x4v3` (BSD-3-Clause,
+5 MB), converted to ONNX for penpath (same weights; script and checksum on the
+[`models-v1` release](https://github.com/sermelo/penpath/releases/tag/models-v1)),
+downloaded once into `PENPATH_CACHE_DIR` or `~/.cache/penpath` and SHA-256
+checked. About 2 s for a 300 px photo on a 4-core laptop; photos up to 2 MP
+(bigger ones gain nothing). Transparency is kept.
+
+| Option | Description |
+|--------|-------------|
+| `-o, --output PATH` | PNG to write |
+| `--no-download` | Fail instead of downloading the model |
+| `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
+
+```bash
+penpath upscale thumbnail.jpg                  # thumbnail_x4.png
+penpath convert thumbnail.jpg -o drawing.svg --upscale
 ```
 
 ### `penpath preview` — Simulate a plot as an image
@@ -1160,6 +1188,7 @@ style: outline               # saved look: sketch or outline (optional)
 image:
   path: "photo.jpg"            # relative to the folder you run penpath in
   auto_orient: true
+  upscale: null                # auto or always: enlarge a small photo 4x first (ml extra)
   remove_background: null      # people or any: cut the subject out first (ml extra)
   auto_equalize: true          # linear levels normalization before drawing (default)
   background: true             # mask paper before separation (palette default)

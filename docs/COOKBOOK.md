@@ -40,6 +40,10 @@ penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=face_
 penpath depth face.jpg -o face_depth.png --tiles
 penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto
 
+# Small or blurry photo (ml extra): enlarge it 4x first, only if it is small
+penpath convert thumbnail.jpg -o drawing.svg --pfm flow_hatch --upscale
+penpath upscale thumbnail.jpg
+
 # Remove the background (ml extra): people by default, any main subject with
 # --subject any; the transparent part is never drawn
 penpath cutout family.jpg
