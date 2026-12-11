@@ -646,6 +646,13 @@ def info_filters(fmt: str) -> None:
                 "eps": "float 0.0001-1, larger smooths stronger edges (default: 0.01)",
             },
         },
+        "denoise": {
+            "description": "Remove photo noise and grain, as strongly as the photo needs",
+            "params": {
+                "strength": "float 0-3, relative to the measured noise (default: 1.0)",
+                "chroma": "float 1-5, colour noise filtered this much harder (default: 2.0)",
+            },
+        },
     }
 
     filter_data = []

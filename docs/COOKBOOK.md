@@ -72,6 +72,8 @@ penpath convert photo.jpg -o levels.svg --no-auto-equalize -f "levels:black=30,w
 penpath convert photo.jpg -o red.svg -f channel_mix:filter=red -f curve:strength=0.3
 # Colour to grey chosen from the photo (keeps colours apart), half strength
 penpath convert photo.jpg -o auto.svg -f channel_mix:filter=auto,strength=0.5
+# Grainy photo (dim light, high ISO): remove the noise before a line style
+penpath convert photo.jpg -o clean.svg --pfm pen_and_ink -f denoise
 # Calm walls and sky before hatching (edge-preserving smoothing)
 penpath convert photo.jpg -o calm.svg --pfm hatch -f guided:radius=8,eps=0.02
 # A kernel of your own: rows separated by ';', values by spaces

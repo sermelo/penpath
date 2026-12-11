@@ -68,6 +68,9 @@ for pfm in flow_hatch pen_and_ink; do
   draw "small_cat_${pfm}_plain" "$SRC/cat_small.jpg" --pfm "$pfm"
   draw "small_cat_${pfm}_up" "$SRC/cat_small.jpg" --pfm "$pfm" --upscale
 done
+# Grainy photo, drawn as it is and denoised first (cat_noisy.jpg: cat.jpg with sigma-18 grain, JPEG 70).
+draw noisy_cat_pen_and_ink_plain "$SRC/cat_noisy.jpg" --pfm pen_and_ink
+draw noisy_cat_pen_and_ink_denoise "$SRC/cat_noisy.jpg" --pfm pen_and_ink -f denoise
 penpath cutout "$SRC/owl.jpg" -o "$BUILD/owl_cutout.png" --subject any > /dev/null
 draw background_density_owl "$SRC/owl.jpg" --pfm flow_hatch --background-density 0.5 --background-subject "$BUILD/owl_cutout.png"
 draw background_pfm_owl_stipple "$SRC/owl.jpg" --pfm flow_hatch --background-pfm stipple --background-subject "$BUILD/owl_cutout.png"
