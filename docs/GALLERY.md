@@ -424,6 +424,31 @@ whatever the style's tone mapping. With `patch_hatch` the background loses
 whole hatch layers rather than spacing them out. Much below 0.5 the lightest
 background tones can go blank; it combines with `soft_background`.
 
+### Or in another style
+
+`--background-pfm` draws the background in another style, with its default
+settings or a preset, while the subject keeps the main one. Stipple dots
+behind flowing lines make the owl stand out most; a single direction of flow
+lines at half density gives a calm backdrop. With `--background-density`
+the density applies to the background style, so that one must be `hatch`,
+`patch_hatch` or `flow_hatch`:
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch --background-pfm stipple
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch --background-pfm flow_hatch:single --background-density 0.5
+```
+
+| `--background-pfm stipple` | `--background-pfm flow_hatch:single --background-density 0.5` |
+|:--------------------------:|:-------------------------------------------------------------:|
+| ![Owl in flow_hatch on a stippled background](images/gallery/background_pfm_owl_stipple.png) | ![Owl in flow_hatch on single-direction flow lines](images/gallery/background_pfm_owl_single.png) |
+
+`--background-gap 2` leaves 2 mm of paper between the subject and the
+background, a white halo that separates them (it works on its own too):
+
+| `--background-density 0.5` | `--background-density 0.5 --background-gap 2` |
+|:--------------------------:|:----------------------------------------------:|
+| ![Owl in flow_hatch with a sparser background](images/gallery/background_density_owl.png) | ![Owl in flow_hatch with a white band round it](images/gallery/background_gap_owl.png) |
+
 `strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
 calmer. It works best with styles that draw absolute tone (`hatch`,
 `patch_hatch`, `flow_hatch`, `stipple`): `pen_and_ink` ranks tones within the

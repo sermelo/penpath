@@ -54,6 +54,8 @@ penpath convert family.jpg -o family.svg --pfm flow_hatch -f soft_background:mas
 penpath convert dog.jpg -o dog.svg -f "soft_background:mask=any,strength=0.7,blur=6"
 # Or keep the tones and draw the background with about half the lines
 penpath convert family.jpg -o family.svg --pfm flow_hatch --background-density 0.5 --background-subject people
+# ... or in another style, with 2 mm of paper round the subject
+penpath convert family.jpg -o family.svg --pfm flow_hatch --background-pfm stipple --background-gap 2 --background-subject people
 
 # Sharpen before a line style for finer outlines (whiskers, hair):
 penpath convert photo.jpg -o lines.svg --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"
