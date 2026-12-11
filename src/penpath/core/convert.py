@@ -50,6 +50,7 @@ from penpath.core.image.background import mask_background
 from penpath.core.image.filters import auto_equalize
 from penpath.core.image.load import flatten_alpha, load_image
 from penpath.core.image.palette_order import is_near_black_pen, order_pens_for_drawing
+from penpath.core.image.pipeline import FilterPipeline, FilterStep
 from penpath.core.image.resolution import (
     WorkingResolution,
     apply_working_resolution,
@@ -540,13 +541,37 @@ def _apply_passes(
     return working_image, key_lines
 
 
+COLOUR_TO_GREY_FILTERS = frozenset({"grayscale", "channel_mix"})
+"""Filters that turn colour into grey; with one pen, leading ones see the colour photo."""
+
+
+def _split_colour_steps(steps: list[FilterStep]) -> tuple[FilterPipeline, FilterPipeline]:
+    """Split off the leading colour-to-grey steps (disabled steps in between go with them)."""
+    lead = 0
+    while lead < len(steps) and (
+        steps[lead].name in COLOUR_TO_GREY_FILTERS or not steps[lead].enabled
+    ):
+        lead += 1
+    return FilterPipeline(steps=steps[:lead]), FilterPipeline(steps=steps[lead:])
+
+
 def _separate_and_filter(
     working_image: Image.Image, pens: list[Pen], project: Project, report: Reporter
 ) -> list[Image.Image]:
-    """Split channels before filtering so colour is available for pen choice."""
+    """Split channels before filtering so colour is available for pen choice.
+
+    With one pen the split is plain luminance, so leading colour-to-grey steps
+    (``channel_mix``, ``grayscale:method=...``) run on the colour image first,
+    or they would only ever see grey.
+    """
     report.start("Applying filters")
+    pipeline = project.image.filters
+    if len(pens) == 1:
+        head, pipeline = _split_colour_steps(pipeline.steps)
+        if any(step.enabled for step in head.steps):
+            working_image = head.apply(working_image)
     pen_images = separate_palette(working_image, pens, project.image.palette_split)
-    filtered = [project.image.filters.apply(img) for _, img in pen_images]
+    filtered = [pipeline.apply(img) for _, img in pen_images]
     report.finish()
     return filtered
 

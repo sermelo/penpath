@@ -28,6 +28,7 @@ from penpath.core.image.filters import (
     tone_range,
 )
 from penpath.core.image.kernel import kernel
+from penpath.core.image.smooth import guided
 from penpath.core.image.tone import channel_mix, curve, levels, shadows_highlights
 
 
@@ -65,6 +66,7 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "curve": curve,
     "channel_mix": channel_mix,
     "shadows_highlights": shadows_highlights,
+    "guided": guided,
 }
 
 

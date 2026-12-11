@@ -624,10 +624,11 @@ def info_filters(fmt: str) -> None:
         "channel_mix": {
             "description": "Colour to grey with channel weights (put it first)",
             "params": {
-                "filter": "red|orange|yellow|green|blue (replaces the weights)",
+                "filter": "red|orange|yellow|green|blue|auto (replaces the weights)",
                 "red": "float -2 to 2 (default: 0.299)",
                 "green": "float -2 to 2 (default: 0.587)",
                 "blue": "float -2 to 2 (default: 0.114)",
+                "strength": "float 0-1, 0 = plain luminance (default: 1.0)",
             },
         },
         "shadows_highlights": {
@@ -636,6 +637,13 @@ def info_filters(fmt: str) -> None:
                 "shadows": "float 0-1 (default: 0.3)",
                 "highlights": "float 0-1 (default: 0)",
                 "radius": "float 1-200, region size in pixels (default: 20)",
+            },
+        },
+        "guided": {
+            "description": "Edge-preserving smoothing (guided filter): calm flat areas",
+            "params": {
+                "radius": "int 1-50, window radius in pixels (default: 4)",
+                "eps": "float 0.0001-1, larger smooths stronger edges (default: 0.01)",
             },
         },
     }

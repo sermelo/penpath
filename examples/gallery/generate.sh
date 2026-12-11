@@ -47,6 +47,8 @@ draw hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210
 draw pen_and_ink_owl "$SRC/owl.jpg" --pfm pen_and_ink
 draw pen_and_ink_cat "$SRC/cat.jpg" --pfm pen_and_ink
 draw curve_pen_and_ink_cat "$SRC/cat.jpg" --pfm pen_and_ink -f curve:strength=0.5
+draw auto_mix_hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210 -f channel_mix:filter=auto
+draw guided_hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210 -f guided:radius=8,eps=0.02
 draw relief_owl "$SRC/owl.jpg" --pfm relief -s depth=auto
 draw relief_owl_detail0 "$SRC/owl.jpg" --pfm relief -s depth=auto -s detail=0
 draw relief_cat "$SRC/cat.jpg" --pfm relief -s depth=auto

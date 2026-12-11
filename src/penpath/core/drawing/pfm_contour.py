@@ -36,8 +36,9 @@ from penpath.core.drawing.feature_lines import (
     smooth_path,
     xdog_mask,
 )
-from penpath.core.drawing.pfm_pen_and_ink import guided_smooth, silhouette_paths, subject_of
+from penpath.core.drawing.pfm_pen_and_ink import silhouette_paths, subject_of
 from penpath.core.image.skin import drop_small
+from penpath.core.image.smooth import guided_smooth
 
 if TYPE_CHECKING:
     from PIL import Image

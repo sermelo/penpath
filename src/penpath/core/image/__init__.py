@@ -54,6 +54,7 @@ from penpath.core.image.separate import (
     palette_match,
     separate_palette,
 )
+from penpath.core.image.smooth import guided
 from penpath.core.image.tone import channel_mix, curve, levels, shadows_highlights
 
 __all__ = [
@@ -90,6 +91,7 @@ __all__ = [
     "gaussian_blur",
     "get_filter",
     "grayscale",
+    "guided",
     "indication",
     "invert",
     "is_near_black_pen",
