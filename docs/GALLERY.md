@@ -348,15 +348,19 @@ other angles, so the bird stands out with no cut-out.
 A scribble covers the same pen-wide area its hatch replacement would: the
 walk loops and crosses itself, which used to leave scribbled parts paler
 than the photo while the hatched background around them matched it. Soft
-photos without
-clear parts (a blurred background, a close-up face) gain nothing: the smooth
-areas break into patches with different directions, and `flow_hatch` suits
-them better. The direction is the part's strongest edges, not always the one
-an artist would pick: the cathedral's lower wall follows its vertical
-pilasters rather than its stone courses.
+photos benefit too (#277): parts with little edge energy are calm areas —
+touching calm parts of similar tone share one direction and one hatch
+phase, so a blurred background or a close-up face reads as a single calm
+surface instead of blotchy patches, while textured parts keep their own
+directions. The cat's face and background hatch one way now; its ears and
+fur are still scribbled. The direction is the part's strongest edges, not
+always the one an artist would pick: the cathedral's lower wall follows its
+vertical pilasters rather than its stone courses.
 
 - `-s merge=20`: bigger elements, so more parts share a direction.
 - `-s part_size=15`: fewer, larger parts; `-s part_size=3` keeps small ones.
+- `-s smooth=0`: turn the calm-area sharing off (the old per-part directions).
+- `-s smooth=1.5`: more parts count as calm (bigger calm areas).
 - `-s direction=1.5`: more parts use their own edge direction (fewer free angles).
 - `-s scribble=false`: hatch textured parts too.
 - `-s lines=false`: no feature lines.
