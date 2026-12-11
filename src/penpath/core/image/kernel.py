@@ -241,10 +241,11 @@ def kernel(
             result = _named_tone(channel, name, sigma, size, angle)
         return np.asarray(channel + mix * (result - channel))
 
-    return _per_channel(image, apply)
+    return per_channel(image, apply)
 
 
-def _per_channel(image: Image.Image, apply: Callable[[Array], Array]) -> Image.Image:
+def per_channel(image: Image.Image, apply: Callable[[Array], Array]) -> Image.Image:
+    """Apply ``apply`` to every colour channel (alpha kept); return the input's mode."""
     source = image if image.mode in ("L", "RGB", "RGBA", "LA") else image.convert("RGB")
     data = np.asarray(source, dtype=np.float64)
     if data.ndim == 2:
@@ -258,4 +259,4 @@ def _per_channel(image: Image.Image, apply: Callable[[Array], Array]) -> Image.I
     return result if result.mode == image.mode else result.convert(image.mode)
 
 
-__all__ = ["MAX_KERNEL_SIZE", "NAMED_KERNELS", "kernel", "parse_matrix"]
+__all__ = ["MAX_KERNEL_SIZE", "NAMED_KERNELS", "kernel", "parse_matrix", "per_channel"]

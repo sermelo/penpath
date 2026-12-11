@@ -28,6 +28,7 @@ from penpath.core.image.filters import (
     tone_range,
 )
 from penpath.core.image.kernel import kernel
+from penpath.core.image.tone import channel_mix, curve, levels, shadows_highlights
 
 
 class FilterStep(BaseModel):
@@ -60,6 +61,10 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "kuwahara": kuwahara,
     "soft_background": soft_background,
     "kernel": kernel,
+    "levels": levels,
+    "curve": curve,
+    "channel_mix": channel_mix,
+    "shadows_highlights": shadows_highlights,
 }
 
 

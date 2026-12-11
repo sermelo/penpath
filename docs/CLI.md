@@ -409,6 +409,10 @@ an invalid key or value exits 2 naming the setting.
 | `depth_fade` | `depth=PATH` or `depth=auto` (required), `strength=float 0-1`, `softness=float (0,0.5]` | Lightens what is far so the near subject stands out. Needs a depth map of the same image (greyscale, near = white, 8- or 16-bit; make it with any depth tool or `penpath depth`; `depth=auto` makes and caches it during convert, needs `penpath[ml]`). The map is split into subject and background (Otsu), and background darkness is multiplied by `1 - strength`; defaults 0.6 and 0.03. Works with every PFM. Example and comparison: [face, flow_hatch and sketch_lines](images/depth-fade/face_depth_fade.png) |
 | `soft_background` | `mask=PATH\|people\|any` or `depth=PATH\|auto` (one is required), `strength=float 0-1`, `blur=float px 0-50`, `contrast=float 0-1`, `floor=float 0-0.5` | Keeps the background but blurs and lightens it, so the subject stands out (a shallow depth of field). The subject comes from a mask (a cut-out with transparency, or greyscale with white = subject; `people` / `any` make it with the `penpath cutout` model during convert and cache it, needs `penpath[ml]`) or from a depth map, split like `depth_fade`. The blur only averages background pixels, so the subject leaves no halo; `contrast` pulls background tones towards their average (1 = unchanged, 0 = one flat tone: an even background with no dark or blank patches, same ink); background darkness is then multiplied by `1 - strength` and lifted to at least `floor`, so a high strength never fades it to blank paper (about 0.1 - 0.2 keeps a light, sparse texture); defaults 0.5, 3 px, 1 and 0. Best with styles that draw absolute tone (hatch, patch_hatch, flow_hatch, stipple); `pen_and_ink` ranks tones within the picture, so a lighter background makes it draw the subject darker. [Example](images/gallery/soft_background_astronaut.png) |
 | `kernel` | `name=sharpen\|unsharp\|motion_blur\|emboss\|laplacian\|log\|dog\|sobel\|prewitt\|scharr` or `matrix=ROWS` (one is required), `mix=float 0-3`, `sigma=float 0.3-20`, `size=int 2-51`, `angle=degrees`, `gain=float 0.1-20`, `normalize=bool`, `keep_image=bool` | Convolution kernel. A matrix is written rows separated by `;`, values by spaces (commas separate filter settings): `-f "kernel:matrix=0 -1 0;-1 5 -1;0 -1 0"`, odd and square up to 9x9, applied as written (correlation) with mirrored borders. Weights that add up to zero make an edge kernel: edges are drawn dark, darkening the image (`keep_image=true`, default) or alone on white (`false`), `mix` sets how dark and `gain` how strong an edge must be. Other kernels blend from the input (`mix=0`) to the result (`1`) and beyond; a custom matrix is divided by its sum unless `normalize=false`. `sigma` is for `unsharp`, `log`, `dog` and `emboss`; `size` and `angle` for `motion_blur` (`angle` also lights `emboss`). Best use: `kernel:name=unsharp,sigma=2,mix=1.5` before line styles (`contour`, `pen_and_ink`). [Comparison](images/kernel/kernel_comparison.png) |
+| `levels` | `black=int 0-255`, `white=int 0-255`, `gamma=float 0.1-10` | Black and white points (clipped) and a mid-tone gamma (above 1 lightens), as in an image editor. The default linear auto levels (`--auto-equalize`) re-stretch the result, so the points matter only with `--no-auto-equalize`; the gamma always does. |
+| `curve` | `strength=float -1 to 1`, `midpoint=float 0.05-0.95` | S-curve around `midpoint`: positive spreads the mid-tones (more contrast), negative flattens; the ends and the midpoint stay. |
+| `channel_mix` | `filter=red\|orange\|yellow\|green\|blue` or `red=`, `green=`, `blue=` weights (each -2 to 2, sum > 0) | Colour to grey with chosen channel weights, divided by their sum; named filters as in black-and-white photography (red darkens blue skies, lightens skin). Returns greyscale: put it first in the chain. |
+| `shadows_highlights` | `shadows=float 0-1`, `highlights=float 0-1`, `radius=float px 1-200` | Lifts dark regions towards white and/or pulls light ones down, by the brightness of a blurred copy, so detail inside a region keeps its contrast. |
 | `kuwahara` | `radius=float px 1-12`, `sharpness=float 1-20` | Anisotropic Kuwahara (Kyprianidis 2009): smooths skin, sky and water into flat, calm tone while keeping edges sharp and directional texture (hair, grain) directional; stronger and more painterly than `bilateral`. About 2 - 6 s per working image at the default radius 4 px; sharpness 8. [Comparison](images/kuwahara/kuwahara_compare.png) |
 
 **Example**: `-f grayscale -f "threshold:level=128,dither=floyd_steinberg" -f "gaussian_blur:radius=1.5"`
@@ -1322,9 +1326,11 @@ pen colours and pen widths stay in the reviewed SVG.
 - **Built-in**: one YAML file per machine in `src/penpath/presets/profiles/`;
   the profile name is the file name. `marlin_pen` (a 3D printer with a pen
   holder: Z lift, landing ramp, a pause to set each pen), `servo` (servo or
-  solenoid lift with `up_code`/`down_code`), `generic` (plain Z-lift plotter)
-  and `aquila` (a tested `marlin_pen` with measured numbers) ship today. Set up
-  your own machine with [MACHINES.md](MACHINES.md).
+  solenoid lift with `up_code`/`down_code`), `generic` (plain Z-lift plotter),
+  `aquila` (a tested `marlin_pen` with measured numbers) and `laser_grbl` (a
+  GRBL diode laser, one beam power per pen; untested on hardware, see
+  [LASER.md](LASER.md)) ship today. Set up your own machine with
+  [MACHINES.md](MACHINES.md).
 - **User**: `$XDG_CONFIG_HOME/penpath/profiles.yaml`, or
   `~/.config/penpath/profiles.yaml` when `XDG_CONFIG_HOME` is unset. One file
   holds several machines as a mapping; a user profile **overrides** a built-in
@@ -1421,6 +1427,9 @@ optional. `generic.yaml` is a smaller, complete profile.
 | `gcode.start` / `gcode.end` | Verbatim G-code written once at the top / bottom of the file. |
 | `gcode.layer_start` / `gcode.layer_end` | Verbatim G-code written before / after each layer's strokes. |
 | `pen_change.mode` | `each` changes before every used layer including the first; `between` skips the first; `none` never changes. Layers with no strokes are not used layers. |
+| `laser.s_max` | Laser profiles only: the `S` value for full power (GRBL `$30`), a positive integer; default `1000`. |
+| `laser.power_pct` | Laser profiles only: `[lightest, darkest]` beam power in percent of `s_max` (each above 0 and at most 100). Each layer burns between the two by its pen colour's lightness: black at `darkest`, white at `lightest`, an unknown colour at `darkest`. A power that rounds to `S0` is rejected. |
+| `laser.pens` | Laser profiles only: optional entries by layer (pen) name with `power_pct` and/or `draw_mm_s`, replacing the colour rule and `feed.draw_mm_s` for that layer. A laser profile needs `pen.up_code` (beam off) and a `pen.down_code` with `{power}`, and must not have Z heights or `z` pen-change steps. See [LASER.md](LASER.md). |
 | `pen_change.steps` | Ordered steps of one pen change. Each step has exactly one action: `z` (`up`, `down`, `touch`, `hover` or a number), `xy` (`touch` or `[x, y]`), `raw` (one verbatim G-code line), `message` (`M117`) or `pause` (`M0`, optionally with text). An optional `feed: travel\|draw\|z` selects the feed for `z` and `xy` moves: without it the move is `G0`, with it the move is `G1` at the profile's feed in mm/min. `z: touch\|hover` and `xy: touch` need the matching `pen` fields in the profile. |
 
 ### Placeholders
@@ -1430,7 +1439,10 @@ work in every `pen_change` text (`raw`, `message`, `pause`) and in all `gcode`
 code blocks (`start`, `end`, `layer_start`, `layer_end`). Code blocks also
 accept the profile's own scalars: `{z_up}`, `{z_down}`, `{z_touch}`,
 `{z_hover}`, `{feed_travel}`, `{feed_draw}`, `{feed_z}`, `{ramp_mm}` and
-`{lead_in_mm}`.
+`{lead_in_mm}`. A profile with a `laser` section adds, per layer, `{power}`
+(the `S` value), `{power_pct}` and `{s_max}`, also in `pen.up_code` /
+`pen.down_code`, and its `{feed_draw}` is the layer's own speed; using them
+without a `laser` section is a profile error.
 
 There are **no coordinate placeholders**: code blocks are verbatim machine-space
 G-code, so coordinates are literal numbers. Penpath-managed coordinates come

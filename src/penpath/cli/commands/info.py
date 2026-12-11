@@ -606,6 +606,38 @@ def info_filters(fmt: str) -> None:
                 "keep_image": "bool, false gives edges alone (default: true)",
             },
         },
+        "levels": {
+            "description": "Black and white points plus a mid-tone gamma",
+            "params": {
+                "black": "int 0-255, becomes black (default: 0)",
+                "white": "int 0-255, becomes white (default: 255)",
+                "gamma": "float 0.1-10, above 1 lightens mid-tones (default: 1.0)",
+            },
+        },
+        "curve": {
+            "description": "S-curve: more mid-tone contrast (negative: flatter)",
+            "params": {
+                "strength": "float -1 to 1 (default: 0.5)",
+                "midpoint": "float 0.05-0.95, brightness kept (default: 0.5)",
+            },
+        },
+        "channel_mix": {
+            "description": "Colour to grey with channel weights (put it first)",
+            "params": {
+                "filter": "red|orange|yellow|green|blue (replaces the weights)",
+                "red": "float -2 to 2 (default: 0.299)",
+                "green": "float -2 to 2 (default: 0.587)",
+                "blue": "float -2 to 2 (default: 0.114)",
+            },
+        },
+        "shadows_highlights": {
+            "description": "Open up dark regions, recover light ones, keep detail",
+            "params": {
+                "shadows": "float 0-1 (default: 0.3)",
+                "highlights": "float 0-1 (default: 0)",
+                "radius": "float 1-200, region size in pixels (default: 20)",
+            },
+        },
     }
 
     filter_data = []

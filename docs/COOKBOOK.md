@@ -57,6 +57,11 @@ penpath convert family.jpg -o family.svg --pfm flow_hatch --background-density 0
 
 # Sharpen before a line style for finer outlines (whiskers, hair):
 penpath convert photo.jpg -o lines.svg --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"
+# Tone before drawing: an S-curve, open shadows, levels, a red B&W filter
+penpath convert photo.jpg -o curve.svg --pfm pen_and_ink -f curve:strength=0.5
+penpath convert photo.jpg -o shadows.svg -f "shadows_highlights:shadows=0.6,radius=30"
+penpath convert photo.jpg -o levels.svg --no-auto-equalize -f "levels:black=30,white=220,gamma=1.3"
+penpath convert photo.jpg -o red.svg -f channel_mix:filter=red -f curve:strength=0.3
 # A kernel of your own: rows separated by ';', values by spaces
 penpath convert photo.jpg -o edges.svg --pfm contour -f "kernel:matrix=0 -1 0;-1 5 -1;0 -1 0"
 
