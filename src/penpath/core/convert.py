@@ -597,6 +597,9 @@ def _resolve_auto_mask(project: Project, report: Reporter) -> Project:
         for step in project.image.filters.steps
         if step.enabled and step.kwargs.get("mask") in MODELS
     }
+    density_subject = project.image.background_subject
+    if project.image.background_density < 1.0 and density_subject in MODELS:
+        subjects.add(density_subject)
     if not subjects:
         return project
     from penpath.core.image.cutout import auto_mask_path
@@ -611,6 +614,8 @@ def _resolve_auto_mask(project: Project, report: Reporter) -> Project:
     for step in resolved.image.filters.steps:
         if step.enabled and step.kwargs.get("mask") in paths:
             step.kwargs["mask"] = paths[step.kwargs["mask"]]
+    if resolved.image.background_subject in paths and resolved.image.background_density < 1.0:
+        resolved.image.background_subject = paths[resolved.image.background_subject]
     return resolved
 
 
@@ -709,11 +714,60 @@ def _generate_lines(
     report.start("Generating lines (PFM)")
     plan = _pfm_plan(project, flags.use_palette)
     pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
-    lines_by_pen = [
-        _draw_pen(img, index, pens, plan, project, flags.use_palette, pixels_per_mm)
-        for index, img in enumerate(filtered_by_pen)
-    ]
+    density = project.image.background_density
+    if density >= 1.0 or not filtered_by_pen:
+        lines_by_pen = [
+            _draw_pen(img, index, pens, plan, project, flags.use_palette, pixels_per_mm)
+            for index, img in enumerate(filtered_by_pen)
+        ]
+    else:
+        lines_by_pen = _draw_with_background_density(
+            filtered_by_pen, pens, plan, project, flags.use_palette, pixels_per_mm
+        )
     report.finish()
+    return lines_by_pen
+
+
+_DENSITY_SETTINGS = (HatchSettings, PatchHatchSettings, FlowHatchSettings)
+"""Styles whose line spacing follows the pen width, so ``background_density`` works."""
+
+
+def _draw_with_background_density(
+    filtered_by_pen: list[Image.Image],
+    pens: list[Pen],
+    plan: _PFMPlan,
+    project: Project,
+    use_palette: bool,
+    pixels_per_mm: float,
+) -> list[list[LineString]]:
+    """Draw the subject as usual and the background with fewer, wider-spaced lines.
+
+    The background pass draws with each pen ``1 / density`` times wider, so the
+    style spaces its lines further apart for the same tone; each pass keeps only
+    its own side of the subject mask.
+    """
+    from penpath.core.drawing.regions import split_by_mask
+    from penpath.core.image.cutout import MODELS, load_mask
+
+    if not isinstance(plan.settings, _DENSITY_SETTINGS):
+        raise ValueError(
+            "background_density works with the hatch, patch_hatch and flow_hatch styles, "
+            f"not {project.pfm.pfm_type}"
+        )
+    source = project.image.background_subject
+    if source in MODELS:  # pragma: no cover - convert resolves it first
+        raise ValueError(f"background_subject={source} was not resolved to a mask")
+    density = project.image.background_density
+    subject = load_mask(source, filtered_by_pen[0].size) >= 0.5
+    wide = [pen.model_copy(update={"width_mm": pen.width_mm / density}) for pen in pens]
+    lines_by_pen: list[list[LineString]] = []
+    for index, img in enumerate(filtered_by_pen):
+        front = _draw_pen(img, index, pens, plan, project, use_palette, pixels_per_mm)
+        back = _draw_pen(img, index, wide, plan, project, use_palette, pixels_per_mm)
+        lines_by_pen.append(
+            split_by_mask(front, subject, keep_subject=True)
+            + split_by_mask(back, subject, keep_subject=False)
+        )
     return lines_by_pen
 
 

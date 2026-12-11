@@ -68,6 +68,8 @@ _SKIPPED: dict[str, str] = {
     "penpath convert family.jpg -o family.svg --pfm flow_hatch -f soft_background:mask=people": (
         "downloads the 176 MB background-removal model"
     ),
+    "penpath convert family.jpg -o family.svg --pfm flow_hatch --background-density 0.5 "
+    "--background-subject people": ("downloads the 176 MB background-removal model"),
     "penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any": (
         "downloads the 179 MB background-removal model"
     ),
@@ -445,5 +447,13 @@ class TestReadmeCommandParsing:
     def test_skip_list_is_external_only_and_matches_the_readme(self) -> None:
         normalized = {_normalize(command) for command in _documented_commands()}
         assert set(_SKIPPED) <= normalized
-        words = ("jq", "depth", "cutout", "remove-background", "mask=people", "mask=any")
+        words = (
+            "jq",
+            "depth",
+            "cutout",
+            "remove-background",
+            "mask=people",
+            "mask=any",
+            "background-subject people",
+        )
         assert all(any(word in key for word in words) for key in _SKIPPED)

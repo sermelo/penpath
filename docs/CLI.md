@@ -48,6 +48,8 @@ penpath convert [OPTIONS] INPUT_PATH [OUTPUT_PATH]
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
 | `--filter NAME` | `-f` | — | Apply filter (repeatable: `-f grayscale -f threshold`). See **Filters** below. |
+| `--background-density FLOAT` | — | `1.0` | In (0.2, 1]: draw the background with fewer lines, e.g. `0.5` about half as many, tones kept (the background is drawn as if the pen were `1 / density` times wider, and each part is clipped at the subject's edge). Only `hatch`, `patch_hatch` and `flow_hatch`. Project file: `image.background_density`. |
+| `--background-subject any\|people\|PATH` | — | `any` | Where the subject is for `--background-density`: found with the cut-out model (`ml` extra, cached) or a mask file (transparency, or white = subject). Project file: `image.background_subject`. |
 | `--remove-background[=any]` | — | off | Remove the photo's background with a local model before drawing (optional `ml` extra, same models as `penpath cutout`): the people by default, `=any` for any main subject. The background becomes blank paper. |
 | `--no-auto-orient` | — | `false` | Skip EXIF rotation and keep the stored pixel orientation and size (same as `auto_orient: false` in a project file) |
 | `--auto-equalize` / `--no-auto-equalize` | — | `true` | Normalize the working image's luminance range (linear auto levels) once before drawing. Use `--no-auto-equalize` to keep the original tones. |
@@ -1165,6 +1167,8 @@ image:
   saturation: 1.0              # Lab chroma multiplier (0-3; 1.0 = off)
   palette_adapt: false         # choose the multiplier from image and palette
   palette_split: mix           # mix (inks blend) or nearest (one pen per pixel)
+  background_density: 1.0      # (0.2, 1]: fewer lines in the background (hatch styles)
+  background_subject: any      # any | people | mask file, for background_density
   filters:
     steps:
       - name: grayscale

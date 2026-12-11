@@ -402,6 +402,28 @@ so it saves no ink by itself; combine it with `strength`. Owl at `strength=0.4`:
 |:----------------------:|:--------------:|
 | ![Owl with a lighter background, contrast kept](images/gallery/soft_background_owl_s04.png) | ![Owl with a lighter, flat background](images/gallery/soft_background_owl_s04_flat.png) |
 
+### Or draw it with fewer lines
+
+`--background-density 0.5` keeps the background's tones but draws it with
+about half the lines: the background is drawn as if with a pen twice as wide,
+so `flow_hatch`, `patch_hatch` and `hatch` space their lines further apart.
+The subject comes from the cut-out model (`--background-subject any`, the
+default, or `people`; `ml` extra) or a mask file. The owl goes from 133 m to
+82 m of line:
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch --background-density 0.5
+```
+
+| `flow_hatch` as it is | `--background-density 0.5` |
+|:---------------------:|:--------------------------:|
+| ![Owl in flow_hatch with the branches](images/gallery/flow_hatch_owl.png) | ![Owl in flow_hatch with a sparser background](images/gallery/background_density_owl.png) |
+
+Unlike `soft_background` it doesn't change the picture, so it works the same
+whatever the style's tone mapping. With `patch_hatch` the background loses
+whole hatch layers rather than spacing them out. Much below 0.5 the lightest
+background tones can go blank; it combines with `soft_background`.
+
 `strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
 calmer. It works best with styles that draw absolute tone (`hatch`,
 `patch_hatch`, `flow_hatch`, `stipple`): `pen_and_ink` ranks tones within the
