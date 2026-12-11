@@ -19,7 +19,9 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    of direction.
 3. **Kind.** Small dark parts are filled solid (``solid``, ``solid_area``),
    very light ones stay paper (``blank``), busy texture with no direction is
-   scribbled (``busy``), the rest is hatched.
+   scribbled (``busy``), the rest is hatched. Calm parts (step 2, ``smooth``)
+   are hatched parts whose kind stays ``hatch``; ``smooth`` is a pseudo-kind
+   only for choosing a treatment (step 6).
 4. **Tone stays local.** Inside a part the hatch follows each pixel's darkness:
    the part's angle at ``levels[0]``, the same angle in between at
    ``levels[1]`` (twice as dense, same look), then the cross direction at
@@ -29,6 +31,24 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    ink on crossings and covers less paper than its length promises (#282).
 5. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
    lines as ``contour`` (``lines``).
+6. **Treatments.** ``treatments`` maps a kind (``hatch``, ``solid``, ``blank``,
+   ``scribble``, and the calm pseudo-kind ``smooth``, which wins over
+   ``hatch`` for calm parts) to another PFM (``PFM[:PRESET]``, with optional
+   ``@key=value,...`` settings overrides, e.g.
+   ``busy=flow_hatch, smooth=stipple@dot_density=2``). Parts with a treatment
+   are drawn by that style at the working resolution and clipped at the
+   part's border (``split_by_mask`` on the part's mask); the rest keep steps
+   3 - 4. Mapping a kind to ``regions`` itself is refused. The other style
+   gets its own tone from the whole image, clipped afterwards, so a flow
+   line can bend across a border and stops at it, and stipple dots are
+   sampled from the whole image's darkness. No mask in the mapping: the
+   built-in treatments are used, already clipped at the part border exactly
+   like an external style.
+7. **Built-in treatments.** ``busy=flow_hatch`` (fur and foliage follow the
+   form instead of a scribble) and ``smooth=stipple`` (sky and soft
+   backgrounds dotted). Both are built in, so they need no image file and
+   are already clipped. Any other mapping names a registered PFM and runs
+   it on the whole working image, then clips (step 6).
 
 Segmentation runs on the colour photo given by ``colour`` (``auto`` in
 ``penpath convert``); without one it runs on the grey image. Everything works
@@ -38,6 +58,7 @@ resolution.
 
 from __future__ import annotations
 
+import inspect as _inspect
 import math
 from dataclasses import dataclass
 from itertools import pairwise
@@ -59,6 +80,7 @@ from penpath.core.drawing.feature_lines import (
     smooth_path,
     xdog_mask,
 )
+from penpath.core.drawing.regions import split_by_mask
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -162,8 +184,22 @@ class RegionsSettings(BaseModel):
         Default 0.01.
     line_min : float
         Shortest feature line kept, in millimetres (>= 0). Default 3.
+    treatments : dict[str, str]
+        Hand parts of one kind to another PFM (#279): each key is a kind
+        (``hatch``, ``solid``, ``blank``, ``scribble``, or ``smooth`` for calm
+        parts, which wins over ``hatch``) and each value a
+        ``PFM[:PRESET][@key=value,...]`` style, e.g.
+        ``busy=flow_hatch, smooth=stipple@dot_density=2``. The style draws the
+        whole image at the working resolution and its strokes are clipped at
+        each part's border. Two built-ins need nothing else: ``busy`` with
+        ``flow_hatch`` (curved lines following the form, instead of a
+        scribble) and ``smooth`` with ``stipple`` (dots instead of calm
+        hatching). ``blank`` parts are normally left paper, so mapping them
+        is unusual. Empty (the default) keeps every part's own treatment.
+        Mapping a kind to ``regions`` itself is refused.
     seed : int | None
-        Random seed for the scribbles. None is non-deterministic. Default None.
+        Random seed for the scribbles and the treatment styles. None is
+        non-deterministic. Default None.
     """
 
     colour: str = "auto"
@@ -182,6 +218,7 @@ class RegionsSettings(BaseModel):
     lines: bool = True
     line_threshold: float = Field(default=0.01, gt=0.0, le=1.0)
     line_min: float = Field(default=3.0, ge=0.0, le=100.0)
+    treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
 
     @field_validator("levels")
@@ -193,6 +230,24 @@ class RegionsSettings(BaseModel):
             raise ValueError(f"each level must be in [0, 1]; got {value}")
         if any(later <= earlier for earlier, later in pairwise(value)):
             raise ValueError(f"levels must be strictly increasing; got {value}")
+        return value
+
+    @field_validator("treatments")
+    @classmethod
+    def _check_treatments(cls, value: dict[str, str]) -> dict[str, str]:
+        kinds = {"hatch", "solid", "blank", "scribble", "busy", "smooth"}
+        for kind, spec in value.items():
+            if kind not in kinds:
+                raise ValueError(
+                    f"treatments kind '{kind}' is unknown; use one of {sorted(kinds)} "
+                    "('busy' is the name for the scribble kind)"
+                )
+            if not spec.strip():
+                raise ValueError(f"treatments '{kind}' needs a PFM name")
+            if spec.strip().split("@", 1)[0].split(":", 1)[0].strip() == "regions":
+                raise ValueError(
+                    f"treatments '{kind}' cannot map to regions itself; name another PFM"
+                )
         return value
 
 
@@ -787,6 +842,134 @@ def _part_strokes(
     return [stroke + offset for stroke in local]
 
 
+def _treatment_kind(part: _Part) -> str:
+    """Kind a treatment is chosen by: a calm part is ``smooth``, else its kind."""
+    if part.smooth_group >= 0:
+        return "smooth"
+    return "busy" if part.kind == "scribble" else part.kind
+
+
+def _treatment_spec(settings: RegionsSettings, kind: str) -> str | None:
+    """Treatment spec for ``kind``, accepting ``busy`` as the scribble kind."""
+    if kind in settings.treatments:
+        return settings.treatments[kind]
+    if kind == "scribble":
+        return settings.treatments.get("busy")
+    return None
+
+
+def _parse_treatment_spec(spec: str) -> tuple[str, dict[str, object]]:
+    """Split ``PFM[:PRESET][@key=value,...]`` into the style id and its settings."""
+    style, _, extra = spec.partition("@")
+    overrides: dict[str, object] = {}
+    if extra.strip():
+        for entry in extra.split(","):
+            if "=" not in entry:
+                raise ValueError(f"treatment overrides need key=value; got '{entry}' in '{spec}'")
+            key, value = entry.split("=", 1)
+            overrides[key.strip()] = value.strip()
+    return style.strip(), overrides
+
+
+def _resolve_treatment(spec: str) -> tuple[str, BaseModel]:
+    """Resolve ``PFM[:PRESET]`` from a treatment spec to its type and settings."""
+    from penpath.core.drawing.registry import get_pfm, list_pfms
+    from penpath.presets.pfms import get_pfm_preset_by_id
+
+    style, _ = _parse_treatment_spec(spec)
+    if ":" in style:
+        try:
+            return get_pfm_preset_by_id(style)
+        except ValueError as e:
+            raise ValueError(f"treatment '{spec}': {e}") from e
+    if style in list_pfms():
+        _, model = get_pfm(style)
+        return style, model()
+    available = ", ".join(list_pfms())
+    raise ValueError(
+        f"treatment '{spec}': unknown PFM '{style}'. "
+        f"Use a registered PFM or PFM:PRESET id: {available}"
+    )
+
+
+def _draw_treatment(
+    spec: str,
+    working: Image.Image,
+    pixels_per_mm: float,
+    pen_width_mm: float,
+    seed: int | None,
+    colour_path: str,
+) -> list[LineString]:
+    """Draw the whole image with one treatment style, in working-image pixels.
+
+    The style is resolved like ``--pfm`` (a registered PFM or a
+    ``PFM:PRESET`` id, with the ``@key=value`` overrides on top); ``seed``
+    replaces its own seed when the spec sets none. A treatment that needs a
+    depth map (``relief``, ``pen_and_ink``) is refused here: it would need the
+    model's map, which ``regions`` cannot supply, and drawing it from the tone
+    alone would silently change its meaning. ``colour=auto`` on a nested
+    ``regions`` is refused by the settings validator, and every other
+    ``colour``/``depth``/``skin`` path setting is passed through untouched.
+    """
+    from penpath.core.drawing.registry import get_pfm
+
+    _, overrides = _parse_treatment_spec(spec)
+    pfm_type, settings = _resolve_treatment(spec)
+    if pfm_type == "regions":
+        raise ValueError(f"treatment '{spec}': regions cannot treat its own parts")
+    model_fields = type(settings).model_fields
+    for key in overrides:
+        if key not in model_fields:
+            raise ValueError(
+                f"treatment '{spec}': unknown setting '{key}' for {pfm_type}; "
+                f"use one of {sorted(model_fields)}"
+            )
+    if (
+        "depth" in model_fields
+        and str(getattr(settings, "depth", ""))
+        and not overrides.get("depth")
+    ):
+        raise ValueError(
+            f"treatment '{spec}': {pfm_type} needs a depth map; "
+            "pass depth=PATH in the treatment spec"
+        )
+    if pfm_type in ("relief", "pen_and_ink") and not overrides.get("depth"):
+        raise ValueError(
+            f"treatment '{spec}': {pfm_type} needs a depth map; "
+            "pass depth=PATH in the treatment spec or choose another style"
+        )
+    if "seed" in model_fields and "seed" not in overrides and seed is not None:
+        settings = settings.model_copy(update={"seed": seed})
+    if overrides:
+        from pydantic import ValidationError as _ValidationError
+
+        try:
+            settings = type(settings).model_validate({**settings.model_dump(), **overrides})
+        except _ValidationError as e:
+            raise ValueError(f"treatment '{spec}': {e}") from e
+    if getattr(settings, "depth", None) == "auto":
+        raise ValueError(
+            f"treatment '{spec}': depth=auto is resolved by `penpath convert`; "
+            "pass the depth map's path in the treatment spec"
+        )
+    if getattr(settings, "skin", None) == "auto":
+        raise ValueError(
+            f"treatment '{spec}': skin=auto is resolved by `penpath convert`; "
+            "pass the skin mask's path in the treatment spec"
+        )
+    if getattr(settings, "colour", None) == "auto":
+        settings = settings.model_copy(update={"colour": colour_path})
+    fn, _ = get_pfm(pfm_type)
+    parameters = _inspect.signature(fn).parameters
+    kwargs: dict[str, float] = {}
+    if "pixels_per_mm" in parameters:
+        kwargs["pixels_per_mm"] = pixels_per_mm
+    if "pen_width_mm" in parameters:
+        kwargs["pen_width_mm"] = pen_width_mm
+    result: list[LineString] = fn(working, settings, **kwargs)
+    return result
+
+
 def _feature_lines(
     darkness: NDArray[np.float64], settings: RegionsSettings
 ) -> list[NDArray[np.float64]]:
@@ -859,7 +1042,17 @@ def regions_strokes(
     spacing_px = max(2.0 * pen_px, settings.spacing * _GRID)
     paths: list[NDArray[np.float64]] = []
     for index, part in enumerate(described):
+        kind = _treatment_kind(part)
+        if _treatment_spec(settings, kind) is not None:
+            continue
+        if kind == "smooth" and _treatment_spec(settings, "hatch") is not None:
+            continue
         paths += _part_strokes(index, part, parts, tone, settings, spacing_px, pen_px, rng)
+
+    treated = _apply_treatments(
+        image, settings, parts, described, pixels_per_mm, pen_width_mm, scale
+    )
+    paths += treated
     if settings.lines:
         paths += _feature_lines(tone, settings)
 
@@ -871,6 +1064,65 @@ def regions_strokes(
         if isinstance(line, LineString) and line.length > 0.0:
             strokes.append(line)
     return strokes
+
+
+def _apply_treatments(
+    image: Image.Image,
+    settings: RegionsSettings,
+    parts: NDArray[np.intp],
+    described: list[_Part],
+    pixels_per_mm: float,
+    pen_width_mm: float,
+    scale: float,
+) -> list[NDArray[np.float64]]:
+    """Strokes of the parts handed to another PFM, clipped at each part's border.
+
+    A style runs once per kind it serves, on the whole working image, and is
+    then clipped to that kind's parts with :func:`split_by_mask`; parts it
+    treats get no built-in strokes. ``smooth`` (calm parts) wins over
+    ``hatch`` when both are mapped. The two built-ins are special only in
+    that they need no image file: ``busy`` with ``flow_hatch`` draws curved
+    lines instead of a scribble, ``smooth`` with ``stipple`` dots instead of
+    calm hatching; both are already clipped at the part border exactly like
+    an external style, on the full image's own tone.
+    """
+    if not settings.treatments:
+        return []
+    wanted: dict[str, list[int]] = {}
+    for index, part in enumerate(described):
+        kind = _treatment_kind(part)
+        if _treatment_spec(settings, kind) is not None:
+            wanted.setdefault(kind, []).append(index)
+        elif kind == "smooth" and _treatment_spec(settings, "hatch") is not None:
+            wanted.setdefault("hatch", []).append(index)
+    if not wanted:
+        return []
+    results: list[NDArray[np.float64]] = []
+    for kind in sorted(wanted):
+        spec = _treatment_spec(settings, kind)
+        assert spec is not None
+        style, _ = _parse_treatment_spec(spec)
+        treated = _draw_treatment(
+            spec, image, pixels_per_mm, pen_width_mm, settings.seed, settings.colour
+        )
+        union = np.isin(parts, wanted[kind])
+        for line in treated:
+            if style == "stipple" or style.startswith("stipple:"):
+                # Dots belong to the part their centre falls in; clipping a
+                # dash at the border would cut it in half.
+                xs, ys = np.asarray(line.coords).T
+                cx, cy = float(xs.mean()), float(ys.mean())
+                gx, gy = cx * scale, cy * scale
+                row = min(max(round(gy), 0), parts.shape[0] - 1)
+                col = min(max(round(gx), 0), parts.shape[1] - 1)
+                if parts[row, col] in wanted[kind]:
+                    results.append(np.asarray(line.coords, dtype=np.float64) * scale)
+                continue
+            results.extend(
+                np.asarray(piece.coords, dtype=np.float64) * scale
+                for piece in split_by_mask([line], union, keep_subject=True)
+            )
+    return results
 
 
 __all__ = [

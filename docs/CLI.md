@@ -446,6 +446,9 @@ penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth -s seed=42
 penpath convert photo.jpg -o crosshatch.svg --pfm hatch -s seed=42
 penpath convert photo.jpg -o patches.svg --pfm patch_hatch -s seed=42
 penpath convert photo.jpg -o flow.svg --pfm flow_hatch -s seed=42
+# Regions with per-kind treatments (#279): busy parts in flow_hatch, calm parts in stipple
+penpath convert photo.jpg -o regions.svg --pfm regions -s "treatments=busy=flow_hatch,smooth=stipple"
+
 # Engraving-style cross-hatching; a white background stays paper
 penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s skin=auto
 

@@ -321,7 +321,21 @@ def _coerce_setting_value(annotation: object, value_str: object, key: str) -> ob
             for arg, part in zip(tuple_args, parts, strict=True)
         )
 
+    if origin is dict:
+        return _parse_key_value_map(value_str)
+
     return value_str
+
+
+def _parse_key_value_map(value_str: str) -> dict[str, str]:
+    """Parse a ``key=value,key=value`` map, for settings such as ``treatments``."""
+    parsed: dict[str, str] = {}
+    for entry in (part.strip() for part in value_str.split(",") if part.strip()):
+        if "=" not in entry:
+            raise ValueError(f"expected key=value; got '{entry}'")
+        name, val = entry.split("=", 1)
+        parsed[name.strip()] = val.strip()
+    return parsed
 
 
 def resolve_pfm(
