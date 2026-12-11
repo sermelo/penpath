@@ -626,6 +626,26 @@ def _run_conversion(
     ),
 )
 @click.option(
+    "--background-density",
+    "background_density_opt",
+    type=click.FloatRange(0.2, 1.0),
+    default=None,
+    help=(
+        "Draw the background with fewer lines, e.g. 0.5 = half as many (hatch, patch_hatch, "
+        "flow_hatch); the subject comes from --background-subject"
+    ),
+)
+@click.option(
+    "--background-subject",
+    "background_subject_opt",
+    default=None,
+    metavar="any|people|PATH",
+    help=(
+        "Subject for --background-density: found with the cut-out model (any, the default, "
+        "or people; ml extra) or a mask file (transparency, or white = subject)"
+    ),
+)
+@click.option(
     "--palette-split",
     "palette_split_opt",
     type=click.Choice(["mix", "nearest"]),
@@ -727,6 +747,8 @@ def convert_cmd(
     key_layer_flag: bool | None,
     outline_method_opt: Literal["canny", "fdog"] | None,
     palette_split_opt: Literal["mix", "nearest"] | None,
+    background_density_opt: float | None,
+    background_subject_opt: str | None,
     remove_background_opt: Literal["people", "any"] | None,
     paper_spec: str | None,
     margin_spec: str | None,
@@ -829,6 +851,10 @@ def convert_cmd(
         project.image.remove_background = remove_background_opt
     if palette_split_opt is not None:
         project.image.palette_split = palette_split_opt
+    if background_density_opt is not None:
+        project.image.background_density = background_density_opt
+    if background_subject_opt is not None:
+        project.image.background_subject = background_subject_opt
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,
