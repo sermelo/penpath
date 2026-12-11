@@ -542,7 +542,14 @@ class TestInfoCommand:
 
         data = json.loads(result.output)
         rows = {row["name"]: row for row in data["profiles"]}
-        assert list(rows) == ["aquila", "generic", "marlin_pen", "servo", "shop_plotter"]
+        assert list(rows) == [
+            "aquila",
+            "generic",
+            "laser_grbl",
+            "marlin_pen",
+            "servo",
+            "shop_plotter",
+        ]
         assert "margin_mm" in rows["aquila"]
         assert rows["generic"]["source"] == "user"
         assert rows["generic"]["description"] == "My own generic machine"

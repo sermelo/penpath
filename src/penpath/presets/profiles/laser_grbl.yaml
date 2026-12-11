@@ -1,0 +1,54 @@
+# A diode laser engraver on GRBL (xTool, Ortur, Sculpfun, Atomstack, a laser
+# module on a CNC, ...) that burns each SVG layer as a grey: every pen of the
+# palette becomes one beam power (darker pen, more power), all in ONE job with
+# no pauses.
+# UNTESTED ON REAL HARDWARE: read docs/LASER.md and its safety section first.
+# A starting point: copy it with
+#   penpath info profile laser_grbl --as my_laser >> ~/.config/penpath/profiles.yaml
+# then set your bed size, s_max (GRBL $30) and the powers for your material.
+# GRBL must be in laser mode ($32=1): the beam then follows the moves and is
+# off during G0 travel. M4 (dynamic power) scales the power with the speed,
+# so corners and accelerations do not burn darker.
+version: 1
+name: laser_grbl
+description: GRBL diode laser, one power per layer in one job (template; untested on hardware)
+
+bed:
+  size_mm: [400.0, 400.0]        # your laser's work area
+  margin_mm: 0.0                 # the page starts at the origin; raise it to keep clear of clamps
+  page:
+    placement: fixed             # page lower-left at the machine origin
+    origin_mm: [0.0, 0.0]
+  invert_y: true                 # machine Y grows away from you; SVG Y grows down
+
+feed:
+  travel_mm_s: 100.0             # beam off
+  draw_mm_s: 20.0                # burn speed; a pen in laser.pens can set its own
+
+pen:
+  up_code: M5                    # beam off before every travel move
+  down_code: M4 S{power}         # beam on, dynamic power, this layer's power (S)
+
+laser:
+  s_max: 1000                    # GRBL $30: the S value for full power
+  power_pct: [15, 60]            # [lightest, darkest] pen: a black layer burns at 60 %,
+                                 # a grey one in between, by the pen colour's lightness
+  pens: {}                       # optional, per SVG layer name, for example:
+  #  stabilo_88_black: {power_pct: 70, draw_mm_s: 15.0}
+
+gcode:
+  comment_prefix: ";"
+  start: |
+    ; GRBL laser mode required: send $32=1 once before the first job
+    ; never leave the laser unattended; goggles for its wavelength on
+    G21
+    G90
+    M5
+  end: |
+    M5
+    G0 X0 Y0 F{feed_travel}
+  layer_start: "; layer {layer_index}/{layer_count} {pen}: power {power_pct}% (S{power}), F{feed_draw}"
+  layer_end: ""
+
+pen_change:
+  mode: none                     # one job: the power changes, nothing to swap

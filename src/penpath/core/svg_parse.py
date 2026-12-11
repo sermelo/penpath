@@ -685,19 +685,27 @@ def parse_svg_layers(svg_path: str | Path) -> list[GcodeLayer]:
     if not layers:
         if not strokes:
             return []
-        return [GcodeLayer(_default_pen_name(svg_path, strokes), _sorted_polylines(strokes))]
+        return [
+            GcodeLayer(
+                _default_pen_name(svg_path, strokes), _sorted_polylines(strokes), strokes[0].color
+            )
+        ]
 
-    groups: list[tuple[str, list[PenStroke]]] = []
+    groups: list[tuple[str, list[PenStroke], str | None]] = []
     unassigned = list(strokes)
     for layer_id, label in layers:
         layer_strokes = parse_svg_strokes(svg_path, layer=layer_id)
         for stroke in layer_strokes:
             if stroke in unassigned:
                 unassigned.remove(stroke)
-        groups.append((label, layer_strokes))
+        groups.append((label, layer_strokes, layer_strokes[0].color if layer_strokes else None))
     if unassigned:
-        groups[0] = (groups[0][0], unassigned + groups[0][1])
-    return [GcodeLayer(label, _sorted_polylines(layer_strokes)) for label, layer_strokes in groups]
+        label, first_strokes, color = groups[0]
+        groups[0] = (label, unassigned + first_strokes, color or unassigned[0].color)
+    return [
+        GcodeLayer(label, _sorted_polylines(layer_strokes), color)
+        for label, layer_strokes, color in groups
+    ]
 
 
 __all__ = [

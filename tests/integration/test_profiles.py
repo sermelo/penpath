@@ -60,7 +60,14 @@ generic:
         encoding="utf-8",
     )
 
-    assert list_profiles() == ["aquila", "generic", "marlin_pen", "servo", "shop_plotter"]
+    assert list_profiles() == [
+        "aquila",
+        "generic",
+        "laser_grbl",
+        "marlin_pen",
+        "servo",
+        "shop_plotter",
+    ]
 
     shop = load_profile("shop_plotter")
     assert shop.bed.size_mm == (300.0, 210.0)
@@ -74,7 +81,8 @@ generic:
     assert overridden.bed.size_mm == (400.0, 300.0)
 
     with pytest.raises(
-        UnknownProfileError, match="Available: aquila, generic, marlin_pen, servo, shop_plotter"
+        UnknownProfileError,
+        match="Available: aquila, generic, laser_grbl, marlin_pen, servo, shop_plotter",
     ):
         load_profile("missing_machine")
 

@@ -20,6 +20,7 @@ from penpath.core.output.gcode import (
     frame_polyline,
     lead_in_mm,
     page_origin_mm,
+    pen_darkness,
     place_page,
     usable_area,
 )
@@ -47,6 +48,7 @@ __all__ = [
     "lead_in_mm",
     "optimize_with_vpype",
     "page_origin_mm",
+    "pen_darkness",
     "place_page",
     "usable_area",
     "write_penpath_svg",
