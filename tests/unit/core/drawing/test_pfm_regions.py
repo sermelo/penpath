@@ -8,12 +8,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 from click.testing import CliRunner
+from numpy.typing import NDArray
 from PIL import Image, ImageDraw
 from pydantic import ValidationError
 from shapely import LineString
 
 from penpath.cli.main import main
 from penpath.core.drawing.pfm_regions import (
+    PALETTE_ANGLE_STEP_DEG,
     RegionsSettings,
     _covered,
     _Part,
@@ -25,6 +27,7 @@ from penpath.core.drawing.pfm_regions import (
     peak_direction,
     regions_strokes,
     scribble_in_mask,
+    with_angle_offset,
 )
 from penpath.core.drawing.registry import get_pfm, list_pfms
 
@@ -243,6 +246,108 @@ def test_scribble_stays_in_its_mask_with_about_the_asked_ink() -> None:
     for stroke in strokes:
         assert stroke[:, 0].min() >= 18 and stroke[:, 0].max() <= 82
         assert stroke[:, 1].min() >= 18 and stroke[:, 1].max() <= 82
+
+
+def _rect_image() -> Image.Image:
+    """One mid-dark rectangle: a single hatch part at a known tone."""
+    image = Image.new("L", (300, 300), 255)
+    ImageDraw.Draw(image).rectangle((40, 40, 259, 259), fill=90)
+    return image
+
+
+def _ink_mask(strokes: list[LineString], size: tuple[int, int]) -> NDArray[np.bool_]:
+    """Rasterise strokes at a 2 px pen width into a boolean ink mask."""
+    canvas = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(canvas)
+    for stroke in strokes:
+        if len(stroke.coords) >= 2:
+            draw.line(list(stroke.coords), fill=255, width=2)
+    return np.asarray(canvas) > 0
+
+
+def _chance_ratio(first: NDArray[np.bool_], second: NDArray[np.bool_]) -> float:
+    """Observed shared ink over what independent drawing would give, in-image."""
+    observed = float(np.logical_and(first, second).sum())
+    expected = float(first.sum()) * float(second.sum()) / first.size
+    return observed / expected if expected > 0 else 0.0
+
+
+def test_angle_offset_step_matches_hatch() -> None:
+    assert PALETTE_ANGLE_STEP_DEG == 30.0
+
+
+def test_with_angle_offset_rotates_without_mutating() -> None:
+    settings = RegionsSettings(colour="", seed=3)
+    rotated = with_angle_offset(settings, 30.0, 0.25)
+    assert rotated.angle_offset == pytest.approx(30.0)
+    assert rotated.phase == pytest.approx(0.25)
+    assert settings.angle_offset == 0.0
+    assert settings.phase == 0.0
+    assert rotated.spacing == settings.spacing
+    assert rotated.levels == settings.levels
+
+
+def test_with_angle_offset_wraps_modulo_180_and_phase() -> None:
+    settings = RegionsSettings(colour="", seed=3)
+    assert with_angle_offset(settings, 180.0).angle_offset == pytest.approx(0.0)
+    assert with_angle_offset(settings, 390.0).angle_offset == pytest.approx(30.0)
+    assert with_angle_offset(settings, 0.0, 1.25).phase == pytest.approx(0.25)
+
+
+def test_angle_offset_zero_draws_the_same_strokes() -> None:
+    image = _rect_image()
+    base = RegionsSettings(colour="", seed=3, lines=False)
+    same = [s.wkt for s in _draw(image, seed=3)]
+    assert same == [s.wkt for s in _draw(image, seed=3)]
+    assert [
+        s.wkt for s in regions_strokes(image, with_angle_offset(base, 0.0), PX_PER_MM, PEN)
+    ] == same
+
+
+def test_angle_offset_rotates_hatch_lines() -> None:
+    """A 30-degree offset turns every long stroke by about 30 degrees."""
+    image = _rect_image()
+    base = _draw(image)
+    rotated = regions_strokes(
+        image,
+        with_angle_offset(RegionsSettings(colour="", seed=3, lines=False), 30.0),
+        PX_PER_MM,
+        PEN,
+    )
+    base_angles = [_angle(s) for s in base if s.length > 20.0]
+    rotated_angles = [_angle(s) for s in rotated if s.length > 20.0]
+    assert base_angles and rotated_angles
+
+    # The dominant direction of the rotated drawing sits ~30 degrees away.
+    def dominant(angles: list[float]) -> float:
+        hist = np.bincount((np.asarray(angles) * 2).astype(int) % 360, minlength=360)
+        return float(hist.argmax()) / 2.0
+
+    assert _gap(dominant(rotated_angles), (dominant(base_angles) + 30.0) % 180.0) < 5.0
+
+
+def test_same_angle_pens_interleave_instead_of_overlapping() -> None:
+    """Pens 180 degrees apart share an angle; a quarter phase separates them.
+
+    Measured on the same image: identical settings overlap far above chance
+    (they are the same tracks), while the interleaved pair is at chance.
+    """
+    image = _rect_image()
+    base = RegionsSettings(colour="", seed=3, lines=False)
+    first = _ink_mask(regions_strokes(image, base, PX_PER_MM, PEN), image.size)
+    identical = _ink_mask(regions_strokes(image, base, PX_PER_MM, PEN), image.size)
+    interleaved = _ink_mask(
+        regions_strokes(image, with_angle_offset(base, 180.0, 0.25), PX_PER_MM, PEN),
+        image.size,
+    )
+    shifted = _ink_mask(
+        regions_strokes(image, with_angle_offset(base, 30.0), PX_PER_MM, PEN),
+        image.size,
+    )
+    assert _chance_ratio(first, identical) > 2.5
+    assert _chance_ratio(first, interleaved) < 1.8
+    assert _chance_ratio(first, shifted) < 2.2
+    assert _chance_ratio(first, interleaved) < _chance_ratio(first, identical)
 
 
 def _square_mask() -> tuple[np.ndarray, np.ndarray]:

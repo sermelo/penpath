@@ -41,6 +41,7 @@ from penpath.core.drawing.pfm_hatch import (
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings, with_layer_angle_offset
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
 from penpath.core.drawing.pfm_regions import RegionsSettings
+from penpath.core.drawing.pfm_regions import with_angle_offset as regions_with_angle_offset
 from penpath.core.drawing.pfm_relief import ReliefSettings
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_spiral import SpiralSettings
@@ -781,6 +782,17 @@ def _draw_pen(
             pen_settings = with_layer_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
         elif use_palette and isinstance(pen_settings, FlowHatchSettings):
             pen_settings = flow_with_angle_offset(pen_settings, index * PALETTE_ANGLE_STEP_DEG)
+        elif use_palette and isinstance(pen_settings, RegionsSettings):
+            # Regions derives each part's angle from the image, so rotate every
+            # part by the step and phase-shift the lines. Six 30-degree steps
+            # cycle through 180 degrees, so the seventh pen lands back on the
+            # first pen's angle; a quarter-spacing phase puts its lines midway
+            # between the first pen's dense pair instead of on top of them.
+            pen_settings = regions_with_angle_offset(
+                pen_settings,
+                index * PALETTE_ANGLE_STEP_DEG,
+                0.25 * ((index // 6) % 2) + (index % 6) / 24.0,
+            )
         pfm_kwargs = {
             "pixels_per_mm": pixels_per_mm,
             "pen_width_mm": pens[index].width_mm,
