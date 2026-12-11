@@ -27,6 +27,7 @@ from penpath.core.image.filters import (
     soft_background,
     threshold,
     tone_range,
+    vignette,
 )
 from penpath.core.image.kernel import kernel
 from penpath.core.image.smooth import guided
@@ -69,6 +70,7 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "shadows_highlights": shadows_highlights,
     "guided": guided,
     "denoise": denoise,
+    "vignette": vignette,
 }
 
 

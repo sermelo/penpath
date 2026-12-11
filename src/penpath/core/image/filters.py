@@ -747,6 +747,177 @@ def depth_fade(
     return _on_luminance(image, transform)
 
 
+class VignetteMode(StrEnum):
+    """Where the vignette fade builds up."""
+
+    EDGES = "edges"
+    BOTTOM = "bottom"
+    SUBJECT = "subject"
+
+
+def _vignette_falloff(
+    shape: tuple[int, int],
+    mode: VignetteMode,
+    inner: float,
+    outer: float,
+    power: float,
+    subject: NDArray[np.float64] | None,
+) -> NDArray[np.float64]:
+    """Fade amount 0 (kept) to 1 (fully faded) per pixel, inside ``[inner, outer]``."""
+    height, width = shape
+    if mode is VignetteMode.BOTTOM:
+        distance = np.linspace(0.0, 1.0, height)[:, None] * np.ones((1, width))
+    elif mode is VignetteMode.EDGES:
+        rows, cols = np.mgrid[0:height, 0:width]
+        distance = np.maximum(
+            np.abs(cols / max(width - 1, 1) - 0.5) * 2.0,
+            np.abs(rows / max(height - 1, 1) - 0.5) * 2.0,
+        )
+    else:
+        if subject is None:
+            raise ValueError("vignette mode=subject needs a mask or a depth map")
+        # Distance from the subject, normalised by the image diagonal so that
+        # inner/outer mean the same thing on every picture size. Inside the
+        # subject the distance is 0; just outside it grows from 0, so the ramp
+        # (not a hard mask cut) decides where the fade starts. A soft mask
+        # edge is kept soft by blending in (1 - subject) over a short reach.
+        from scipy import ndimage
+
+        inside = subject >= 0.5
+        if inside.all():
+            distance = np.zeros(shape)
+        elif not inside.any():
+            distance = np.ones(shape)
+        else:
+            away = ndimage.distance_transform_edt(~inside) / max(
+                float(np.hypot(height, width)), 1.0
+            )
+            distance = np.maximum(away, (1.0 - subject) * 0.05)
+            distance = np.where(inside, 0.0, distance)
+    ramp = np.clip((distance - inner) / (outer - inner), 0.0, 1.0)
+    return ramp**power
+
+
+def vignette(
+    image: Image.Image,
+    mode: VignetteMode | str = VignetteMode.EDGES,
+    strength: float = 0.8,
+    inner: float = 0.35,
+    outer: float = 0.85,
+    power: float = 1.0,
+    mask: str = "",
+    depth: str = "",
+    floor: float = 0.0,
+) -> Image.Image:
+    """Leave detail out on purpose: fade tone to the edges, bottom, or away from the subject.
+
+    Hand drawings leave things out: a reference facade may leave its lower floor
+    as a few lines while the upper floor is fully hatched. This filter lightens
+    darkness gradually so the drawing style draws fewer, sparser marks there
+    (with an absolute-tone style such as ``hatch`` the marks also get shorter),
+    while the kept area is untouched. Unlike :func:`soft_background` (a mask
+    split, abrupt at the subject edge unless blurred) and :func:`depth_fade`
+    (far vs near by depth), the fade is a *distance* ramp: ``inner`` is where it
+    starts, ``outer`` where it reaches full ``strength``.
+
+    Darkness ``d`` is blended by ``falloff`` (0 inside ``inner``, 1 beyond
+    ``outer``) towards ``floor + (1 - floor) * (1 - strength) * d``, so the kept
+    zone is untouched, the fully faded zone at ``strength=1, floor=0`` is blank
+    paper, and a small ``floor`` (about 0.1 - 0.2) instead keeps a light sparse
+    texture there.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    mode : VignetteMode | str
+        ``edges`` (default): distance from the centre, 0 at the centre and 1 at
+        the nearest edge, so the fade forms a rectangular vignette.
+        ``bottom``: ``0`` at the top to ``1`` at the bottom (unfinished lower
+        floor). ``subject``: distance from the subject, from ``mask`` or
+        ``depth`` (exactly one, like :func:`soft_background`); the distance is
+        normalised by the image diagonal, so ``inner``/``outer`` are fractions
+        of the diagonal here, not of the picture width/height.
+    strength : float
+        How much the fully faded zone lightens, 0 - 1 (default 0.8; 1 with
+        ``floor=0`` is blank paper).
+    inner : float
+        Distance where the fade starts, in [0, 1) (default 0.35). For
+        ``edges``/``bottom`` it is a fraction of the picture; for ``subject``
+        a fraction of the diagonal.
+    outer : float
+        Distance where the fade reaches ``strength``, in (0, 1] and greater
+        than ``inner`` (default 0.85).
+    power : float
+        Ramp shape, in (0, 5] (default 1 = linear; below 1 fades faster at
+        first, above 1 stays fuller longer then drops).
+    mask : str
+        Subject mask file for ``mode=subject`` (white = subject), or ``people``
+        / ``any`` in ``penpath convert``. Ignored for other modes.
+    depth : str
+        Depth map file for ``mode=subject`` (near = white, split like
+        :func:`depth_fade`), or ``auto`` in ``penpath convert``. Ignored for
+        other modes.
+    floor : float
+        Lowest darkness kept in the faded zone, 0 - 0.5 (default 0).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The faded image, same mode.
+
+    Raises
+    ------
+    ValueError
+        If a parameter is out of range, the mode is unknown, or
+        ``mode=subject`` has neither or both of ``mask`` and ``depth``.
+    """
+    if isinstance(mode, str):
+        try:
+            mode = VignetteMode(mode)
+        except ValueError as error:
+            raise ValueError(
+                f"vignette mode must be one of {[m.value for m in VignetteMode]}, got {mode!r}"
+            ) from error
+    if not 0.0 <= strength <= 1.0:
+        raise ValueError(f"strength must be in [0, 1], got {strength}")
+    if not 0.0 <= inner < 1.0:
+        raise ValueError(f"inner must be in [0, 1), got {inner}")
+    if not 0.0 < outer <= 1.0 or outer <= inner:
+        raise ValueError(f"outer must be in (inner, 1], got {outer} with inner {inner}")
+    if not 0.0 < power <= 5.0:
+        raise ValueError(f"power must be in (0, 5], got {power}")
+    if not 0.0 <= floor <= 0.5:
+        raise ValueError(f"floor must be in [0, 0.5], got {floor}")
+    subject: NDArray[np.float64] | None = None
+    if mode is VignetteMode.SUBJECT:
+        if bool(mask) == bool(depth):
+            raise ValueError(
+                "vignette mode=subject needs exactly one subject source: "
+                "vignette:mode=subject,mask=PATH (or people/any) or "
+                "vignette:mode=subject,depth=PATH (or auto)"
+            )
+        if mask:
+            from penpath.core.image.cutout import load_mask
+
+            subject = load_mask(mask, image.size)
+        else:
+            from penpath.core.image.depth import load_depth, subject_mask
+
+            subject = subject_mask(load_depth(depth, image.size))
+    falloff = _vignette_falloff((image.height, image.width), mode, inner, outer, power, subject)
+
+    def transform(gray: Image.Image) -> Image.Image:
+        darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+        # Blend by the falloff itself (not a hard switch), so the floor lift
+        # grows in gradually and the kept zone stays exactly untouched.
+        fully_faded = floor + (1.0 - floor) * (1.0 - strength) * darkness
+        faded = (1.0 - falloff) * darkness + falloff * fully_faded
+        return Image.fromarray(np.clip(np.rint((1.0 - faded) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
 def soft_background(
     image: Image.Image,
     mask: str = "",

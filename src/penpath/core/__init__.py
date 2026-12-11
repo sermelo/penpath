@@ -86,6 +86,7 @@ from penpath.core.image import (
     PaletteMatch,
     PalettePenShare,
     UnsupportedFormatError,
+    VignetteMode,
     WorkingResolution,
     adapt_saturation,
     apply_working_resolution,
@@ -117,6 +118,7 @@ from penpath.core.image import (
     separate_palette,
     threshold,
     tone_range,
+    vignette,
 )
 from penpath.core.likeness import (
     compute_edge_likeness,
@@ -343,6 +345,7 @@ __all__ = [
     "TrianglesSettings",
     "UnknownProfileError",
     "UnsupportedFormatError",
+    "VignetteMode",
     "WorkingResolution",
     "adapt_saturation",
     "apply_working_resolution",
@@ -452,6 +455,7 @@ __all__ = [
     "triangles_strokes",
     "tsp_strokes",
     "usable_area",
+    "vignette",
     "with_angle_offset",
     "with_layer_angle_offset",
     "with_margin_mm",

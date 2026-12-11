@@ -592,6 +592,19 @@ def info_filters(fmt: str) -> None:
                 "floor": "float 0-0.5, lowest background darkness (default: 0)",
             },
         },
+        "vignette": {
+            "description": "Fade tone to the edges, bottom or away from the subject",
+            "params": {
+                "mode": "edges|bottom|subject (default: edges)",
+                "strength": "float 0-1 (default: 0.8)",
+                "inner": "float 0-1, where the fade starts (default: 0.35)",
+                "outer": "float inner-1, where it is full (default: 0.85)",
+                "power": "float (0, 5], ramp shape (default: 1.0)",
+                "mask": "subject mode: PATH, people or any",
+                "depth": "subject mode: depth map PATH or auto (instead of mask)",
+                "floor": "float 0-0.5, lowest faded darkness (default: 0)",
+            },
+        },
         "kernel": {
             "description": "Convolution kernel: sharpen, edges, relief, motion blur or a matrix",
             "params": {
