@@ -246,6 +246,14 @@ choosing one silently. Without `--palette`, the default single pen draws the
 whole image and produces a single layer, exactly as before. The library helper
 behind both paths is `penpath.core.order_pens_for_drawing(pens)`.
 
+With the `hatch`, `patch_hatch`, `flow_hatch` and `regions` PFMs, each pen's
+hatching is also turned by `index * 30` degrees (its position in the palette,
+modulo 180) so colour layers do not sit exactly on top of one another.
+`regions` additionally shifts its lines by a fraction of the spacing, so a
+pen that wraps back onto an earlier pen's angle interleaves between its
+lines instead of overlapping them. Segmentation stays shared; a single pen
+keeps the original directions.
+
 A final **key layer** traces the working colour image's edges once, after paper
 masking and saturation and before palette separation, and draws them on top of
 the colour layers in one black layer. It is on by default in palette mode (more
