@@ -50,6 +50,9 @@ _MIN_GRID = 5.0
 _DARKNESS_BLUR_MM = 1.0
 """Blur of the darkness that weights the edges, in millimetres."""
 _TENSOR_BLUR_MM = 0.6
+_BUSY_BLUR_MM = 1.5
+"""Window over which ``busy`` measures how consistent the edge direction is."""
+_BUSY_EXPONENT = 3.0
 """Blur of the structure tensor that gives the edge direction, in millimetres."""
 _DIRECTION_MEMORY_MM = 5.0
 """Low-pass length of the stroke direction: the edge direction is followed with
@@ -98,6 +101,14 @@ class EdgeSketchSettings(BaseModel):
         Equalise contrast locally (CLAHE) first, as img2plot does, so edges
         in light areas get strokes too. Busier; off by default so the darkness
         weighting keeps light areas open. Default False.
+    busy : float
+        Thin out strokes on busy texture (feathers, fur, foliage, stone), 0 -
+        1. Edges are weighted by how consistent their direction is over about
+        1.5 mm (structure-tensor coherence): an outline keeps its weight,
+        criss-crossing texture loses it. 0 (default) is off; 0.5 calms
+        feathers and leaves; 1 keeps little more than outlines. Also thins
+        wanted texture (stone, small facial features), so it stays off by
+        default.
     seed : int | None
         Random seed that breaks ties between equally strong edges. None is
         non-deterministic only for such ties. Default None.
@@ -111,6 +122,7 @@ class EdgeSketchSettings(BaseModel):
     continue_ratio: float = Field(default=0.1, ge=0.0, lt=1.0)
     blur: float = Field(default=0.25, ge=0.0, le=10.0)
     local_contrast: bool = False
+    busy: float = Field(default=0.0, ge=0.0, le=1.0)
     seed: int | None = None
 
     @model_validator(mode="after")
@@ -139,7 +151,7 @@ def _prepared(image: Image.Image, settings: EdgeSketchSettings, grid: float) -> 
 
 
 def edge_fields(
-    light: NDArray[np.float64], grid: float
+    light: NDArray[np.float64], grid: float, busy: float = 0.0
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Return importance and the unit edge direction ``(tx, ty)`` per pixel.
 
@@ -149,6 +161,9 @@ def edge_fields(
         Prepared lightness, 0 black to 1 white.
     grid : float
         Pixels per millimetre of ``light``.
+    busy : float
+        0 - 1: how much importance falls where the edge direction is not
+        consistent (texture); see :class:`EdgeSketchSettings`.
 
     Returns
     -------
@@ -166,6 +181,13 @@ def edge_fields(
     jxy = ndimage.gaussian_filter(gx * gy, sigma)
     # The gradient orientation; the edge runs at right angles to it.
     theta = 0.5 * np.arctan2(2.0 * jxy, jxx - jyy)
+    if busy > 0.0:
+        wide = _BUSY_BLUR_MM * grid
+        bxx = ndimage.gaussian_filter(gx * gx, wide)
+        byy = ndimage.gaussian_filter(gy * gy, wide)
+        bxy = ndimage.gaussian_filter(gx * gy, wide)
+        coherence = np.sqrt((bxx - byy) ** 2 + 4.0 * bxy**2) / (bxx + byy + 1e-12)
+        importance = importance * np.clip(coherence, 0.0, 1.0) ** (_BUSY_EXPONENT * busy)
     return importance, -np.sin(theta), np.cos(theta)
 
 
@@ -320,7 +342,7 @@ def edge_sketch_strokes(
     fine = image.convert("L")
     if size != fine.size:
         fine = fine.resize(size, PILImage.Resampling.BICUBIC)
-    importance, tx, ty = edge_fields(_prepared(fine, settings, grid), grid)
+    importance, tx, ty = edge_fields(_prepared(fine, settings, grid), grid, settings.busy)
     limit = np.array([image.width - 1.0, image.height - 1.0])
     strokes: list[LineString] = []
     for path in grow_strokes(importance, (tx, ty), settings, grid):

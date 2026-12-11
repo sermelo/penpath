@@ -34,6 +34,8 @@ draw kernel_contour_cat "$SRC/cat.jpg" --pfm contour:portrait -f "kernel:name=un
 draw stipple_lake "$REF/photo.jpg" --pfm stipple --paper 297x210
 draw edge_sketch_cat "$SRC/cat.jpg" --pfm edge_sketch
 draw edge_sketch_cathedral "$SRC/cathedral.jpg" --pfm edge_sketch --paper 297x210
+draw edge_sketch_owl "$SRC/owl.jpg" --pfm edge_sketch
+draw edge_sketch_owl_busy "$SRC/owl.jpg" --pfm edge_sketch -s busy=0.5
 draw spiral_sawtooth_cat "$SRC/cat.jpg" --pfm spiral_sawtooth
 draw patch_hatch_owl "$SRC/owl.jpg" --pfm patch_hatch
 draw tsp_astronaut "$REF/face.jpg" --pfm tsp
