@@ -49,9 +49,11 @@ penpath convert [OPTIONS] INPUT_PATH [OUTPUT_PATH]
 |--------|-------|---------|-------------|
 | `--filter NAME` | `-f` | — | Apply filter (repeatable: `-f grayscale -f threshold`). See **Filters** below. |
 | `--background-density FLOAT` | — | `1.0` | In (0.2, 1]: draw the background with fewer lines, e.g. `0.5` about half as many, tones kept (the background is drawn as if the pen were `1 / density` times wider, and each part is clipped at the subject's edge). Only `hatch`, `patch_hatch` and `flow_hatch`. Project file: `image.background_density`. |
-| `--background-subject any\|people\|PATH` | — | `any` | Where the subject is for `--background-density`, `--background-pfm` and `--background-gap`: found with the cut-out model (`ml` extra, cached) or a mask file (transparency, or white = subject). Project file: `image.background_subject`. |
+| `--background-subject any\|people\|PATH` | — | `any` | Where the subject is for `--background-density`, `--background-pfm`, `--background-gap`, `--background-pen` and `--subject-outline`: found with the cut-out model (`ml` extra, cached) or a mask file (transparency, or white = subject). Project file: `image.background_subject`. |
 | `--background-pfm PFM[:PRESET]` | — | — | Draw the background in another style, with its default settings or a preset (e.g. `stipple`, `flow_hatch:single`); the subject keeps the main style. With `--background-density`, the density applies to this style |
 | `--background-gap MM` | — | `0` | Leave this many mm of paper blank between the subject and the background (0 - 20) |
+| `--background-pen PEN` | — | — | Draw the background with this pen (preset or `WIDTH[,COLOR]`) as its own layer, e.g. a lighter colour so the subject stands out; a pen change between the layers. With `--background-density` the density applies to this pen's width. One pen only (not with `--palette`). Project file: `background_pen` |
+| `--subject-outline` | — | off | Draw the subject's smoothed silhouette (from `--background-subject`) with the main pen; outlines under 10 mm are left out. Project file: `image.subject_outline` |
 | `--upscale[=always]` | — | off | Enlarge the photo 4x with a local model first (optional `ml` extra, same model as `penpath upscale`), only when it is smaller than the working resolution; `=always` every time (photos up to 2 MP). The drawing keeps its size on paper. Project file: `image.upscale: auto\|always`. |
 | `--remove-background[=any]` | — | off | Remove the photo's background with a local model before drawing (optional `ml` extra, same models as `penpath cutout`): the people by default, `=any` for any main subject. The background becomes blank paper. |
 | `--no-auto-orient` | — | `false` | Skip EXIF rotation and keep the stored pixel orientation and size (same as `auto_orient: false` in a project file) |
@@ -1203,6 +1205,7 @@ image:
   background_subject: any      # any | people | mask file, for the background_* keys
   background_pfm: null         # PFM[:PRESET] for the background (null = main style)
   background_gap: 0.0          # mm of blank paper between subject and background
+  subject_outline: false       # draw the subject's silhouette with the main pen
   filters:
     steps:
       - name: grayscale
@@ -1225,6 +1228,12 @@ pen:
   name: fine
   width_mm: 0.3
   color: "#000000"
+
+# Optional, with `pen` only: the background (image.background_subject) in its own pen and layer
+# background_pen:
+#   name: grey
+#   width_mm: 0.3
+#   color: "#8a8a8a"
 
 # Instead of `pen`, use a built-in palette:
 # palette: stabilo_88

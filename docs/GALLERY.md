@@ -469,6 +469,23 @@ background, a white halo that separates them (it works on its own too):
 |:--------------------------:|:----------------------------------------------:|
 | ![Owl in flow_hatch with a sparser background](images/gallery/background_density_owl.png) | ![Owl in flow_hatch with a white band round it](images/gallery/background_gap_owl.png) |
 
+### Or with another pen, and an outline
+
+`--background-pen` draws the background with a second pen, in its own SVG
+layer (a pen change on the plotter), for example a grey or a light colour
+behind a black subject. `--subject-outline` draws the subject's smoothed
+silhouette with the main pen, which closes the edge after a gap. Both work
+with one pen (`--pen`), not with `--palette`:
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch --background-pen "0.3,#8a8a8a" --background-density 0.5
+penpath convert owl.jpg -o owl.svg --pfm flow_hatch --background-pen "0.3,#8a8a8a" --background-density 0.5 --background-gap 2 --subject-outline
+```
+
+| `--background-pen "0.3,#8a8a8a" --background-density 0.5` | `... --background-gap 2 --subject-outline` |
+|:----------------------------------------------------------:|:------------------------------------------:|
+| ![Owl in black flow_hatch on a grey background](images/gallery/background_pen_owl.png) | ![Owl outlined, with a white band and a grey background](images/gallery/subject_outline_owl.png) |
+
 `strength` (default 0.5) sets how much lighter, `blur` (default 3 px) how much
 calmer. It works best with styles that draw absolute tone (`hatch`,
 `patch_hatch`, `flow_hatch`, `stipple`): `pen_and_ink` ranks tones within the

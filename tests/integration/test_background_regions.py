@@ -169,3 +169,87 @@ def test_background_gap_leaves_a_blank_band(tmp_path: Path) -> None:
     left, right = _lengths(gap)
     assert left > 0.0
     assert right > 0.0
+
+
+def _layer_lengths(svg: Path) -> dict[str, tuple[float, float]]:
+    """Left/right drawn length per Inkscape layer label."""
+    import xml.etree.ElementTree as ET
+
+    labels = [
+        g.get("{http://www.inkscape.org/namespaces/inkscape}label")
+        for g in ET.parse(svg).getroot().iter("{http://www.w3.org/2000/svg}g")
+        if g.get("{http://www.inkscape.org/namespaces/inkscape}groupmode") == "layer"
+    ]
+    left_half = box(-1.0, -1.0, 80.0, 1000.0)
+    out: dict[str, tuple[float, float]] = {}
+    for label in labels:
+        assert label is not None
+        left = right = 0.0
+        for stroke in parse_svg_strokes(svg, layer=label):
+            if stroke.pen_up or len(stroke.polyline) < 2:
+                continue
+            line = LineString(stroke.polyline)
+            inside = line.intersection(left_half).length
+            left += inside
+            right += line.length - inside
+        out[label] = (left, right)
+    return out
+
+
+def test_background_pen_draws_the_background_as_its_own_layer(tmp_path: Path) -> None:
+    svg = _convert(tmp_path, "pen", "--pfm", "hatch", "--background-pen", "0.3,#8a8a8a")
+    layers = _layer_lengths(svg)
+    assert set(layers) == {"fine", "0.3-#8a8a8a"}
+    subject_left, subject_right = layers["fine"]
+    back_left, back_right = layers["0.3-#8a8a8a"]
+    assert subject_left > 0.0
+    assert subject_right < 0.02 * subject_left  # the main pen stays on the subject
+    assert back_right > 0.0
+    assert back_left < 0.02 * back_right  # the background pen stays off it
+    assert "#8a8a8a" in svg.read_text()
+
+
+def test_background_pen_with_density_spaces_by_its_own_width(tmp_path: Path) -> None:
+    thin = _layer_lengths(
+        _convert(tmp_path, "thin", "--pfm", "hatch", "--background-pen", "0.3,#8a8a8a")
+    )["0.3-#8a8a8a"][1]
+    sparse_args = [
+        "--pfm",
+        "hatch",
+        "--background-pen",
+        "0.3,#8a8a8a",
+        "--background-density",
+        "0.5",
+    ]
+    sparse = _layer_lengths(_convert(tmp_path, "sparse", *sparse_args))["0.3-#8a8a8a"][1]
+    assert 0.2 * thin < sparse < 0.75 * thin
+
+
+def test_background_pen_with_the_main_pen_name_gets_its_own_layer(tmp_path: Path) -> None:
+    svg = _convert(tmp_path, "same", "--pfm", "hatch", "--background-pen", "fine")
+    assert set(_layer_lengths(svg)) == {"fine", "fine_background"}
+
+
+def test_background_pen_is_refused_with_a_palette(tmp_path: Path) -> None:
+    photo, mask = _inputs(tmp_path)
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert", str(photo), "-o", str(tmp_path / "x.svg"), "--no-vpype", "-q",
+            "--palette", "stabilo_88", "--background-pen", "fine",
+            "--background-subject", str(mask),
+        ],
+        env={"XDG_CONFIG_HOME": str(tmp_path / "config")},
+    )  # fmt: skip
+    assert result.exit_code != 0
+    assert "one pen" in result.output
+
+
+def test_subject_outline_adds_the_silhouette_in_the_main_pen(tmp_path: Path) -> None:
+    plain = _layer_lengths(_convert(tmp_path, "plain", "--pfm", "hatch", "--background-gap", "3"))
+    outline_args = ["--pfm", "hatch", "--background-gap", "3", "--subject-outline"]
+    outlined = _layer_lengths(_convert(tmp_path, "outline", *outline_args))
+    assert set(outlined) == {"fine"}
+    added = sum(outlined["fine"]) - sum(plain["fine"])
+    # The subject's edge on the page is the line x = 80 mm, 120 mm long.
+    assert 100.0 < added < 140.0

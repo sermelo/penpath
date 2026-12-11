@@ -675,6 +675,23 @@ def _run_conversion(
     help="Leave this many mm blank between the subject and the background",
 )
 @click.option(
+    "--background-pen",
+    "background_pen_opt",
+    default=None,
+    metavar="PEN",
+    help=(
+        "Draw the background with this pen (preset or WIDTH[,COLOR]) as its own layer, "
+        "e.g. a lighter colour; one pen only, the subject comes from --background-subject"
+    ),
+)
+@click.option(
+    "--subject-outline",
+    "subject_outline_opt",
+    is_flag=True,
+    default=None,
+    help="Draw the subject's silhouette (from --background-subject) with the main pen",
+)
+@click.option(
     "--palette-split",
     "palette_split_opt",
     type=click.Choice(["mix", "nearest"]),
@@ -780,6 +797,8 @@ def convert_cmd(
     background_subject_opt: str | None,
     background_pfm_opt: str | None,
     background_gap_opt: float | None,
+    background_pen_opt: str | None,
+    subject_outline_opt: bool | None,
     remove_background_opt: Literal["people", "any"] | None,
     upscale_opt: Literal["auto", "always"] | None,
     paper_spec: str | None,
@@ -893,6 +912,12 @@ def convert_cmd(
         project.image.background_pfm = background_pfm_opt
     if background_gap_opt is not None:
         project.image.background_gap = background_gap_opt
+    if subject_outline_opt:
+        project.image.subject_outline = True
+    if background_pen_opt is not None:
+        if project.pens:
+            raise click.UsageError("--background-pen works with one pen, not with --palette")
+        project.background_pen = _resolve_pen(background_pen_opt, config)
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,
