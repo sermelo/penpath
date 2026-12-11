@@ -378,6 +378,19 @@ vertical pilasters rather than its stone courses.
 - `-s smooth=1.5`: more parts count as calm (bigger calm areas).
 - `-s direction=1.5`: more parts use their own edge direction (fewer free angles).
 - `-s scribble=false`: hatch textured parts too.
+- `-s treatments=busy=flow_hatch,smooth=stipple`: hand parts of one kind to another style (#279) —
+  busy texture (fur, foliage) drawn with curved `flow_hatch` lines instead of a scribble, calm areas
+  (sky, soft backgrounds) dotted with `stipple` instead of calm hatching. Values are
+  `PFM[:PRESET][@key=value,...]` (e.g. `smooth=stipple@dot_density=2`); the style draws the whole
+  image and its strokes are clipped at each part's border, so a flow line bends across a border and
+  stops at it. Kinds: `hatch`, `solid`, `blank`, `scribble`/`busy`, `smooth` (calm parts, wins over
+  `hatch`). Mapping a kind to `regions` itself is refused.
+
+![Cathedral with stippled sky (treatments, #279)](images/gallery/regions_treatments_cathedral.png)
+
+```bash
+penpath convert cathedral.jpg -o cathedral.svg --pfm regions --paper 297x210 -s "treatments=busy=flow_hatch,smooth=stipple"
+```
 - `-s lines=false`: no feature lines.
 - `-s spacing=1.6`: lighter, more open hatching.
 

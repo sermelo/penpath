@@ -342,7 +342,7 @@ def _setting_default(field: FieldInfo) -> Any:
     """Return a setting's default, or ``-`` for a required field."""
     if field.is_required():
         return "-"
-    return field.default
+    return field.get_default(call_default_factory=True)
 
 
 def _print_pfm_table(data: dict[str, Any]) -> None:

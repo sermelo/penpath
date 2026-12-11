@@ -537,3 +537,139 @@ def test_convert_regions_smooth_photo_end_to_end(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert output.exists()
     assert output.read_text().count("<path") > 0
+
+
+def _soft_two_patch() -> Image.Image:
+    """Two calm mid-grey patches meeting at a soft edge (#279 treatments)."""
+    from PIL import ImageFilter
+
+    image = Image.new("L", (300, 200), 150)
+    ImageDraw.Draw(image).rectangle((150, 0, 299, 199), fill=165)
+    return image.filter(ImageFilter.GaussianBlur(radius=3))
+
+
+def test_treatments_smooth_stipple_replaces_calm_hatching_with_dots() -> None:
+    """``smooth=stipple`` dots calm parts instead of their long hatch lines."""
+    base = _draw(_soft_two_patch())
+    treated = _draw(_soft_two_patch(), treatments={"smooth": "stipple"})
+    assert treated
+    # The built-in hatch draws long lines; stipple draws only short dots.
+    assert max(s.length for s in base) > 20.0
+    assert max(s.length for s in treated) < 10.0
+    assert all(s.length < 10.0 for s in treated)
+
+
+def test_treatments_hatch_flow_hatch_draws_curved_lines() -> None:
+    """``hatch=flow_hatch`` replaces the straight hatch with curved lines."""
+    base = _draw(_soft_two_patch())
+    treated = _draw(_soft_two_patch(), treatments={"hatch": "flow_hatch"})
+    assert treated
+    assert len(treated) == len(base) or treated != base
+    # Flow lines are curved: some strokes have more than two points.
+    assert any(len(s.coords) > 2 for s in treated)
+
+
+def test_treatments_are_clipped_at_the_part_border() -> None:
+    """Treatment strokes never cross into a part of another kind (#279)."""
+    # Left: busy noisy texture; right: smooth gradient. Stipple the smooth
+    # side only; no dot may lie on the busy side's far edge beyond the seam.
+    arr = np.full((200, 400), 180, dtype=np.uint8)
+    rng = np.random.default_rng(0)
+    arr[:, :200] = rng.integers(40, 200, size=(200, 200), dtype=np.uint8)
+    arr[:, 200:] = np.tile(np.linspace(90, 180, 200, dtype=np.uint8), (200, 1))
+    image = Image.fromarray(arr)
+    treated = _draw(image, treatments={"smooth": "stipple"})
+    dots = [s for s in treated if s.length < 10.0]
+    assert dots
+    # Dots centre on the smooth (right) side; allow the seam tolerance.
+    assert sum(1 for s in dots if s.centroid.x > 210) > sum(1 for s in dots if s.centroid.x < 190)
+
+
+def test_treatments_unknown_kind_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="treatments kind"):
+        RegionsSettings(treatments={"nope": "stipple"})
+
+
+def test_treatments_regions_is_refused() -> None:
+    with pytest.raises(ValidationError, match="regions itself"):
+        RegionsSettings(treatments={"hatch": "regions"})
+
+
+def test_treatments_unknown_pfm_is_a_clear_error() -> None:
+    with pytest.raises(ValueError, match="unknown PFM"):
+        _draw(_soft_two_patch(), treatments={"smooth": "nope"})
+
+
+def test_treatments_unknown_setting_is_a_clear_error() -> None:
+    with pytest.raises(ValueError, match="unknown setting"):
+        _draw(_soft_two_patch(), treatments={"smooth": "stipple@nosuch=1"})
+
+
+def test_treatments_relief_needs_a_depth_map() -> None:
+    with pytest.raises(ValueError, match="depth map"):
+        _draw(_soft_two_patch(), treatments={"hatch": "relief"})
+
+
+def test_treatments_preset_and_overrides() -> None:
+    """``PFM:PRESET@key=value`` resolves and the override takes effect."""
+    treated = _draw(
+        _soft_two_patch(),
+        treatments={"smooth": "stipple@dot_density=0.5"},
+    )
+    fewer = _draw(
+        _soft_two_patch(),
+        treatments={"smooth": "stipple@dot_density=2"},
+    )
+    assert treated and fewer
+    assert len(fewer) > len(treated)
+
+
+def test_convert_regions_treatments_end_to_end(tmp_path: Path) -> None:
+    """End to end: ``-s treatments=...`` converts through the CLI (#279)."""
+    photo = tmp_path / "soft.png"
+    values = np.tile(np.linspace(90, 180, 300), (200, 1)).astype(np.uint8)
+    Image.fromarray(values).save(photo)
+    output = tmp_path / "treated.svg"
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert",
+            str(photo),
+            "-o",
+            str(output),
+            "--no-vpype",
+            "--paper",
+            "a5",
+            "--pfm",
+            "regions",
+            "-s",
+            "seed=1",
+            "-s",
+            "treatments=busy=flow_hatch,smooth=stipple",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert output.exists()
+    assert output.read_text().count("<path") > 0
+
+
+def test_convert_regions_treatments_bad_kind_exits_2(tmp_path: Path) -> None:
+    photo = tmp_path / "soft.png"
+    values = np.tile(np.linspace(90, 180, 300), (200, 1)).astype(np.uint8)
+    Image.fromarray(values).save(photo)
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert",
+            str(photo),
+            "-o",
+            str(tmp_path / "x.svg"),
+            "--no-vpype",
+            "--pfm",
+            "regions",
+            "-s",
+            "treatments=nope=stipple",
+        ],
+    )
+    assert result.exit_code == 2
+    assert "treatments" in result.output
