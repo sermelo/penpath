@@ -272,6 +272,43 @@ penpath convert face.jpg -o face.svg --pfm triangles
 |:---:|
 | ![Owl cut-out drawn as a triangle mesh](images/gallery/cutout_triangles_owl.png) |
 
+### `relief`: the 3D shape as raised lines
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Owl photo](images/sources/owl.jpg) | ![Owl drawn as raised ridgelines](images/gallery/relief_owl.png) |
+
+Draws the subject's shape instead of its darkness: parallel lines run across
+the page and each point is raised by how near it is, like a terrain seen from
+the front. A line is hidden wherever a line in front of it already rose
+higher, so the subject reads as a solid form whatever the photo's lighting or
+colours. The height comes from a depth map: `depth=auto` makes one during
+convert (needs the `ml` extra), or give a file from `penpath depth`. Long
+strokes, few pen lifts: about 180 paths and 28 m of line on this A4 page.
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm relief -s depth=auto
+```
+
+- `-s detail=0`: the depth map's own smooth shape; `-s detail=2` shows more of
+  the face and folds, and more texture.
+- `-s height=12` / `-s spacing=1.5`: a flatter relief, or closer lines for
+  more detail.
+- `-s background=false`: only the raised subject, no flat lines around it.
+- `-s angle=90`: vertical lines.
+- `-s thin=0`: keep whiskers and twigs (they stand up as spikes).
+- Without a depth map the darkness is the height (dark is raised): a plain
+  brightness terrain, much weaker on photos.
+
+| Owl, `detail=0` | Cat |
+|:---:|:---:|
+| ![Owl relief without the detail boost](images/gallery/relief_owl_detail0.png) | ![Cat drawn as raised ridgelines](images/gallery/relief_cat.png) |
+
+The detail boost (left, the default `detail=1` above) brings out the eyes,
+the beak and the feather layers; the cat's ears and muzzle stand out but its
+eyes stay weak: a monocular depth map is smooth, so small features need the
+photo's lines on top (see the follow-ups in issue #240).
+
 ### `stipple`: dots
 
 | Photo | Drawing |
@@ -366,6 +403,34 @@ picture, so a lighter background makes it draw the subject darker.
 It helps least when the subject already fills the frame (the cat close-up:
 the cut-out keeps 82% of it) or when the background is the picture
 (landscapes, buildings).
+
+## Adjust the tones first
+
+Photo-editing filters run before the drawing style, with `-f` (they chain in
+order; put `channel_mix` first):
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm pen_and_ink -f curve:strength=0.5
+```
+
+| Without | With an S-curve (`curve:strength=0.5`) |
+|:-------:|:--------------------------------------:|
+| ![Cat in pen_and_ink](images/gallery/pen_and_ink_cat.png) | ![Cat in pen_and_ink after an S-curve](images/gallery/curve_pen_and_ink_cat.png) |
+
+- `curve:strength=0.5`: more mid-tone contrast (negative: flatter). The one
+  that changes drawings most: punchier fur, whiskers and petals.
+- `shadows_highlights:shadows=0.6`: opens up dark regions while their detail
+  keeps its contrast; helps the cat's fur, flattens an already dark photo
+  like the owl.
+- `levels:black=30,white=220,gamma=1.3`: black and white points and a
+  mid-tone gamma. The automatic linear stretch (`--auto-equalize`, on by
+  default) undoes the points, so use the gamma, or `--no-auto-equalize`.
+- `channel_mix:filter=red` (also `orange`, `yellow`, `green`, `blue`, or
+  `red=,green=,blue=` weights): colour to grey like a filter in
+  black-and-white photography; a red filter darkens blue skies and lightens
+  skin. Subtle on photos without strong colours.
+
+All of them side by side: [comparison](images/tone/tone_comparison.png).
 
 ## Colour
 

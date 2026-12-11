@@ -15,6 +15,7 @@ from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
 from penpath.core.drawing.pfm_hatch import HatchSettings
 from penpath.core.drawing.pfm_patch_hatch import PatchHatchSettings
 from penpath.core.drawing.pfm_pen_and_ink import PenAndInkSettings
+from penpath.core.drawing.pfm_relief import ReliefSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
 from penpath.core.drawing.pfm_triangles import TrianglesSettings
 from penpath.core.drawing.pfm_tsp import TSPSettings
@@ -255,6 +256,7 @@ def render_contact_sheet(
                     SquiggleSettings,
                     FlowHatchSettings,
                     PenAndInkSettings,
+                    ReliefSettings,
                     ContourSettings,
                 ),
             ):

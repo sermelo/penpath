@@ -55,6 +55,11 @@ penpath convert dog.jpg -o dog.svg -f "soft_background:mask=any,strength=0.7,blu
 
 # Sharpen before a line style for finer outlines (whiskers, hair):
 penpath convert photo.jpg -o lines.svg --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"
+# Tone before drawing: an S-curve, open shadows, levels, a red B&W filter
+penpath convert photo.jpg -o curve.svg --pfm pen_and_ink -f curve:strength=0.5
+penpath convert photo.jpg -o shadows.svg -f "shadows_highlights:shadows=0.6,radius=30"
+penpath convert photo.jpg -o levels.svg --no-auto-equalize -f "levels:black=30,white=220,gamma=1.3"
+penpath convert photo.jpg -o red.svg -f channel_mix:filter=red -f curve:strength=0.3
 # A kernel of your own: rows separated by ';', values by spaces
 penpath convert photo.jpg -o edges.svg --pfm contour -f "kernel:matrix=0 -1 0;-1 5 -1;0 -1 0"
 
@@ -124,6 +129,10 @@ penpath convert photo.jpg --pfm triangles -s seed=42 -s point_spacing=1.5 -o tri
 
 # Edge sketch: short, nearly straight strokes grown along the edges (after img2plot)
 penpath convert photo.jpg --pfm edge_sketch -s seed=42 -s min_length=4 -o edge_sketch.svg
+# Relief: the subject's 3D shape, parallel lines raised by a depth map (near = up)
+penpath convert face.jpg --pfm relief -s depth=face_depth.png -o relief.svg
+# Make the depth map during convert (ml extra), more of the small forms, closer lines
+penpath convert face.jpg -o relief.svg --pfm relief -s depth=auto -s detail=2 -s spacing=1.5
 
 # Squiggle: one wavy line per row, taller and tighter waves in dark areas
 penpath convert photo.jpg --pfm squiggle -o squiggle.svg
