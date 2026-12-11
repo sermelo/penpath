@@ -147,6 +147,10 @@ def convert_photo(work_dir: Path, seed: int = SEED) -> Path:
         [
             "--palette",
             PALETTE_NAME,
+            # regions come from nearest-colour separation; mix (the default
+            # since #231) draws a colour with other pens, so pin nearest
+            "--palette-split",
+            "nearest",
             "--background-method",
             "global",
             "--pfm-setting",
@@ -352,7 +356,7 @@ def measure_svg(svg_path: Path, seed: int = SEED) -> MultiPenGateReport:
 
     labels = layer_labels(svg_path)
     layers: list[PenLayerReport] = []
-    for pen, channel in separate_palette(original, list(get_palette(PALETTE_NAME).pens)):
+    for pen, channel in separate_palette(original, list(get_palette(PALETTE_NAME).pens), "nearest"):
         layer_id = labels.get(pen.name)
         if layer_id is None:
             continue
