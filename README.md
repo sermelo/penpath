@@ -173,6 +173,21 @@ At high strength add `floor` so the background gets sparser but never blank:
 penpath convert owl.jpg -o owl.svg --pfm flow_hatch -f "soft_background:mask=any,strength=0.8,contrast=0.5,floor=0.1"
 ```
 
+To leave detail out on purpose, the way a hand drawing finishes — a facade
+whose lower floor is only sketched, quiet corners on a portrait — fade the
+tone gradually with `vignette` (`mode=edges|bottom|subject`, `inner` where the
+fade starts, `outer` where it is full):
+
+```bash
+penpath convert photo.jpg -o cathedral.svg --pfm hatch -f "vignette:mode=bottom,strength=0.85,inner=0.35,outer=0.9"
+penpath convert face.jpg -o portrait.svg --pfm hatch -f "vignette:mode=edges,strength=0.8"
+penpath convert family.jpg -o family.svg --pfm hatch -f "vignette:mode=subject,mask=people,strength=0.8"
+```
+
+| Cathedral as it is | Lower floor left unfinished (`mode=bottom`) |
+|:------------------:|:---------------------------------------------:|
+| ![Cathedral facade photo](docs/images/sources/cathedral.jpg) | ![Cathedral with the lower floor faded out](docs/images/gallery/vignette_cathedral_bottom.png) |
+
 It suits styles that draw absolute tone (`hatch`, `patch_hatch`,
 `flow_hatch`); more in the [gallery](docs/GALLERY.md#or-keep-it-soft).
 

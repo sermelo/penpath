@@ -98,6 +98,8 @@ draw flow_hatch_owl "$SRC/owl.jpg" --pfm flow_hatch
 draw soft_background_owl_floor "$SRC/owl.jpg" --pfm flow_hatch -f "soft_background:mask=any,strength=0.8,contrast=0.5,floor=0.1"
 draw soft_background_owl_s04_flat "$SRC/owl.jpg" --pfm patch_hatch -f "soft_background:mask=any,strength=0.4,contrast=0.2"
 draw soft_background_astronaut "$REF/face.jpg" --pfm flow_hatch -f soft_background:mask=any
+draw vignette_cathedral_bottom "$SRC/cathedral.jpg" --pfm hatch --paper 297x210 -f "vignette:mode=bottom,strength=0.85,inner=0.35,outer=0.9"
+draw vignette_portrait_edges "$REF/santa.jpg" --pfm hatch -f "vignette:mode=edges,strength=0.8,inner=0.35,outer=0.9"
 draw cutout_palette_sunflower "$BUILD/sunflower_cutout.png" --palette stabilo_88 --pfm hatch --paper 297x210
 
 # From SVG to the machine: the owl through the generic G-code profile.

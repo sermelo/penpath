@@ -42,6 +42,7 @@ class TestFilterRegistry:
             "soft_background",
             "threshold",
             "tone_range",
+            "vignette",
         ]
         assert filters == expected
 

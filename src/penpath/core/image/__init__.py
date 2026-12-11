@@ -13,6 +13,7 @@ from penpath.core.image.depth import DepthMapError, load_depth, subject_mask
 from penpath.core.image.filters import (
     DitherMethod,
     GrayscaleMethod,
+    VignetteMode,
     auto_equalize,
     bilateral,
     box_blur,
@@ -31,6 +32,7 @@ from penpath.core.image.filters import (
     soft_background,
     threshold,
     tone_range,
+    vignette,
 )
 from penpath.core.image.kernel import kernel
 from penpath.core.image.load import ImageLoadError, UnsupportedFormatError, load_image
@@ -72,6 +74,7 @@ __all__ = [
     "PaletteMatch",
     "PalettePenShare",
     "UnsupportedFormatError",
+    "VignetteMode",
     "WorkingResolution",
     "adapt_saturation",
     "apply_working_resolution",
@@ -116,4 +119,5 @@ __all__ = [
     "subject_mask",
     "threshold",
     "tone_range",
+    "vignette",
 ]
