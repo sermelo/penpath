@@ -234,6 +234,16 @@ class ImageRef(BaseModel):
         (:func:`penpath.core.image.separate.separate_palette`): ``mix`` (default)
         blends up to two colour pens plus black per colour; ``nearest`` gives
         every pixel to one pen (the behaviour before 0.3.0).
+    background_density : float
+        Line density of the background relative to the subject, (0.2, 1]. 1
+        (default) is off. Below 1 the background is drawn as if with a pen
+        ``1 / density`` times wider, so its lines are further apart while the
+        tone stays; only for styles whose spacing follows the pen width
+        (``hatch``, ``patch_hatch``, ``flow_hatch``).
+    background_subject : str
+        Where the subject is for ``background_density``: ``any`` (default) or
+        ``people`` to find it with the cut-out model (``ml`` extra, cached),
+        or a mask file (transparency, or white = subject).
     outline_method : {"canny", "fdog"}
         Edge detector for the key layer and the ``outline`` style
         (:class:`penpath.core.drawing.outline.OutlineSettings.edge_method`).
@@ -260,6 +270,8 @@ class ImageRef(BaseModel):
     key_layer: bool | None = None
     palette_split: Literal["mix", "nearest"] = "mix"
     outline_method: Literal["canny", "fdog"] = "canny"
+    background_density: float = Field(default=1.0, ge=0.2, le=1.0, allow_inf_nan=False)
+    background_subject: str = "any"
 
     @field_validator("path")
     @classmethod

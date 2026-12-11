@@ -52,6 +52,8 @@ penpath convert family_cutout.png -o family-ink.svg --pfm pen_and_ink -s skin=au
 # mask=family_cutout.png or depth=auto work too)
 penpath convert family.jpg -o family.svg --pfm flow_hatch -f soft_background:mask=people
 penpath convert dog.jpg -o dog.svg -f "soft_background:mask=any,strength=0.7,blur=6"
+# Or keep the tones and draw the background with about half the lines
+penpath convert family.jpg -o family.svg --pfm flow_hatch --background-density 0.5 --background-subject people
 
 # Sharpen before a line style for finer outlines (whiskers, hair):
 penpath convert photo.jpg -o lines.svg --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"
