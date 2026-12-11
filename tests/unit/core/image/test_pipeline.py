@@ -30,6 +30,7 @@ class TestFilterRegistry:
             "gamma",
             "gaussian_blur",
             "grayscale",
+            "guided",
             "indication",
             "invert",
             "kernel",

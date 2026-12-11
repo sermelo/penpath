@@ -216,3 +216,30 @@ def test_cli_convert_of_a_blank_image_writes_the_file_it_reports(tmp_path: Path)
     assert result.exit_code == 0, result.output
     assert "No lines generated" in result.output
     assert output.exists()
+
+
+def test_one_pen_colour_to_grey_filters_see_the_colour_photo(tmp_path: Path) -> None:
+    """With one pen, leading channel_mix/grayscale steps run before the luminance split (#238)."""
+    from PIL import Image
+
+    from penpath.core.convert import _separate_and_filter, _split_colour_steps
+    from penpath.core.resolve import build_filter_pipeline
+
+    blue = Image.new("RGB", (8, 8), (40, 80, 200))
+    project = _project(tmp_path / "out.svg")
+    pens = [project.pen]
+    reporter = RecordingReporter()
+
+    project.image.filters = build_filter_pipeline(["channel_mix:filter=red"])
+    red = _separate_and_filter(blue, pens, project, reporter)[0].getpixel((4, 4))
+    project.image.filters = build_filter_pipeline(["channel_mix:filter=blue"])
+    blue_mix = _separate_and_filter(blue, pens, project, reporter)[0].getpixel((4, 4))
+    project.image.filters = build_filter_pipeline(["grayscale"])
+    plain = _separate_and_filter(blue, pens, project, reporter)[0].getpixel((4, 4))
+    assert red < plain < blue_mix  # type: ignore[operator]
+
+    head, tail = _split_colour_steps(
+        build_filter_pipeline(["channel_mix:filter=auto", "curve", "grayscale"]).steps
+    )
+    assert [step.name for step in head.steps] == ["channel_mix"]
+    assert [step.name for step in tail.steps] == ["curve", "grayscale"]

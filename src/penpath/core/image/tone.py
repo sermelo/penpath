@@ -8,7 +8,8 @@ drawing style turns darkness into lines:
 * :func:`channel_mix`: colour to grey with chosen channel weights, like a
   colour filter in black-and-white photography (a red filter darkens a blue
   sky and lightens skin). Put it first: with ``-f`` there is no automatic
-  grayscale step before it.
+  grayscale step before it. ``filter=auto`` picks the weights itself so that
+  colours that differ stay different in grey (:func:`auto_mix_weights`).
 * :func:`shadows_highlights`: open up dark areas and/or recover light ones,
   judged on a blurred copy so fine detail keeps its contrast.
 
@@ -35,6 +36,60 @@ CHANNEL_FILTERS: dict[str, tuple[float, float, float]] = {
     "blue": (0.10, 0.30, 0.60),
 }
 """Channel weights of the named ``channel_mix`` filters, as in black-and-white photography."""
+
+LUMINANCE = (0.299, 0.587, 0.114)
+"""The usual luminance weights (ITU-R BT.601), ``channel_mix``'s defaults."""
+
+_AUTO_SIZE = 64
+_AUTO_STEP = 10
+_AUTO_SIGMA = 0.05
+
+
+def auto_mix_weights(image: Image.Image, seed: int = 0) -> tuple[float, float, float]:
+    """Channel weights that keep colour differences as grey differences.
+
+    Contrast-preserving decolourisation (Lu, Xu and Jia, "Real-time contrast
+    preserving decolorization", 2012): on a 64 x 64 copy, every pixel is
+    paired with its right and lower neighbours and with one random pixel; for
+    each candidate mix (non-negative weights adding up to 1, in steps of 0.1)
+    the grey difference of each pair is compared with its colour difference,
+    and the mix that matches best, with either sign, wins. A yellow flower on
+    green leaves, the same luminance, gets a red-heavy mix that keeps them
+    apart. Photos often get a single channel.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Colour image.
+    seed : int
+        Seed of the random pairs.
+
+    Returns
+    -------
+    tuple of float
+        ``(red, green, blue)`` weights adding up to 1.
+    """
+    small = image.convert("RGB").resize((_AUTO_SIZE, _AUTO_SIZE), Image.Resampling.BILINEAR)
+    rgb = np.asarray(small, dtype=np.float64).reshape(-1, 3) / 255.0
+    count = rgb.shape[0]
+    index = np.arange(count).reshape(_AUTO_SIZE, _AUTO_SIZE)
+    random_pair = np.random.default_rng(seed).permutation(count)
+    first = np.concatenate([index[:, :-1].ravel(), index[:-1, :].ravel(), np.arange(count)])
+    second = np.concatenate([index[:, 1:].ravel(), index[1:, :].ravel(), random_pair])
+    colour_step = rgb[first] - rgb[second]
+    colour_contrast = np.linalg.norm(colour_step, axis=1)[:, None]
+    n = _AUTO_STEP
+    candidates = np.array(
+        [(r / n, g / n, (n - r - g) / n) for r in range(n + 1) for g in range(n + 1 - r)]
+    )
+    grey_step = colour_step @ candidates.T
+    two_var = 2.0 * _AUTO_SIGMA**2
+    likelihood = np.exp(-((grey_step - colour_contrast) ** 2) / two_var) + np.exp(
+        -((grey_step + colour_contrast) ** 2) / two_var
+    )
+    energy = -np.log(likelihood + 1e-300).sum(axis=0)
+    red, green, blue = candidates[int(np.argmin(energy))]
+    return float(red), float(green), float(blue)
 
 
 def levels(image: Image.Image, black: int = 0, white: int = 255, gamma: float = 1.0) -> Image.Image:
@@ -120,9 +175,10 @@ def curve(image: Image.Image, strength: float = 0.5, midpoint: float = 0.5) -> I
 def channel_mix(
     image: Image.Image,
     filter: str = "",
-    red: float = 0.299,
-    green: float = 0.587,
-    blue: float = 0.114,
+    red: float = LUMINANCE[0],
+    green: float = LUMINANCE[1],
+    blue: float = LUMINANCE[2],
+    strength: float = 1.0,
 ) -> Image.Image:
     """Turn a colour image grey with chosen channel weights.
 
@@ -132,11 +188,15 @@ def channel_mix(
         Colour input (greyscale input is returned as it is).
     filter : str
         A named filter from :data:`CHANNEL_FILTERS` (``red``, ``orange``,
-        ``yellow``, ``green``, ``blue``); it replaces the weights.
+        ``yellow``, ``green``, ``blue``), or ``auto`` for weights chosen from
+        the photo (:func:`auto_mix_weights`); it replaces the weights.
     red, green, blue : float
         Channel weights, each -2 - 2, divided by their sum so the overall
         brightness is kept (the sum must be positive). Defaults are the usual
         luminance weights.
+    strength : float
+        0 - 1: how far the weights move from plain luminance (0) to the chosen
+        ones (1). Below 1 softens a strong filter or an ``auto`` mix.
 
     Returns
     -------
@@ -148,11 +208,17 @@ def channel_mix(
     ValueError
         If the filter name is unknown or a weight is out of range.
     """
-    if filter:
+    if not 0.0 <= strength <= 1.0:
+        raise ValueError(f"strength must be in [0, 1], got {strength}")
+    grey_input = image.mode in ("L", "LA", "1", "I", "F")
+    if filter == "auto":
+        if grey_input:
+            return image.convert("L")
+        red, green, blue = auto_mix_weights(image)
+    elif filter:
         if filter not in CHANNEL_FILTERS:
-            raise ValueError(
-                f"unknown channel_mix filter {filter!r}; choose from {', '.join(CHANNEL_FILTERS)}"
-            )
+            names = ", ".join([*CHANNEL_FILTERS, "auto"])
+            raise ValueError(f"unknown channel_mix filter {filter!r}; choose from {names}")
         red, green, blue = CHANNEL_FILTERS[filter]
     weights = np.array([red, green, blue], dtype=np.float64)
     if np.any(np.abs(weights) > 2.0):
@@ -160,8 +226,10 @@ def channel_mix(
     total = float(weights.sum())
     if total <= 1e-6:
         raise ValueError("channel weights must add up to more than zero")
-    if image.mode in ("L", "LA", "1", "I", "F"):
+    if grey_input:
         return image.convert("L")
+    weights = strength * weights / total + (1.0 - strength) * np.array(LUMINANCE)
+    total = float(weights.sum())
     rgb = np.asarray(image.convert("RGB"), dtype=np.float64)
     grey = rgb @ (weights / total)
     return Image.fromarray(np.clip(np.rint(grey), 0, 255).astype(np.uint8))
@@ -214,4 +282,12 @@ def shadows_highlights(
     return per_channel(image, adjust)
 
 
-__all__ = ["CHANNEL_FILTERS", "channel_mix", "curve", "levels", "shadows_highlights"]
+__all__ = [
+    "CHANNEL_FILTERS",
+    "LUMINANCE",
+    "auto_mix_weights",
+    "channel_mix",
+    "curve",
+    "levels",
+    "shadows_highlights",
+]

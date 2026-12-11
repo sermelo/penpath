@@ -502,9 +502,23 @@ penpath convert cat.jpg -o cat.svg --pfm pen_and_ink -f curve:strength=0.5
 - `channel_mix:filter=red` (also `orange`, `yellow`, `green`, `blue`, or
   `red=,green=,blue=` weights): colour to grey like a filter in
   black-and-white photography; a red filter darkens blue skies and lightens
-  skin. Subtle on photos without strong colours.
+  skin.
+- `channel_mix:filter=auto`: penpath picks the weights so that colours that
+  differ stay different in grey. On the cathedral it takes the blue channel:
+  the sky goes blank and the building stands against the paper. Add
+  `strength=0.5` to stay halfway to the usual grey (the cat's blue eyes turn
+  light at full strength).
+- `guided:radius=8,eps=0.02`: smooths grain and texture away while edges
+  stay, so `hatch` draws calm walls instead of specks. It also smooths fur
+  and whiskers away: use it on buildings and skies, not on animals.
 
-All of them side by side: [comparison](images/tone/tone_comparison.png).
+| Without | `channel_mix:filter=auto` | `guided:radius=8,eps=0.02` |
+|:-------:|:-------------------------:|:--------------------------:|
+| ![Cathedral in hatch](images/gallery/hatch_cathedral.png) | ![Cathedral in hatch with the automatic colour-to-grey mix: blank sky](images/gallery/auto_mix_hatch_cathedral.png) | ![Cathedral in hatch after guided smoothing: calm walls](images/gallery/guided_hatch_cathedral.png) |
+
+Side by side: [levels, curve and shadows](images/tone/tone_comparison.png),
+[colour to grey](images/tone/colour_to_grey_comparison.png),
+[guided smoothing](images/tone/guided_comparison.png).
 
 ## Colour
 

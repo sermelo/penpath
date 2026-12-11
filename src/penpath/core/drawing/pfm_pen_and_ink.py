@@ -56,6 +56,7 @@ from penpath.core.drawing.feature_lines import (
     xdog_mask,
 )
 from penpath.core.image.skin import drop_small, load_skin
+from penpath.core.image.smooth import guided_smooth
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -183,18 +184,6 @@ def subject_of(darkness: NDArray[np.float64]) -> NDArray[np.bool_]:
     border = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
     background = np.isin(labels, border[border > 0])
     return np.asarray(~background)
-
-
-def guided_smooth(image: NDArray[np.float64], radius: int, eps: float) -> NDArray[np.float64]:
-    """Edge-preserving blur: the guided filter (He et al. 2010) with the image as guide."""
-
-    def mean(values: NDArray[np.float64]) -> NDArray[np.float64]:
-        return np.asarray(ndimage.uniform_filter(values, 2 * radius + 1, mode="reflect"))
-
-    local = mean(image)
-    variance = mean(image * image) - local * local
-    gain = variance / (variance + eps)
-    return mean(gain) * image + mean(local - gain * local)
 
 
 def tone_rank(darkness: NDArray[np.float64], subject: NDArray[np.bool_]) -> NDArray[np.float64]:
