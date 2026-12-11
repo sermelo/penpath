@@ -344,7 +344,7 @@ With `--palette`, each pen's hatching turns by 30 degrees per palette position
 (and shifts by a fraction of the spacing), so pens that share an angle
 interleave between each other's lines instead of drawing on the same tracks;
 the segmentation itself is shared. On the sunflower the yellow petals stay
-recognizable, the green calyx and stem read, and the colours mix instead of
+recognizable, the green bracts and stem read, and the colours mix instead of
 sitting on top of one another (issue #283).
 
 | Sunflower (palette) |
