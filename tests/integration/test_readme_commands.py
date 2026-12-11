@@ -70,6 +70,10 @@ _SKIPPED: dict[str, str] = {
     ),
     "penpath convert family.jpg -o family.svg --pfm flow_hatch --background-density 0.5 "
     "--background-subject people": ("downloads the 176 MB background-removal model"),
+    "penpath convert family.jpg -o family.svg --pfm flow_hatch --background-pfm stipple "
+    "--background-gap 2 --background-subject people": (
+        "downloads the 176 MB background-removal model"
+    ),
     "penpath convert owl.jpg -o owl.svg --pfm patch_hatch -f soft_background:mask=any": (
         "downloads the 179 MB background-removal model"
     ),

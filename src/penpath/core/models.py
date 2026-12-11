@@ -243,7 +243,18 @@ class ImageRef(BaseModel):
     background_subject : str
         Where the subject is for ``background_density``: ``any`` (default) or
         ``people`` to find it with the cut-out model (``ml`` extra, cached),
-        or a mask file (transparency, or white = subject).
+        or a mask file (transparency, or white = subject). Also used by
+        ``background_pfm`` and ``background_gap``.
+    background_pfm : str | None
+        Style for the background, a PFM id or ``PFM:PRESET`` (e.g.
+        ``hatch`` or ``flow_hatch:single``), with its default settings; the
+        subject keeps the main style. ``None`` (default) draws both with the
+        main style. Combines with ``background_density``, which then applies to
+        this style.
+    background_gap : float
+        Blank band in mm left between the subject and the background
+        (default 0). Works on its own or with ``background_density`` /
+        ``background_pfm``.
     outline_method : {"canny", "fdog"}
         Edge detector for the key layer and the ``outline`` style
         (:class:`penpath.core.drawing.outline.OutlineSettings.edge_method`).
@@ -272,6 +283,8 @@ class ImageRef(BaseModel):
     outline_method: Literal["canny", "fdog"] = "canny"
     background_density: float = Field(default=1.0, ge=0.2, le=1.0, allow_inf_nan=False)
     background_subject: str = "any"
+    background_pfm: str | None = None
+    background_gap: float = Field(default=0.0, ge=0.0, le=20.0, allow_inf_nan=False)
 
     @field_validator("path")
     @classmethod

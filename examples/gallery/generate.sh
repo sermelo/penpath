@@ -62,6 +62,9 @@ draw portrait_cutout "$BUILD/santa_cutout.png" --pfm pen_and_ink -s skin=auto
 penpath cutout "$REF/face.jpg" -o "$BUILD/astronaut_cutout.png" --subject any > /dev/null
 penpath cutout "$SRC/owl.jpg" -o "$BUILD/owl_cutout.png" --subject any > /dev/null
 draw background_density_owl "$SRC/owl.jpg" --pfm flow_hatch --background-density 0.5 --background-subject "$BUILD/owl_cutout.png"
+draw background_pfm_owl_stipple "$SRC/owl.jpg" --pfm flow_hatch --background-pfm stipple --background-subject "$BUILD/owl_cutout.png"
+draw background_pfm_owl_single "$SRC/owl.jpg" --pfm flow_hatch --background-pfm flow_hatch:single --background-density 0.5 --background-subject "$BUILD/owl_cutout.png"
+draw background_gap_owl "$SRC/owl.jpg" --pfm flow_hatch --background-density 0.5 --background-gap 2 --background-subject "$BUILD/owl_cutout.png"
 penpath cutout "$SRC/sunflower.jpg" -o "$BUILD/sunflower_cutout.png" --subject any > /dev/null
 draw pen_and_ink_astronaut "$REF/face.jpg" --pfm pen_and_ink -s skin=auto
 draw cutout_pen_and_ink_astronaut "$BUILD/astronaut_cutout.png" --pfm pen_and_ink -s skin=auto

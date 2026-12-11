@@ -1,4 +1,4 @@
-"""Background drawn with fewer lines: ``--background-density`` (#255)."""
+"""Background drawn as its own region: ``--background-density/-pfm/-gap`` (#255)."""
 
 from __future__ import annotations
 
@@ -96,3 +96,76 @@ def test_density_out_of_range_is_rejected(tmp_path: Path) -> None:
         main, ["convert", str(photo), "-o", str(tmp_path / "x.svg"), "--background-density", "0.1"]
     )
     assert result.exit_code == 2
+
+
+def test_background_pfm_changes_only_the_background(tmp_path: Path) -> None:
+    plain = _lengths(_convert(tmp_path, "plain", "--pfm", "flow_hatch"))
+    mixed = _lengths(
+        _convert(tmp_path, "mixed", "--pfm", "flow_hatch", "--background-pfm", "hatch")
+    )
+    hatch = _lengths(_convert(tmp_path, "hatch", "--pfm", "hatch"))
+    assert mixed[0] == pytest.approx(plain[0], rel=0.1)
+    assert mixed[1] == pytest.approx(hatch[1], rel=0.1)
+
+
+def test_background_pfm_takes_a_preset_and_density(tmp_path: Path) -> None:
+    full = _lengths(
+        _convert(tmp_path, "full", "--pfm", "stipple", "--background-pfm", "flow_hatch:single")
+    )
+    half = _lengths(
+        _convert(
+            tmp_path, "half", "--pfm", "stipple", "--background-pfm", "flow_hatch:single",
+            "--background-density", "0.5",
+        )
+    )  # fmt: skip
+    assert half[0] == pytest.approx(full[0], rel=0.1)
+    assert half[1] < 0.75 * full[1]
+
+
+def test_density_checks_the_background_style(tmp_path: Path) -> None:
+    photo, mask = _inputs(tmp_path)
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert", str(photo), "-o", str(tmp_path / "x.svg"), "--no-vpype", "-q",
+            "--pfm", "flow_hatch", "--background-pfm", "stipple",
+            "--background-density", "0.5", "--background-subject", str(mask),
+        ],
+        env={"XDG_CONFIG_HOME": str(tmp_path / "config")},
+    )  # fmt: skip
+    assert result.exit_code != 0
+    assert "not stipple" in result.output
+
+
+def test_unknown_background_pfm_is_a_clear_error(tmp_path: Path) -> None:
+    photo, mask = _inputs(tmp_path)
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert", str(photo), "-o", str(tmp_path / "x.svg"), "--no-vpype", "-q",
+            "--background-pfm", "nope", "--background-subject", str(mask),
+        ],
+        env={"XDG_CONFIG_HOME": str(tmp_path / "config")},
+    )  # fmt: skip
+    assert result.exit_code != 0
+    assert "background_pfm" in result.output
+
+
+def test_background_gap_leaves_a_blank_band(tmp_path: Path) -> None:
+    gap = _convert(tmp_path, "gap", "--pfm", "hatch", "--background-gap", "5")
+    band = box(80.5, -1.0, 84.5, 1000.0)
+    inside = 0.0
+    for stroke in parse_svg_strokes(gap):
+        if not stroke.pen_up and len(stroke.polyline) >= 2:
+            inside += LineString(stroke.polyline).intersection(band).length
+    plain = _convert(tmp_path, "plain", "--pfm", "hatch")
+    before = sum(
+        LineString(s.polyline).intersection(band).length
+        for s in parse_svg_strokes(plain)
+        if not s.pen_up and len(s.polyline) >= 2
+    )
+    assert before > 0.0
+    assert inside == 0.0
+    left, right = _lengths(gap)
+    assert left > 0.0
+    assert right > 0.0

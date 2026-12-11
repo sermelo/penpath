@@ -641,9 +641,26 @@ def _run_conversion(
     default=None,
     metavar="any|people|PATH",
     help=(
-        "Subject for --background-density: found with the cut-out model (any, the default, "
+        "Subject for the --background-* options: found with the cut-out model (any, the default, "
         "or people; ml extra) or a mask file (transparency, or white = subject)"
     ),
+)
+@click.option(
+    "--background-pfm",
+    "background_pfm_opt",
+    default=None,
+    metavar="PFM[:PRESET]",
+    help=(
+        "Draw the background in another style (default settings or a preset), e.g. hatch "
+        "or flow_hatch:single; the subject comes from --background-subject"
+    ),
+)
+@click.option(
+    "--background-gap",
+    "background_gap_opt",
+    type=click.FloatRange(0.0, 20.0),
+    default=None,
+    help="Leave this many mm blank between the subject and the background",
 )
 @click.option(
     "--palette-split",
@@ -749,6 +766,8 @@ def convert_cmd(
     palette_split_opt: Literal["mix", "nearest"] | None,
     background_density_opt: float | None,
     background_subject_opt: str | None,
+    background_pfm_opt: str | None,
+    background_gap_opt: float | None,
     remove_background_opt: Literal["people", "any"] | None,
     paper_spec: str | None,
     margin_spec: str | None,
@@ -855,6 +874,10 @@ def convert_cmd(
         project.image.background_density = background_density_opt
     if background_subject_opt is not None:
         project.image.background_subject = background_subject_opt
+    if background_pfm_opt is not None:
+        project.image.background_pfm = background_pfm_opt
+    if background_gap_opt is not None:
+        project.image.background_gap = background_gap_opt
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,
