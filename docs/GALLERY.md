@@ -351,6 +351,24 @@ penpath upscale cat_small.jpg            # or just the bigger photo: cat_small_x
 | `flow_hatch` | ![Small cat photo in flow_hatch, blurred eyes](images/gallery/small_cat_flow_hatch_plain.png) | ![Small cat photo upscaled first, in flow_hatch](images/gallery/small_cat_flow_hatch_up.png) |
 | `pen_and_ink` | ![Small cat photo in pen_and_ink](images/gallery/small_cat_pen_and_ink_plain.png) | ![Small cat photo upscaled first, in pen_and_ink](images/gallery/small_cat_pen_and_ink_up.png) |
 
+## Grainy photos: denoise first
+
+Grain from a phone in dim light or a high-ISO camera turns into scattered specks
+and scribbles in the line styles (`pen_and_ink`, `contour`, `edge_sketch`).
+`-f denoise` removes it before drawing, with no model and in a few seconds. It
+measures the noise in the photo and filters only as much as it finds, so a clean
+photo comes out nearly unchanged and fur and feathers keep their texture.
+`strength=2` also flattens fine texture. The cat below is `cat.jpg` with added
+grain (sigma 18 of 255) saved as a JPEG at quality 70:
+
+```bash
+penpath convert cat_noisy.jpg -o cat.svg --pfm pen_and_ink -f denoise
+```
+
+| Clean photo | Grainy photo | Grainy photo, `-f denoise` |
+|:-----------:|:------------:|:--------------------------:|
+| ![Clean cat photo in pen_and_ink](images/gallery/pen_and_ink_cat.png) | ![Grainy cat photo in pen_and_ink: specks over the white fur](images/gallery/noisy_cat_pen_and_ink_plain.png) | ![Grainy cat photo denoised first, in pen_and_ink: clean again](images/gallery/noisy_cat_pen_and_ink_denoise.png) |
+
 ## Remove the background first
 
 For most photos this helps more than any setting. `penpath cutout` removes the

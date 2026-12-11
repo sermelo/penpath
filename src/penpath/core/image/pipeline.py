@@ -8,6 +8,7 @@ from typing import Any
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
+from penpath.core.image.denoise import denoise
 from penpath.core.image.filters import (
     bilateral,
     box_blur,
@@ -67,6 +68,7 @@ _FILTER_REGISTRY: dict[str, Callable[..., Image.Image]] = {
     "channel_mix": channel_mix,
     "shadows_highlights": shadows_highlights,
     "guided": guided,
+    "denoise": denoise,
 }
 
 

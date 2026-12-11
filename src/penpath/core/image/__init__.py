@@ -8,6 +8,7 @@ from penpath.core.image.background import (
     mask_background,
     remove_background,
 )
+from penpath.core.image.denoise import denoise, estimate_noise
 from penpath.core.image.depth import DepthMapError, load_depth, subject_mask
 from penpath.core.image.filters import (
     DitherMethod,
@@ -84,9 +85,11 @@ __all__ = [
     "clahe",
     "contrast",
     "curve",
+    "denoise",
     "depth_fade",
     "detect_paper_color",
     "equalize",
+    "estimate_noise",
     "gamma",
     "gaussian_blur",
     "get_filter",

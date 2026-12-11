@@ -25,6 +25,7 @@ class TestFilterRegistry:
             "clahe",
             "contrast",
             "curve",
+            "denoise",
             "depth_fade",
             "equalize",
             "gamma",
