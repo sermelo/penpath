@@ -15,6 +15,8 @@ from functools import partial
 from pathlib import Path
 from typing import Literal, Protocol
 
+import numpy as np
+from numpy.typing import NDArray
 from PIL import Image
 from pydantic import BaseModel
 from shapely import LineString
@@ -645,6 +647,8 @@ def _uses_regions(project: Project) -> bool:
         image.background_density < 1.0
         or image.background_pfm is not None
         or (image.background_gap > 0.0)
+        or image.subject_outline
+        or project.background_pen is not None
     )
 
 
@@ -829,7 +833,9 @@ def _draw_regions(
     ``background_pfm`` if set, and with each pen ``1 / background_density``
     times wider so the style spaces its lines further apart for the same tone.
     Each pass keeps only its own side of the mask; ``background_gap`` mm of
-    the background next to the subject stay blank.
+    the background next to the subject stay blank. With ``background_pen``
+    the background is drawn with that pen and returned as a second list (one
+    pen only); ``subject_outline`` adds the subject's silhouette to the first.
     """
     from scipy import ndimage  # type: ignore[import-untyped]
 
@@ -850,16 +856,40 @@ def _draw_regions(
     subject = load_mask(source, filtered_by_pen[0].size) >= 0.5
     gap_px = project.image.background_gap * pixels_per_mm
     near = subject if gap_px <= 0.0 else ndimage.distance_transform_edt(~subject) <= gap_px
-    wide = [pen.model_copy(update={"width_mm": pen.width_mm / density}) for pen in pens]
-    lines_by_pen: list[list[LineString]] = []
+    back_pens = pens if project.background_pen is None else [project.background_pen]
+    wide = [pen.model_copy(update={"width_mm": pen.width_mm / density}) for pen in back_pens]
+    fronts: list[list[LineString]] = []
+    backs: list[list[LineString]] = []
     for index, img in enumerate(filtered_by_pen):
         front = _draw_pen(img, index, pens, plan, project, use_palette, pixels_per_mm)
         back = _draw_pen(img, index, wide, back_plan, back_project, use_palette, pixels_per_mm)
-        lines_by_pen.append(
-            split_by_mask(front, subject, keep_subject=True)
-            + split_by_mask(back, near, keep_subject=False)
-        )
-    return lines_by_pen
+        fronts.append(split_by_mask(front, subject, keep_subject=True))
+        backs.append(split_by_mask(back, near, keep_subject=False))
+    if project.image.subject_outline:
+        fronts[-1] += _subject_outline(subject, pixels_per_mm)
+    if project.background_pen is not None:
+        return [fronts[0], backs[0]]
+    return [front + back for front, back in zip(fronts, backs, strict=True)]
+
+
+def _subject_outline(subject: NDArray[np.bool_], pixels_per_mm: float) -> list[LineString]:
+    """Trace the subject's smoothed silhouette as strokes (``subject_outline``)."""
+    from penpath.core.drawing.pfm_pen_and_ink import silhouette_paths
+
+    return [LineString(path[:, ::-1]) for path in silhouette_paths(subject, pixels_per_mm)]
+
+
+def _region_pens(project: Project) -> list[Pen]:
+    """Return the drawing's pens: the project's, plus ``background_pen`` as its own layer."""
+    pens = project.palette
+    back = project.background_pen
+    if back is None:
+        return pens
+    if len(pens) != 1:
+        raise ValueError("background_pen works with one pen, not with a palette")
+    if back.name == pens[0].name:
+        back = back.model_copy(update={"name": f"{back.name}_background"})
+    return [*pens, back]
 
 
 def _order_pens_and_merge_key(
@@ -966,12 +996,13 @@ def draw_project(
     project = _resolve_auto_skin(project, report)
     project = _resolve_auto_mask(project, report)
     pens = project.palette
+    drawing_pens = _region_pens(project)
     flags = _pipeline_flags(project)
     setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)
     working_image, key_lines = _apply_passes(setup.working_image, project, pens, flags, report)
     filtered_by_pen = _separate_and_filter(working_image, pens, project, report)
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
-    pens, lines_by_pen = _order_pens_and_merge_key(pens, lines_by_pen, key_lines, flags)
+    pens, lines_by_pen = _order_pens_and_merge_key(drawing_pens, lines_by_pen, key_lines, flags)
 
     if not any(lines_by_pen):
         report.message("Warning: No lines generated", style="yellow")

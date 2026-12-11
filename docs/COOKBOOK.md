@@ -60,6 +60,8 @@ penpath convert dog.jpg -o dog.svg -f "soft_background:mask=any,strength=0.7,blu
 penpath convert family.jpg -o family.svg --pfm flow_hatch --background-density 0.5 --background-subject people
 # ... or in another style, with 2 mm of paper round the subject
 penpath convert family.jpg -o family.svg --pfm flow_hatch --background-pfm stipple --background-gap 2 --background-subject people
+# ... or with a grey pen in its own layer, and the subject outlined
+penpath convert family.jpg -o family.svg --pfm flow_hatch --background-pen "0.3,#8a8a8a" --subject-outline --background-subject people
 
 # Sharpen before a line style for finer outlines (whiskers, hair):
 penpath convert photo.jpg -o lines.svg --pfm contour:portrait -f "kernel:name=unsharp,sigma=2,mix=1.5"

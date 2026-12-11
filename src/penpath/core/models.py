@@ -260,6 +260,10 @@ class ImageRef(BaseModel):
         Blank band in mm left between the subject and the background
         (default 0). Works on its own or with ``background_density`` /
         ``background_pfm``.
+    subject_outline : bool
+        Draw the subject's smoothed silhouette (from ``background_subject``)
+        with the main pen, as one more region step (default False). Outlines
+        shorter than 10 mm are left out.
     outline_method : {"canny", "fdog"}
         Edge detector for the key layer and the ``outline`` style
         (:class:`penpath.core.drawing.outline.OutlineSettings.edge_method`).
@@ -291,6 +295,7 @@ class ImageRef(BaseModel):
     background_subject: str = "any"
     background_pfm: str | None = None
     background_gap: float = Field(default=0.0, ge=0.0, le=20.0, allow_inf_nan=False)
+    subject_outline: bool = False
 
     @field_validator("path")
     @classmethod
@@ -427,6 +432,10 @@ class Project(BaseModel):
         Single pen for old-style projects; mutually exclusive with ``pens``.
     pens : list[Pen]
         Pens in drawing order; mutually exclusive with ``pen``.
+    background_pen : Pen | None
+        Pen for the background region (#255), drawn as its own layer, e.g. a
+        lighter colour so the subject stands out. Needs a single ``pen``, not
+        ``pens``; the subject comes from ``image.background_subject``.
     palette_name : str | None
         Name of the built-in palette ``pens`` came from, when there is one.
         Excluded from dumps; the project file writes it as ``palette:``.
@@ -444,6 +453,7 @@ class Project(BaseModel):
     paper: Paper
     pen: Pen | None = None
     pens: list[Pen] = Field(default_factory=list)
+    background_pen: Pen | None = None
     palette_name: str | None = Field(default=None, exclude=True)
     pfm: PFMSettingsUnion
     style: StyleName | None = None
@@ -464,6 +474,8 @@ class Project(BaseModel):
             raise ValueError("Project cannot set both 'pen' and 'pens': use one")
         if self.pen is None and not self.pens:
             raise ValueError("Project requires either 'pen' or 'pens'")
+        if self.background_pen is not None and self.pens:
+            raise ValueError("'background_pen' works with a single 'pen', not with 'pens'")
         return self
 
     @property

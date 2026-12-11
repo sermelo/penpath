@@ -131,6 +131,12 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
         lines.append("")
         add_section("Pen configuration", "pen", pen)
 
+    # Background pen (#255)
+    background_pen = data.get("background_pen")
+    if background_pen:
+        lines.append("")
+        add_section("Pen for the background region", "background_pen", background_pen)
+
     # Palette (a built-in name, or an explicit ordered pen list)
     if palette_name:
         lines.append("")
