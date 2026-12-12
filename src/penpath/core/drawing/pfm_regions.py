@@ -43,9 +43,10 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    other parts keep steps 3 - 4. Mapping a kind to ``regions`` itself is
    refused. With a palette each pen's turn is passed on to the style
    (``hatch``, ``patch_hatch``, ``flow_hatch``) and its seed changes per pen,
-   so colour layers do not draw the same tracks there either (#290). Typical uses: ``busy=flow_hatch`` (fur and foliage follow the
-   form instead of a scribble) and ``smooth=stipple`` (sky and soft
-   backgrounds dotted).
+   so colour layers do not draw the same tracks there either (#290).
+   Typical uses: ``busy=flow_hatch`` (fur and foliage follow the form
+   instead of a scribble) and ``smooth=stipple`` (sky and soft backgrounds
+   dotted).
 
 Segmentation runs on the colour photo given by ``colour`` (``auto`` in
 ``penpath convert``); without one it runs on the grey image. Everything works
