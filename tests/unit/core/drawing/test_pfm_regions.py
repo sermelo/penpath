@@ -19,6 +19,7 @@ from penpath.core.drawing.pfm_regions import (
     RegionsSettings,
     _apply_treatments,
     _covered,
+    _draw_treatment,
     _hatch_paths,
     _parse_treatment_spec,
     _Part,
@@ -26,6 +27,7 @@ from penpath.core.drawing.pfm_regions import (
     _target_area,
     _treatment_kind,
     _treatment_spec,
+    _turn_for_pen,
     assign_angles,
     hatch_in_mask,
     load_colour,
@@ -814,3 +816,50 @@ def test_comma_overrides_on_the_cli_explain_the_at_separator(tmp_path: Path) -> 
     )
     assert result.exit_code == 2
     assert "separate them with '@'" in result.output
+
+
+def _treatment_raster(lines: list[LineString], size: tuple[int, int]) -> NDArray[np.bool_]:
+    canvas = Image.new("1", size, 0)
+    draw = ImageDraw.Draw(canvas)
+    for line in lines:
+        draw.line([tuple(point) for point in line.coords], fill=1, width=1)
+    return np.asarray(canvas, dtype=bool)
+
+
+@pytest.mark.parametrize("spec", ["flow_hatch", "hatch", "stipple"])
+def test_treatment_styles_differ_per_palette_pen(spec: str) -> None:
+    """Each palette pen's treatment draws its own tracks, not the first pen's (#290)."""
+    image = Image.fromarray(np.tile(np.linspace(60, 200, 200), (150, 1)).astype(np.uint8))
+    first = with_angle_offset(RegionsSettings(colour="", seed=4), 0.0)
+    second = with_angle_offset(RegionsSettings(colour="", seed=4), PALETTE_ANGLE_STEP_DEG, 1 / 24)
+    drawn = [
+        _treatment_raster(_draw_treatment(spec, image, PX_PER_MM, PEN, pen), image.size)
+        for pen in (first, first, second)
+    ]
+    assert drawn[0].any()
+    assert (drawn[0] == drawn[1]).all()  # deterministic for one pen
+    # Without the per-pen turn the second pen drew exactly the first pen's
+    # strokes (shared 1.0). flow_hatch keeps most (~0.6): its lines follow the
+    # image's shape, which does not turn; hatch ~0.4, stipple ~0.1.
+    shared = (drawn[0] & drawn[2]).sum() / drawn[0].sum()
+    assert shared < 0.8
+
+
+def test_turn_for_pen_leaves_a_single_pen_alone() -> None:
+    from penpath.core.drawing.pfm_hatch import HatchSettings
+
+    settings = HatchSettings(seed=5)
+    assert _turn_for_pen(settings, 0.0, 0.0) is settings
+
+
+def test_turn_for_pen_turns_hatch_and_salts_the_seed() -> None:
+    from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
+    from penpath.core.drawing.pfm_hatch import HatchSettings
+
+    hatch = HatchSettings(seed=5)
+    turned = _turn_for_pen(hatch, 30.0, 0.0)
+    assert isinstance(turned, HatchSettings)
+    assert turned.angles == tuple((a + 30.0) % 180.0 for a in hatch.angles)
+    assert turned.seed != hatch.seed
+    flow = FlowHatchSettings(seed=None)
+    assert _turn_for_pen(flow, 30.0, 0.0).seed is None

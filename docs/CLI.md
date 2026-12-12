@@ -251,8 +251,11 @@ hatching is also turned by `index * 30` degrees (its position in the palette,
 modulo 180) so colour layers do not sit exactly on top of one another.
 `regions` additionally shifts its lines by a fraction of the spacing, so a
 pen that wraps back onto an earlier pen's angle interleaves between its
-lines instead of overlapping them. Segmentation stays shared; a single pen
-keeps the original directions.
+lines instead of overlapping them. Parts handed to another style with the
+regions `treatments` setting get the same turn when that style is `hatch`,
+`patch_hatch` or `flow_hatch`, and every style with a seed (e.g. `stipple`)
+gets a different seed per pen, so its dots land elsewhere in each colour.
+Segmentation stays shared; a single pen keeps the original directions.
 
 A final **key layer** traces the working colour image's edges once, after paper
 masking and saturation and before palette separation, and draws them on top of
