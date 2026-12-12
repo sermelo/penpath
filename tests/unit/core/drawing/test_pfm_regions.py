@@ -17,10 +17,15 @@ from penpath.cli.main import main
 from penpath.core.drawing.pfm_regions import (
     PALETTE_ANGLE_STEP_DEG,
     RegionsSettings,
+    _apply_treatments,
     _covered,
+    _hatch_paths,
+    _parse_treatment_spec,
     _Part,
     _scribble_to_area,
     _target_area,
+    _treatment_kind,
+    _treatment_spec,
     assign_angles,
     hatch_in_mask,
     load_colour,
@@ -673,3 +678,139 @@ def test_convert_regions_treatments_bad_kind_exits_2(tmp_path: Path) -> None:
     )
     assert result.exit_code == 2
     assert "treatments" in result.output
+
+
+def test_calm_parts_hatch_on_picture_wide_tracks() -> None:
+    """Touching calm parts draw on the same tracks even when their boxes differ.
+
+    ``hatch_in_mask`` works in each part's box, so the shared phase has to be
+    measured from the picture's origin (#277); here the two boxes start at
+    different rows and columns.
+    """
+    spacing = 6.0
+    settings = RegionsSettings(levels=(0.1, 0.5, 0.7, 0.9))
+    dark = np.full((60, 60), 0.3)
+    across: list[float] = []
+    for row0, col0 in ((0, 0), (7, 31)):
+        box = (slice(row0, row0 + 40), slice(col0, col0 + 25))
+        part = _Part(box, 10.0, 0.3, 0, 30.0, "hatch", 0.001, smooth_group=0)
+        mask = np.ones((40, 25), dtype=bool)
+        for path in _hatch_paths(1 + row0, part, mask, dark[box], 30.0, settings, spacing):
+            x, y = path[0][0] + col0, path[0][1] + row0
+            theta = math.radians(30.0)
+            across.append((-x * math.sin(theta) + y * math.cos(theta)) % spacing)
+    assert across
+    # Every line of both parts sits on the same track (mod spacing), within
+    # the half-pixel sampling of the line ends.
+    spread = [min(abs(a - across[0]), spacing - abs(a - across[0])) for a in across]
+    assert max(spread) < 0.6
+
+
+def test_ordinary_parts_keep_their_own_phase() -> None:
+    """Parts that are not calm keep an index-based phase (look of #240 kept)."""
+    settings = RegionsSettings(levels=(0.1, 0.5, 0.7, 0.9))
+    box = (slice(0, 30), slice(0, 30))
+    part = _Part(box, 10.0, 0.3, 0, 0.0, "hatch", 0.05)
+    mask = np.ones((30, 30), dtype=bool)
+    dark = np.full((30, 30), 0.3)
+    first = _hatch_paths(1, part, mask, dark, 0.0, settings, 6.0)
+    second = _hatch_paths(2, part, mask, dark, 0.0, settings, 6.0)
+    assert first[0][0][1] % 6.0 != pytest.approx(second[0][0][1] % 6.0)
+
+
+def test_treatment_lines_are_clipped_in_grid_coordinates() -> None:
+    """Line treatments fill their whole part when the image is coarser than the grid.
+
+    The style draws in working-image pixels and the part mask is on the finer
+    regions grid; clipping without scaling kept only a shifted sliver.
+    """
+    px_per_mm = 2.5
+    image = Image.new("L", (250, 150), 255)
+    ImageDraw.Draw(image).rectangle((125, 0, 249, 149), fill=110)
+    scale = _GRID_FOR_TESTS / px_per_mm
+    height, width = round(150 * scale), round(250 * scale)
+    parts = np.zeros((height, width), dtype=np.intp)
+    parts[:, width // 2 :] = 1
+    full = (slice(0, height), slice(0, width))
+    described = [
+        _Part(full, 1.0, 0.0, 0, 0.0, "blank"),
+        _Part(full, 1.0, 0.5, 1, 0.0, "hatch"),
+    ]
+    settings = RegionsSettings(colour="", seed=1, treatments={"hatch": "hatch"})
+    kept = _apply_treatments(image, settings, parts, described, px_per_mm, PEN, scale)
+    assert kept
+    xs = np.concatenate([path[:, 0] for path in kept])
+    # Everything lies in the treated right half, and it is covered edge to edge.
+    assert xs.min() >= width / 2 - 1.0
+    assert xs.min() < width / 2 + 0.1 * width
+    assert xs.max() > width - 0.1 * width
+
+
+def test_scribble_and_busy_name_the_same_treatment() -> None:
+    """``scribble=`` and ``busy=`` both treat scribbled parts."""
+    scribbled = _Part((slice(0, 1), slice(0, 1)), 1.0, 0.5, 0, None, "scribble")
+    kind = _treatment_kind(scribbled)
+    for key in ("scribble", "busy"):
+        settings = RegionsSettings(treatments={key: "flow_hatch"})
+        assert _treatment_spec(settings, kind) == "flow_hatch"
+
+
+def test_busy_and_scribble_together_are_rejected() -> None:
+    with pytest.raises(ValidationError, match="same kind"):
+        RegionsSettings(treatments={"busy": "flow_hatch", "scribble": "stipple"})
+
+
+def test_treatment_overrides_are_separated_by_at() -> None:
+    """``@`` separates several overrides; commas still work outside the CLI."""
+    style, overrides = _parse_treatment_spec("stipple:fine@dot_density=2@seed=3")
+    assert style == "stipple:fine"
+    assert overrides == {"dot_density": "2", "seed": "3"}
+    assert _parse_treatment_spec("stipple@dot_density=2,seed=3")[1] == overrides
+
+
+def test_convert_regions_treatment_with_two_overrides(tmp_path: Path) -> None:
+    """End to end: a treatment with two ``@`` settings next to another treatment."""
+    photo = tmp_path / "soft.png"
+    values = np.tile(np.linspace(90, 180, 300), (200, 1)).astype(np.uint8)
+    Image.fromarray(values).save(photo)
+    output = tmp_path / "treated.svg"
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert",
+            str(photo),
+            "-o",
+            str(output),
+            "--no-vpype",
+            "--paper",
+            "a5",
+            "--pfm",
+            "regions",
+            "-s",
+            "treatments=busy=flow_hatch,smooth=stipple@dot_density=2@seed=3",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert output.read_text().count("<path") > 0
+
+
+def test_comma_overrides_on_the_cli_explain_the_at_separator(tmp_path: Path) -> None:
+    """A comma inside a style's overrides gives a hint to use ``@``."""
+    photo = tmp_path / "soft.png"
+    Image.new("L", (60, 40), 150).save(photo)
+    result = CliRunner().invoke(
+        main,
+        [
+            "convert",
+            str(photo),
+            "-o",
+            str(tmp_path / "x.svg"),
+            "--no-vpype",
+            "--pfm",
+            "regions",
+            "-s",
+            "treatments=smooth=stipple@dot_density=2,seed=3",
+        ],
+    )
+    assert result.exit_code == 2
+    assert "separate them with '@'" in result.output

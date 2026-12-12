@@ -32,23 +32,18 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
 5. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
    lines as ``contour`` (``lines``).
 6. **Treatments.** ``treatments`` maps a kind (``hatch``, ``solid``, ``blank``,
-   ``scribble``, and the calm pseudo-kind ``smooth``, which wins over
+   ``busy``/``scribble``, and the calm pseudo-kind ``smooth``, which wins over
    ``hatch`` for calm parts) to another PFM (``PFM[:PRESET]``, with optional
-   ``@key=value,...`` settings overrides, e.g.
-   ``busy=flow_hatch, smooth=stipple@dot_density=2``). Parts with a treatment
-   are drawn by that style at the working resolution and clipped at the
-   part's border (``split_by_mask`` on the part's mask); the rest keep steps
-   3 - 4. Mapping a kind to ``regions`` itself is refused. The other style
-   gets its own tone from the whole image, clipped afterwards, so a flow
-   line can bend across a border and stops at it, and stipple dots are
-   sampled from the whole image's darkness. No mask in the mapping: the
-   built-in treatments are used, already clipped at the part border exactly
-   like an external style.
-7. **Built-in treatments.** ``busy=flow_hatch`` (fur and foliage follow the
+   ``@key=value`` settings overrides separated by ``@``, e.g.
+   ``busy=flow_hatch, smooth=stipple@dot_density=2@seed=3``). The style draws
+   the whole working image with its own tone; its strokes are scaled to the
+   regions grid and clipped at the border of the parts it treats
+   (``split_by_mask``), so a flow line can bend across a border and stops at
+   it. Stipple dots are kept whole, in the part their centre falls in. The
+   other parts keep steps 3 - 4. Mapping a kind to ``regions`` itself is
+   refused. Typical uses: ``busy=flow_hatch`` (fur and foliage follow the
    form instead of a scribble) and ``smooth=stipple`` (sky and soft
-   backgrounds dotted). Both are built in, so they need no image file and
-   are already clipped. Any other mapping names a registered PFM and runs
-   it on the whole working image, then clips (step 6).
+   backgrounds dotted).
 
 Segmentation runs on the colour photo given by ``colour`` (``auto`` in
 ``penpath convert``); without one it runs on the grey image. Everything works
@@ -194,17 +189,14 @@ class RegionsSettings(BaseModel):
         Shortest feature line kept, in millimetres (>= 0). Default 3.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
-        (``hatch``, ``solid``, ``blank``, ``scribble``, or ``smooth`` for calm
-        parts, which wins over ``hatch``) and each value a
-        ``PFM[:PRESET][@key=value,...]`` style, e.g.
-        ``busy=flow_hatch, smooth=stipple@dot_density=2``. The style draws the
-        whole image at the working resolution and its strokes are clipped at
-        each part's border. Two built-ins need nothing else: ``busy`` with
-        ``flow_hatch`` (curved lines following the form, instead of a
-        scribble) and ``smooth`` with ``stipple`` (dots instead of calm
-        hatching). ``blank`` parts are normally left paper, so mapping them
-        is unusual. Empty (the default) keeps every part's own treatment.
-        Mapping a kind to ``regions`` itself is refused.
+        (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
+        ``scribble``, or ``smooth`` for calm parts, which wins over ``hatch``)
+        and each value a ``PFM[:PRESET][@key=value...]`` style, overrides
+        separated by ``@``, e.g. ``busy=flow_hatch, smooth=stipple@dot_density=2``.
+        The style draws the whole image at the working resolution and its
+        strokes are clipped at each part's border. ``blank`` parts are
+        normally left paper, so mapping them is unusual. Empty (the default)
+        keeps every part's own treatment. Mapping a kind to ``regions`` itself is refused.
     seed : int | None
         Random seed for the scribbles and the treatment styles. None is
         non-deterministic. Default None.
@@ -258,8 +250,12 @@ class RegionsSettings(BaseModel):
             if kind not in kinds:
                 raise ValueError(
                     f"treatments kind '{kind}' is unknown; use one of {sorted(kinds)} "
-                    "('busy' is the name for the scribble kind)"
+                    "('busy' and 'scribble' are the same kind). To give a style more "
+                    "than one setting, separate them with '@', e.g. "
+                    "smooth=stipple@dot_density=2@seed=3"
                 )
+            if kind == "busy" and "scribble" in value:
+                raise ValueError("treatments 'busy' and 'scribble' are the same kind; give one")
             if not spec.strip():
                 raise ValueError(f"treatments '{kind}' needs a PFM name")
             if spec.strip().split("@", 1)[0].split(":", 1)[0].strip() == "regions":
@@ -839,11 +835,23 @@ def _scribble_to_area(
     return strokes
 
 
-def _hatch_phase(part: _Part, index: int, spacing_px: float) -> float:
-    """Hatch phase across the picture, so calm neighbours' lines line up (#277)."""
-    if part.smooth_group >= 0:
-        return 0.0
-    return (index * 0.37 % 1.0) * spacing_px
+def _hatch_phase(
+    part: _Part, index: int, angle: float, spacing_px: float, picture_phase: float
+) -> float:
+    """Phase for :func:`hatch_in_mask` on the part's box, in grid pixels.
+
+    An ordinary part gets its own phase from its index. A calm part (#277)
+    gets ``picture_phase`` measured from the picture's origin, not its box's:
+    ``hatch_in_mask`` lays lines out in the box's own coordinates, so the box
+    corner's distance across the lines is taken off, and touching calm parts
+    then draw on the same picture-wide tracks.
+    """
+    if part.smooth_group < 0:
+        return (index * 0.37 % 1.0) * spacing_px + picture_phase
+    theta = math.radians(angle)
+    origin_x, origin_y = float(part.box[1].start or 0), float(part.box[0].start or 0)
+    origin_across = -origin_x * math.sin(theta) + origin_y * math.cos(theta)
+    return (picture_phase - origin_across) % spacing_px
 
 
 def _hatch_paths(
@@ -856,13 +864,13 @@ def _hatch_paths(
     spacing_px: float,
 ) -> list[NDArray[np.float64]]:
     """Draw the four hatch layers of a part: its angle, then the cross angle."""
-    phase = _hatch_phase(part, index, spacing_px) + settings.phase * spacing_px
     layers = zip((0.0, 0.0, 90.0, 90.0), (0.0, 0.5, 0.0, 0.5), settings.levels, strict=True)
     paths: list[NDArray[np.float64]] = []
     for turn, shift, level in layers:
-        paths += hatch_in_mask(
-            mask, dark, level, (angle + turn) % 180.0, spacing_px, phase + shift * spacing_px
-        )
+        layer_angle = (angle + turn) % 180.0
+        picture_phase = (settings.phase + shift) * spacing_px
+        phase = _hatch_phase(part, index, layer_angle, spacing_px, picture_phase)
+        paths += hatch_in_mask(mask, dark, level, layer_angle, spacing_px, phase)
     return paths
 
 
@@ -902,20 +910,26 @@ def _treatment_kind(part: _Part) -> str:
 
 
 def _treatment_spec(settings: RegionsSettings, kind: str) -> str | None:
-    """Treatment spec for ``kind``, accepting ``busy`` as the scribble kind."""
+    """Treatment spec for ``kind``; ``busy`` and ``scribble`` name the same kind."""
     if kind in settings.treatments:
         return settings.treatments[kind]
-    if kind == "scribble":
-        return settings.treatments.get("busy")
-    return None
+    alias = {"busy": "scribble", "scribble": "busy"}.get(kind)
+    return settings.treatments.get(alias) if alias else None
 
 
 def _parse_treatment_spec(spec: str) -> tuple[str, dict[str, object]]:
-    """Split ``PFM[:PRESET][@key=value,...]`` into the style id and its settings."""
+    """Split ``PFM[:PRESET][@key=value...]`` into the style id and its settings.
+
+    Overrides are separated by ``@`` (``stipple@dot_density=2@seed=3``); commas
+    also work in a project file or the library, but on the command line a
+    comma starts the next treatment.
+    """
     style, _, extra = spec.partition("@")
     overrides: dict[str, object] = {}
     if extra.strip():
-        for entry in extra.split(","):
+        for entry in extra.replace(",", "@").split("@"):
+            if not entry.strip():
+                continue
             if "=" not in entry:
                 raise ValueError(f"treatment overrides need key=value; got '{entry}' in '{spec}'")
             key, value = entry.split("=", 1)
@@ -1131,12 +1145,11 @@ def _apply_treatments(
 
     A style runs once per kind it serves, on the whole working image, and is
     then clipped to that kind's parts with :func:`split_by_mask`; parts it
-    treats get no built-in strokes. ``smooth`` (calm parts) wins over
-    ``hatch`` when both are mapped. The two built-ins are special only in
-    that they need no image file: ``busy`` with ``flow_hatch`` draws curved
-    lines instead of a scribble, ``smooth`` with ``stipple`` dots instead of
-    calm hatching; both are already clipped at the part border exactly like
-    an external style, on the full image's own tone.
+    treats get none of their own strokes. ``smooth`` (calm parts) wins over
+    ``hatch`` when both are mapped. The style's strokes come in working-image
+    pixels and are scaled to the regions grid (``scale``) before clipping,
+    because the part mask is on the grid. Stipple dots are kept whole, in the
+    part their centre falls in.
     """
     if not settings.treatments:
         return []
@@ -1158,22 +1171,24 @@ def _apply_treatments(
             spec, image, pixels_per_mm, pen_width_mm, settings.seed, settings.colour
         )
         union = np.isin(parts, wanted[kind])
-        for line in treated:
-            if style == "stipple" or style.startswith("stipple:"):
-                # Dots belong to the part their centre falls in; clipping a
-                # dash at the border would cut it in half.
-                xs, ys = np.asarray(line.coords).T
-                cx, cy = float(xs.mean()), float(ys.mean())
-                gx, gy = cx * scale, cy * scale
-                row = min(max(round(gy), 0), parts.shape[0] - 1)
-                col = min(max(round(gx), 0), parts.shape[1] - 1)
-                if parts[row, col] in wanted[kind]:
-                    results.append(np.asarray(line.coords, dtype=np.float64) * scale)
-                continue
-            results.extend(
-                np.asarray(piece.coords, dtype=np.float64) * scale
-                for piece in split_by_mask([line], union, keep_subject=True)
-            )
+        # The style draws in working-image pixels; the part mask is on the
+        # finer regions grid, so scale every stroke to the grid before clipping.
+        on_grid = [np.asarray(line.coords, dtype=np.float64) * scale for line in treated]
+        if style == "stipple" or style.startswith("stipple:"):
+            # Dots belong to the part their centre falls in; clipping a
+            # dash at the border would cut it in half.
+            for coords in on_grid:
+                gx, gy = coords.mean(axis=0)
+                row = min(max(round(float(gy)), 0), parts.shape[0] - 1)
+                col = min(max(round(float(gx)), 0), parts.shape[1] - 1)
+                if union[row, col]:
+                    results.append(coords)
+            continue
+        lines = [LineString(coords) for coords in on_grid if len(coords) >= 2]
+        results.extend(
+            np.asarray(piece.coords, dtype=np.float64)
+            for piece in split_by_mask(lines, union, keep_subject=True)
+        )
     return results
 
 
