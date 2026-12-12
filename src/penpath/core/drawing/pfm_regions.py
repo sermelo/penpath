@@ -41,9 +41,12 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    (``split_by_mask``), so a flow line can bend across a border and stops at
    it. Stipple dots are kept whole, in the part their centre falls in. The
    other parts keep steps 3 - 4. Mapping a kind to ``regions`` itself is
-   refused. Typical uses: ``busy=flow_hatch`` (fur and foliage follow the
-   form instead of a scribble) and ``smooth=stipple`` (sky and soft
-   backgrounds dotted).
+   refused. With a palette each pen's turn is passed on to the style
+   (``hatch``, ``patch_hatch``, ``flow_hatch``) and its seed changes per pen,
+   so colour layers do not draw the same tracks there either (#290).
+   Typical uses: ``busy=flow_hatch`` (fur and foliage follow the form
+   instead of a scribble) and ``smooth=stipple`` (sky and soft backgrounds
+   dotted).
 
 Segmentation runs on the colour photo given by ``colour`` (``auto`` in
 ``penpath convert``); without one it runs on the grey image. Everything works
@@ -958,19 +961,56 @@ def _resolve_treatment(spec: str) -> tuple[str, BaseModel]:
     )
 
 
+def _turn_for_pen(settings: BaseModel, degrees: float, phase: float) -> BaseModel:
+    """Give a treatment style the palette pen's own turn and seed (#290).
+
+    ``penpath convert`` turns each palette pen's regions hatch by ``degrees``
+    and shifts it by ``phase`` (:func:`with_angle_offset`), so colour layers
+    interleave. A treatment style is drawn by its own settings, so without
+    this every pen would draw the same tracks there. ``hatch``,
+    ``patch_hatch`` and ``flow_hatch`` are turned the same way convert turns
+    them as top-level PFMs; any style with a ``seed`` gets a different seed
+    per pen, so dots and random strokes land elsewhere for each colour. A
+    single pen (no turn, no phase) is left unchanged.
+    """
+    if not degrees and not phase:
+        return settings
+    from penpath.core.drawing.pfm_flow_hatch import FlowHatchSettings
+    from penpath.core.drawing.pfm_flow_hatch import with_angle_offset as flow_turn
+    from penpath.core.drawing.pfm_hatch import HatchSettings
+    from penpath.core.drawing.pfm_hatch import with_angle_offset as hatch_turn
+    from penpath.core.drawing.pfm_patch_hatch import (
+        PatchHatchSettings,
+        with_layer_angle_offset,
+    )
+
+    if isinstance(settings, HatchSettings):
+        settings = hatch_turn(settings, degrees)
+    elif isinstance(settings, PatchHatchSettings):
+        settings = with_layer_angle_offset(settings, degrees)
+    elif isinstance(settings, FlowHatchSettings):
+        settings = flow_turn(settings, degrees)
+    seed = getattr(settings, "seed", None)
+    if isinstance(seed, int):
+        salt = round(degrees * 1000.0) + round(phase * 1_000_000.0)
+        settings = settings.model_copy(update={"seed": seed + salt})
+    return settings
+
+
 def _draw_treatment(
     spec: str,
     working: Image.Image,
     pixels_per_mm: float,
     pen_width_mm: float,
-    seed: int | None,
-    colour_path: str,
+    regions: RegionsSettings,
 ) -> list[LineString]:
     """Draw the whole image with one treatment style, in working-image pixels.
 
     The style is resolved like ``--pfm`` (a registered PFM or a
-    ``PFM:PRESET`` id, with the ``@key=value`` overrides on top); ``seed``
-    replaces its own seed when the spec sets none. A treatment that needs a
+    ``PFM:PRESET`` id, with the ``@key=value`` overrides on top); the regions
+    ``seed`` replaces its own seed when the spec sets none, and the palette
+    pen's turn and phase (``angle_offset``, ``phase``) are passed on, see
+    :func:`_turn_for_pen` (#290). A treatment that needs a
     depth map (``relief``, ``pen_and_ink``) is refused here: it would need the
     model's map, which ``regions`` cannot supply, and drawing it from the tone
     alone would silently change its meaning. ``colour=auto`` on a nested
@@ -1004,8 +1044,8 @@ def _draw_treatment(
             f"treatment '{spec}': {pfm_type} needs a depth map; "
             "pass depth=PATH in the treatment spec or choose another style"
         )
-    if "seed" in model_fields and "seed" not in overrides and seed is not None:
-        settings = settings.model_copy(update={"seed": seed})
+    if "seed" in model_fields and "seed" not in overrides and regions.seed is not None:
+        settings = settings.model_copy(update={"seed": regions.seed})
     if overrides:
         from pydantic import ValidationError as _ValidationError
 
@@ -1024,7 +1064,8 @@ def _draw_treatment(
             "pass the skin mask's path in the treatment spec"
         )
     if getattr(settings, "colour", None) == "auto":
-        settings = settings.model_copy(update={"colour": colour_path})
+        settings = settings.model_copy(update={"colour": regions.colour})
+    settings = _turn_for_pen(settings, regions.angle_offset, regions.phase)
     fn, _ = get_pfm(pfm_type)
     parameters = _inspect.signature(fn).parameters
     kwargs: dict[str, float] = {}
@@ -1167,9 +1208,7 @@ def _apply_treatments(
         spec = _treatment_spec(settings, kind)
         assert spec is not None
         style, _ = _parse_treatment_spec(spec)
-        treated = _draw_treatment(
-            spec, image, pixels_per_mm, pen_width_mm, settings.seed, settings.colour
-        )
+        treated = _draw_treatment(spec, image, pixels_per_mm, pen_width_mm, settings)
         union = np.isin(parts, wanted[kind])
         # The style draws in working-image pixels; the part mask is on the
         # finer regions grid, so scale every stroke to the grid before clipping.
