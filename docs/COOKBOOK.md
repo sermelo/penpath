@@ -153,6 +153,8 @@ penpath convert photo.jpg --pfm edge_sketch -s seed=42 -s min_length=4 -o edge_s
 penpath convert face.jpg --pfm relief -s depth=face_depth.png -o relief.svg
 # Make the depth map during convert (ml extra), more of the small forms, closer lines
 penpath convert face.jpg -o relief.svg --pfm relief -s depth=auto -s detail=2 -s spacing=1.5
+# The photo's eyes and mouth drawn on the raised surface too
+penpath convert face.jpg --pfm relief -s depth=face_depth.png -s lines=true -o relief_lines.svg
 
 # Regions: each part of the picture hatched in its own direction (buildings, clear parts)
 penpath convert photo.jpg --pfm regions -s seed=42 -o regions.svg
