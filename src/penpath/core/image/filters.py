@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from enum import StrEnum
 
@@ -743,6 +744,195 @@ def depth_fade(
         darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
         faded = darkness * keep
         return Image.fromarray(np.clip(np.rint((1.0 - faded) * 255.0), 0, 255).astype(np.uint8))
+
+    return _on_luminance(image, transform)
+
+
+def shade_relief(
+    depth: NDArray[np.float64],
+    *,
+    azimuth: float = 315.0,
+    elevation: float = 45.0,
+    height: float = 0.4,
+    smooth: float = 1.5,
+) -> NDArray[np.float64]:
+    """Shading of the depth surface lit by a distant light, relative to a flat surface.
+
+    The depth map is treated as a surface whose nearest point stands
+    ``height`` times the image's long side above its farthest, lit by a
+    distant light (Lambert). The result is how much darker each pixel is than
+    a flat surface facing the viewer: 0 on flat parts, up to 1 where the
+    surface turns fully away from the light, and negative (down to -1) where
+    it turns towards the light. So flat parts add no tone at all, whatever
+    the light.
+
+    Parameters
+    ----------
+    depth : numpy.ndarray
+        Depth in ``[0, 1]``, near = 1.
+    azimuth : float
+        Direction the light comes from, compass degrees on the page
+        (0 = top, 90 = right, 315 = top left).
+    elevation : float
+        Light height above the page in degrees, (0, 90).
+    height : float
+        Relief of the surface as a share of the image's long side, > 0.
+    smooth : float
+        Gaussian sigma of the depth before shading, in pixels, >= 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        Signed shading, same shape, in ``[-1, 1]``.
+    """
+    from scipy import ndimage
+
+    surface = ndimage.gaussian_filter(depth, smooth) if smooth > 0.0 else depth
+    surface = surface * height * max(depth.shape)
+    slope_y, slope_x = np.gradient(surface)
+    # Image rows grow downwards, so "up the page" is -y.
+    turn, lift = math.radians(azimuth), math.radians(elevation)
+    light_x = math.sin(turn) * math.cos(lift)
+    light_y = -math.cos(turn) * math.cos(lift)
+    # Normal of z = f(x, y) is (-f_x, -f_y, 1), normalised.
+    lit = (-slope_x * light_x - slope_y * light_y + math.sin(lift)) / np.sqrt(
+        slope_x**2 + slope_y**2 + 1.0
+    )
+    flat = math.sin(lift)
+    shading = (flat - np.clip(lit, 0.0, 1.0)) / flat
+    return np.asarray(np.clip(shading, -1.0, 1.0), dtype=np.float64)
+
+
+_SHADE_THIN = 1.0 / 150.0
+"""Near structures narrower than this share of the long side (whiskers, twigs) are not shaded."""
+
+_SHADE_EDGE = 0.025
+"""Share of the long side inside the outline over which the shading fades in."""
+
+
+def _shade_field(
+    depth: NDArray[np.float64], form: float, background: bool
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Depth surface to shade and the weight of its shading, for :func:`shade`.
+
+    Thin near structures are opened away (they would shade as black spikes);
+    the slope over more than ``form`` of the long side is taken out (inside
+    the subject only, unless ``background``), and without ``background`` the
+    weight fades in from the outline so the depth step there leaves no rim.
+    """
+    from scipy import ndimage
+
+    from penpath.core.image.depth import subject_mask
+
+    long_side = max(depth.shape)
+    thin = max(3, round(long_side * _SHADE_THIN))
+    field = np.asarray(ndimage.grey_opening(depth, size=(thin, thin)), dtype=np.float64)
+    if background:
+        inside = np.ones(field.shape, dtype=bool)
+        weight = np.ones(field.shape)
+    else:
+        soft = subject_mask(field)
+        inside = soft > 0.5
+        ramp = ndimage.distance_transform_edt(inside) / (_SHADE_EDGE * long_side)
+        weight = soft * np.clip(ramp, 0.0, 1.0)
+    if form > 0.0:
+        sigma = form * long_side
+        count = ndimage.gaussian_filter(inside.astype(np.float64), sigma)
+        total = ndimage.gaussian_filter(np.where(inside, field, 0.0), sigma)
+        field = np.where(inside, field - total / np.maximum(count, 1e-6), 0.0)
+    return field, np.asarray(weight, dtype=np.float64)
+
+
+def shade(
+    image: Image.Image,
+    depth: str = "",
+    strength: float = 1.0,
+    azimuth: float = 315.0,
+    elevation: float = 45.0,
+    height: float = 0.4,
+    smooth: float = 1.5,
+    form: float = 0.15,
+    background: bool = False,
+) -> Image.Image:
+    """Shade the subject by its 3D form, lit from one side (needs a depth map).
+
+    The depth map (near = white) is lit like a plaster cast by a distant
+    light (:func:`shade_relief`) and the shading is added to the photo's
+    darkness: the side of each form turned away from the light gets darker
+    (denser lines), the side turned towards it lighter, and flat parts keep
+    the photo's tone. So every PFM draws the form as well as the tones, even
+    in a flatly lit photo. The far background is left alone unless
+    ``background`` is on.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        Input image in ``L``, ``LA``, ``RGB`` or ``RGBA`` mode.
+    depth : str
+        Path of the depth map. Required; ``penpath convert`` also takes
+        ``auto``.
+    strength : float
+        How much shading is added, 0 - 2 (default 1; 0 = no change).
+    azimuth : float
+        Direction the light comes from in compass degrees on the page,
+        0 - 360 (default 315 = top left; 0 = top, 90 = right).
+    elevation : float
+        Light height above the page in degrees, in [5, 85] (default 45).
+        Lower light gives stronger shading.
+    height : float
+        Relief of the depth surface as a share of the image's long side, in
+        (0, 5] (default 0.4). Higher exaggerates the forms.
+    smooth : float
+        Blur of the depth before shading in pixels, 0 - 20 (default 1.5),
+        against stair steps from the depth map's coarse values.
+    form : float
+        Size of the largest forms shaded, as a share of the image's long
+        side, 0 - 1 (default 0.15). The depth's slope over larger distances
+        (a face turned away, a body leaning back) is taken out first, so it
+        does not shade a whole side of the subject; 0 keeps it.
+    background : bool
+        Shade the far background too (default False: only the near subject,
+        found as in :func:`depth_fade`).
+
+    Returns
+    -------
+    PIL.Image.Image
+        The shaded image, same mode; colour images keep their colours.
+
+    Raises
+    ------
+    ValueError
+        If ``depth`` is missing or a parameter is out of range.
+    penpath.core.image.depth.DepthMapError
+        If the depth map cannot be read or does not match the image's shape.
+    """
+    if not depth:
+        raise ValueError("shade needs a depth map: shade:depth=PATH (or auto)")
+    if not 0.0 <= strength <= 2.0:
+        raise ValueError(f"strength must be in [0, 2], got {strength}")
+    if not 0.0 <= azimuth <= 360.0:
+        raise ValueError(f"azimuth must be in [0, 360], got {azimuth}")
+    if not 5.0 <= elevation <= 85.0:
+        raise ValueError(f"elevation must be in [5, 85], got {elevation}")
+    if not 0.0 < height <= 5.0:
+        raise ValueError(f"height must be in (0, 5], got {height}")
+    if not 0.0 <= smooth <= 20.0:
+        raise ValueError(f"smooth must be in [0, 20], got {smooth}")
+    if not 0.0 <= form <= 1.0:
+        raise ValueError(f"form must be in [0, 1], got {form}")
+    from penpath.core.image.depth import load_depth
+
+    field, weight = _shade_field(load_depth(depth, image.size), form, background)
+    shading = (
+        strength
+        * weight
+        * shade_relief(field, azimuth=azimuth, elevation=elevation, height=height, smooth=smooth)
+    )
+
+    def transform(gray: Image.Image) -> Image.Image:
+        darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
+        mixed = darkness + shading
+        return Image.fromarray(np.clip(np.rint((1.0 - mixed) * 255.0), 0, 255).astype(np.uint8))
 
     return _on_luminance(image, transform)
 

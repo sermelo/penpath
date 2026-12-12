@@ -38,6 +38,7 @@ class TestFilterRegistry:
             "kuwahara",
             "levels",
             "posterize",
+            "shade",
             "shadows_highlights",
             "soft_background",
             "threshold",
