@@ -12,6 +12,11 @@ small blobs. Three kinds of strokes, all on an internal grid of at least
    of ``shape_blur`` mm, at each darkness in ``shape_levels``: the edges of big
    dark areas (a dark ear, a shadow), smoothed. Small closed shapes go.
 3. **Silhouette.** With a white or cut-out background, the subject's outline.
+4. **Depth contours** (optional, ``depth``). Lines of equal depth over the
+   near subject, like the contour lines of a map, so the drawing shows the
+   subject's form (a muzzle, a rounded body) as well as its edges. Where the
+   depth is steep (the step at the silhouette) the lines would pile up into a
+   dark band, so parts closer than ``depth_gap`` to the next line are left out.
 
 No randomness: ``seed`` is accepted like other PFMs and has no effect.
 """
@@ -95,6 +100,17 @@ class ContourSettings(BaseModel):
         Default True.
     grid : float
         Least pixels per millimetre of the internal grid (2 - 16). Default 8.
+    depth : str
+        Depth map (near = white) for depth contours, or ``auto`` for
+        ``penpath convert`` to make one (``ml`` extra). Empty draws none.
+        Default empty.
+    depth_levels : int
+        Number of depth contours over the near subject's depth range
+        (1 - 64). Default 16.
+    depth_gap : float
+        Parts of a depth contour closer than this to the next one are left
+        out, in millimetres (>= 0; 0 keeps all): steep steps would otherwise
+        pile lines into a dark band. Default 1.
     seed : int | None
         Accepted for symmetry with other PFMs; contour has no randomness.
     """
@@ -111,6 +127,9 @@ class ContourSettings(BaseModel):
     shape_min: float = Field(default=25.0, ge=0.0, le=10000.0)
     silhouette: bool = True
     grid: float = Field(default=8.0, ge=2.0, le=16.0)
+    depth: str = ""
+    depth_levels: int = Field(default=16, ge=1, le=64)
+    depth_gap: float = Field(default=1.0, ge=0.0, le=10.0)
     seed: int | None = None
 
     @field_validator("shape_levels")
@@ -203,6 +222,72 @@ def shape_paths(
     return paths
 
 
+_DEPTH_MIN_MM = 3.0
+"""Shortest depth contour piece kept, in millimetres."""
+
+_DEPTH_INSET_MM = 0.5
+"""Depth contours stop this far inside the subject's outline (the silhouette's step)."""
+
+
+def _runs(path: NDArray[np.float64], keep: NDArray[np.bool_]) -> list[NDArray[np.float64]]:
+    """Split ``path`` into the runs of points where ``keep`` is true."""
+    runs: list[NDArray[np.float64]] = []
+    start = None
+    for index, flag in enumerate(keep):
+        if flag and start is None:
+            start = index
+        elif not flag and start is not None:
+            runs.append(path[start:index])
+            start = None
+    if start is not None:
+        runs.append(path[start:])
+    return runs
+
+
+def depth_contour_paths(
+    fine: Image.Image, settings: ContourSettings, grid: float
+) -> list[NDArray[np.float64]]:
+    """Lines of equal depth over the near subject, (row, col) paths on the grid.
+
+    The depth is prepared as in ``relief`` (thin structures removed, the
+    subject's depth range stretched to 0 - 1, a light blur) without its detail
+    boost, which makes the lines ripple. Levels are spread evenly over the
+    range; points where the next level is closer than ``depth_gap`` are cut.
+    """
+    from penpath.core.drawing.pfm_relief import ReliefSettings, height_field
+    from penpath.core.image.depth import load_depth, subject_mask
+
+    prepared = ReliefSettings(depth=settings.depth, detail=0.0, edge=0.0, smooth=0.6)
+    field = height_field(fine, prepared, grid)
+    near = subject_mask(load_depth(settings.depth, fine.size)) > 0.5
+    inset = max(1, round(_DEPTH_INSET_MM * grid))
+    near = ndimage.binary_erosion(near, iterations=inset)
+    if not near.any():
+        return []
+    step = 1.0 / (settings.depth_levels + 1)
+    rows, cols = np.gradient(ndimage.gaussian_filter(field, 0.15 * grid))
+    slope = np.hypot(rows, cols)
+    spaced = step >= settings.depth_gap * grid * slope
+    keep = near & spaced
+    masked = np.where(near, field, np.nan)
+    shortest = _DEPTH_MIN_MM * grid
+    paths: list[NDArray[np.float64]] = []
+    for level in np.arange(1, settings.depth_levels + 1) * step:
+        for raw in measure.find_contours(masked, level):  # type: ignore[no-untyped-call]
+            contour = np.asarray(raw, dtype=np.float64)
+            index = np.round(contour).astype(int)
+            flags = keep[
+                np.clip(index[:, 0], 0, keep.shape[0] - 1),
+                np.clip(index[:, 1], 0, keep.shape[1] - 1),
+            ]
+            paths.extend(
+                smooth_path(_simplify(run, 0.5))
+                for run in _runs(contour, flags)
+                if len(run) >= 2 and path_length(run) >= shortest
+            )
+    return paths
+
+
 def contour_strokes(
     image: Image.Image,
     settings: ContourSettings,
@@ -228,13 +313,15 @@ def contour_strokes(
     -------
     list[LineString]
         Strokes in working-image pixel coordinates (origin top-left): shape
-        outlines, then feature lines, then the silhouette. A blank image
-        returns an empty list.
+        outlines, then feature lines, then the silhouette, then the depth
+        contours. A blank image returns an empty list.
 
     Raises
     ------
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number.
+    penpath.core.image.depth.DepthMapError
+        If the depth map cannot be read or does not match the image.
     """
     check_scale(pixels_per_mm, pen_width_mm)
     from PIL import Image as PILImage
@@ -256,6 +343,8 @@ def contour_strokes(
         paths += feature_line_paths(guided, subject, settings, grid)
     if settings.silhouette and not subject.all():
         paths += silhouette_paths(subject, grid)
+    if settings.depth:
+        paths += depth_contour_paths(fine, settings, grid)
     limit = np.array([image.width - 1.0, image.height - 1.0])
     strokes: list[LineString] = []
     for path in paths:
@@ -270,6 +359,7 @@ __all__ = [
     "REMOVED_SETTINGS",
     "ContourSettings",
     "contour_strokes",
+    "depth_contour_paths",
     "feature_line_paths",
     "shape_paths",
 ]

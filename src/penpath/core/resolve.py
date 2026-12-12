@@ -313,6 +313,8 @@ def _coerce_setting_value(annotation: object, value_str: object, key: str) -> ob
         tuple_args = get_args(annotation)
         parts = value_str.split(",")
         if tuple_args and tuple_args[-1] is Ellipsis:
+            if not value_str.strip():
+                return ()  # `-s shape_levels=`: an empty list
             return tuple(_coerce_setting_value(tuple_args[0], part.strip(), key) for part in parts)
         if tuple_args and len(tuple_args) != len(parts):
             raise ValueError(f"expected {len(tuple_args)} comma-separated values")
