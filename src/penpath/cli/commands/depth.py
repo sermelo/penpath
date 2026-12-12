@@ -46,7 +46,7 @@ console = Console(stderr=True)
 def depth_cmd(
     image: Path, output_path: Path | None, tiles: bool, no_download: bool, no_auto_orient: bool
 ) -> None:
-    """Make a depth map of IMAGE for `depth_fade` and `pen_and_ink`.
+    """Make a depth map of IMAGE for `depth_fade`, `shade`, `relief` and `pen_and_ink`.
 
     Uses Depth Anything V2 Small (Apache-2.0), downloaded once (99 MB) into
     the cache (PENPATH_CACHE_DIR, else ~/.cache/penpath). Needs the optional

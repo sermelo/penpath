@@ -40,6 +40,10 @@ penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=face_
 penpath depth face.jpg -o face_depth.png --tiles
 penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto
 
+# Shade the subject by its 3D form (light from the top left) for any style
+penpath convert face.jpg -o face.svg --pfm flow_hatch -f shade:depth=face_depth.png
+penpath convert face.jpg -o face.svg --pfm hatch -f "shade:depth=face_depth.png,strength=0.5,azimuth=45"
+
 # Small or blurry photo (ml extra): enlarge it 4x first, only if it is small
 penpath convert thumbnail.jpg -o drawing.svg --pfm flow_hatch --upscale
 penpath upscale thumbnail.jpg

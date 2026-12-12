@@ -574,6 +574,19 @@ def info_filters(fmt: str) -> None:
                 "softness": "float, width of the near/far transition (default: 0.03)",
             },
         },
+        "shade": {
+            "description": "Shade the subject by its 3D form, lit from one side",
+            "params": {
+                "depth": "depth map PATH or auto (required)",
+                "strength": "float 0-2, shading added (default: 1.0)",
+                "azimuth": "degrees 0-360, light direction, 0 = top (default: 315)",
+                "elevation": "degrees 5-85, light height (default: 45)",
+                "height": "float (0, 5], relief as a share of the long side (default: 0.4)",
+                "smooth": "float 0-20, depth blur in pixels (default: 1.5)",
+                "form": "float 0-1, largest form shaded, share of the long side (default: 0.15)",
+                "background": "bool, shade the background too (default: false)",
+            },
+        },
         "kuwahara": {
             "description": "Painterly smoothing that keeps edges and their direction",
             "params": {

@@ -633,6 +633,35 @@ Side by side: [levels, curve and shadows](images/tone/tone_comparison.png),
 [colour to grey](images/tone/colour_to_grey_comparison.png),
 [guided smoothing](images/tone/guided_comparison.png).
 
+## Shade by the 3D form
+
+The `shade` filter lights the subject's depth map like a plaster cast and adds
+that shading to the photo's tones: the side of each form turned away from the
+light (top left by default) gets denser lines and the lit side thinner ones, so
+faces, helmets and heads look round even in a flatly lit photo. Flat parts and
+the background keep the photo's tones. It needs a depth map (`depth=auto` makes
+one with the `ml` extra) and works with every style.
+
+```bash
+penpath convert face.jpg -o astronaut.svg --pfm flow_hatch -f shade:depth=auto
+penpath convert cat.jpg -o cat.svg --pfm flow_hatch -f shade:depth=auto
+```
+
+| Without | With `shade:depth=auto` |
+|:-------:|:-----------------------:|
+| ![Astronaut in flow_hatch](images/gallery/flow_hatch_astronaut.png) | ![Astronaut in flow_hatch shaded by depth: rounder face and helmet](images/gallery/shade_flow_hatch_astronaut.png) |
+| ![Cat in flow_hatch](images/gallery/flow_hatch_cat.png) | ![Cat in flow_hatch shaded by depth: lit left cheek, shaded right side](images/gallery/shade_flow_hatch_cat.png) |
+| ![Owl in flow_hatch](images/gallery/flow_hatch_owl.png) | ![Owl in flow_hatch shaded by depth: shaded right side of the head and wings](images/gallery/shade_flow_hatch_owl.png) |
+
+- `strength=0.5` for a subtler effect, up to 2 for a strong one.
+- `azimuth=` moves the light (compass degrees on the page: 0 top, 90 right,
+  315 top left), `elevation=` lowers it (stronger shading).
+- `form=` is the size of the largest forms shaded (share of the long side,
+  default 0.15): the depth's tilt over larger distances is taken out, so a face
+  turned away is not shaded on one whole side. `form=0` keeps it.
+- The depth map's own detail sets what can be shaded: `penpath depth --tiles`
+  finds more of a small face's form (pass the file as `depth=`).
+
 ## Colour
 
 `--palette stabilo_88` splits the photo across twelve Stabilo Point 88 colours.
