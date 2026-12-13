@@ -37,6 +37,7 @@ from penpath.core.drawing.feature_lines import (
     drop_busy,
     join_lines,
     path_length,
+    response_mask,
     skeleton_paths,
     smooth_path,
     xdog_mask,
@@ -78,6 +79,16 @@ class ContourSettings(BaseModel):
         Hysteresis (0 - 1): faint line parts down to this fraction of
         ``line_threshold`` are kept when they touch strong ones. 0 is off.
         Default 0.45.
+    edge_model : str
+        Learned edge model replacing the XDoG response in the feature lines:
+        ``"teed"`` or ``"dexined"`` (optional ``ml`` extra, downloaded once),
+        or empty for XDoG. Default empty (#244 experiment).
+    edge_threshold : float
+        Edge probability a learned-model feature line needs (0 - 1); only
+        used with ``edge_model``. Default 0.5.
+    combine_edges : bool
+        Union the learned response with XDoG instead of replacing it (only
+        used with ``edge_model``). Default False (replace).
     line_join : float
         Join line ends closer than this, in millimetres (>= 0, 0 = off), when
         they point at each other. Default 1.
@@ -119,6 +130,9 @@ class ContourSettings(BaseModel):
     line_scale: float = Field(default=0.3, gt=0.0, le=5.0)
     line_threshold: float = Field(default=0.005, gt=0.0, le=1.0)
     line_weak: float = Field(default=0.45, ge=0.0, lt=1.0)
+    edge_model: str = ""
+    edge_threshold: float = Field(default=0.5, gt=0.0, le=1.0)
+    combine_edges: bool = False
     line_join: float = Field(default=1.0, ge=0.0, le=10.0)
     line_min: float = Field(default=2.0, ge=0.0, le=100.0)
     busy: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -140,6 +154,13 @@ class ContourSettings(BaseModel):
         if any(not 0.0 < level < 1.0 for level in levels):
             raise ValueError(f"shape levels must be in (0, 1), got {levels}")
         return tuple(sorted(levels))
+
+    @field_validator("edge_model")
+    @classmethod
+    def _check_edge_model(cls, model: str) -> str:
+        if model not in ("", "teed", "dexined"):
+            raise ValueError("edge_model must be '', 'teed' or 'dexined'")
+        return model
 
 
 def _simplify(path: NDArray[np.float64], tolerance: float) -> NDArray[np.float64]:
@@ -176,10 +197,16 @@ def feature_line_paths(
     subject: NDArray[np.bool_],
     settings: ContourSettings,
     grid: float,
+    edge_response: NDArray[np.float64] | None = None,
 ) -> list[NDArray[np.float64]]:
     """Feature lines inside the subject, (row, col) paths on the grid."""
     sigma = settings.line_scale * grid
-    ink = xdog_mask(1.0 - guided, sigma, settings.line_threshold, settings.line_weak)
+    xdog = xdog_mask(1.0 - guided, sigma, settings.line_threshold, settings.line_weak)
+    if edge_response is not None:
+        learned = response_mask(edge_response, settings.edge_threshold, settings.line_weak)
+        ink = xdog | learned if settings.combine_edges else learned
+    else:
+        ink = xdog
     if not subject.all():
         # The step to white paper is drawn by the silhouette, not twice; XDoG's
         # wider Gaussian (1.6 sigma) answers up to about 3.5 sigma inside it.
@@ -340,7 +367,19 @@ def contour_strokes(
 
     paths = shape_paths(guided, settings, grid)
     if settings.lines:
-        paths += feature_line_paths(guided, subject, settings, grid)
+        edge_response = None
+        if settings.edge_model:
+            from penpath.core.drawing.learned_edges import learned_edge_response
+
+            raw = learned_edge_response(image.convert("RGB"), settings.edge_model)
+            if raw.shape == (height, width):
+                edge_response = raw
+            else:
+                restored = PILImage.fromarray(raw.astype(np.float32), mode="F").resize(
+                    (width, height), PILImage.Resampling.BICUBIC
+                )
+                edge_response = np.asarray(restored, dtype=np.float64)
+        paths += feature_line_paths(guided, subject, settings, grid, edge_response)
     if settings.silhouette and not subject.all():
         paths += silhouette_paths(subject, grid)
     if settings.depth:

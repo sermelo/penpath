@@ -129,6 +129,10 @@ class PenAndInkSettings(BaseModel):
     edge_threshold : float
         Edge probability a learned-model feature line needs (0 - 1); only
         used with ``edge_model``. Default 0.5.
+    combine_edges : bool
+        Union the learned response with XDoG instead of replacing it (only
+        used with ``edge_model``); explores the issue's "replace or combine".
+        Default False (replace).
     line_join : float
         Join feature line ends closer than this, in millimetres (>= 0, 0 = off),
         when they point at each other. Default 1.
@@ -165,6 +169,7 @@ class PenAndInkSettings(BaseModel):
     line_weak: float = Field(default=0.45, ge=0.0, lt=1.0)
     edge_model: str = ""
     edge_threshold: float = Field(default=0.5, gt=0.0, le=1.0)
+    combine_edges: bool = False
     line_join: float = Field(default=1.0, ge=0.0)
     line_min: float = Field(default=1.2, ge=0.0)
     busy: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -321,15 +326,21 @@ def feature_paths(
 ) -> list[NDArray[np.float64]]:
     """Feature lines inside the subject, (row, col) paths on the grid."""
     sigma = settings.line_scale * grid
+    xdog = xdog_mask(light, sigma, settings.line_threshold, settings.line_weak)
     if edge_response is not None:
-        ink = response_mask(edge_response, settings.edge_threshold, settings.line_weak)
+        learned = response_mask(edge_response, settings.edge_threshold, settings.line_weak)
+        ink = xdog | learned if settings.combine_edges else learned
         fine_threshold = 0.7 * settings.edge_threshold
     else:
-        ink = xdog_mask(light, sigma, settings.line_threshold, settings.line_weak)
+        ink = xdog
         fine_threshold = 0.7 * settings.line_threshold
     if skin is not None and skin.any():
         if edge_response is not None:
             fine = response_mask(edge_response, fine_threshold, settings.line_weak)
+            if settings.combine_edges:
+                fine |= xdog_mask(
+                    light, 0.8 * sigma, 0.7 * settings.line_threshold, settings.line_weak
+                )
         else:
             fine = xdog_mask(light, 0.8 * sigma, fine_threshold, settings.line_weak)
         ink |= fine & ndimage.binary_dilation(skin, iterations=max(1, round(0.5 * grid)))

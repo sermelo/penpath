@@ -1,16 +1,43 @@
-| photo | variant | likeness | edge | tone | strokes | travel mm | short segs |
-|---|---|---:|---:|---:|---:|---:|---:|
-| santa | xdog | 0.210 | 0.270 | 0.363 | 2012 | 4962 | 308 |
-| santa | teed | 0.206 | 0.260 | 0.373 | 1846 | 4979 | 306 |
-| face | xdog | 0.387 | 0.308 | 0.515 | 2050 | 4896 | 703 |
-| face | teed | 0.338 | 0.284 | 0.525 | 1945 | 5066 | 494 |
-| owl | xdog | 0.317 | 0.309 | 0.486 | 3659 | 7553 | 903 |
-| owl | teed | 0.280 | 0.297 | 0.481 | 2633 | 6168 | 581 |
-| cat | xdog | 0.656 | 0.286 | 0.637 | 1946 | 4385 | 336 |
-| cat | teed | 0.588 | 0.280 | 0.647 | 1946 | 4569 | 436 |
+| photo | variant | likeness | edge | tone | strokes | travel mm | short segs | time |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| santa | p&i xdog | 0.210 | 0.270 | 0.363 | 2012 | 4962 | 308 | 29.7s |
+| santa | p&i teed | 0.206 | 0.260 | 0.373 | 1846 | 4979 | 306 | 30.2s |
+| santa | p&i dexined | 0.200 | 0.223 | 0.370 | 1667 | 4387 | 286 | 34.1s |
+| santa | p&i teed+xdog | 0.216 | 0.279 | 0.377 | 2253 | 5237 | 531 | 31.5s |
+| santa | p&i dexined+xdog | 0.206 | 0.240 | 0.373 | 1908 | 4810 | 348 | 35.6s |
+| santa | contour xdog | 0.204 | 0.334 | 0.251 | 439 | 1988 | 86 | 2.3s |
+| santa | contour teed | 0.187 | 0.388 | 0.259 | 372 | 2215 | 101 | 2.8s |
+| santa | contour dexined | 0.185 | 0.352 | 0.257 | 214 | 1675 | 74 | 6.8s |
+| face | p&i xdog | 0.387 | 0.308 | 0.515 | 2050 | 4896 | 703 | 29.4s |
+| face | p&i teed | 0.338 | 0.284 | 0.525 | 1945 | 5066 | 494 | 29.7s |
+| face | p&i dexined | 0.347 | 0.247 | 0.517 | 1686 | 4470 | 406 | 35.1s |
+| face | p&i teed+xdog | 0.358 | 0.314 | 0.530 | 2566 | 5854 | 1032 | 32.4s |
+| face | p&i dexined+xdog | 0.353 | 0.266 | 0.519 | 1980 | 4879 | 693 | 36.1s |
+| face | contour xdog | 0.343 | 0.366 | 0.404 | 674 | 2502 | 180 | 3.1s |
+| face | contour teed | 0.292 | 0.404 | 0.412 | 693 | 2726 | 204 | 3.9s |
+| face | contour dexined | 0.303 | 0.340 | 0.405 | 505 | 1964 | 188 | 9.3s |
+| owl | p&i xdog | 0.317 | 0.309 | 0.486 | 3659 | 7553 | 903 | 38.5s |
+| owl | p&i teed | 0.280 | 0.297 | 0.481 | 2633 | 6168 | 581 | 36.9s |
+| owl | p&i dexined | 0.305 | 0.297 | 0.472 | 2126 | 5534 | 370 | 40.6s |
+| owl | p&i teed+xdog | 0.280 | 0.278 | 0.498 | 4431 | 7575 | 1883 | 44.8s |
+| owl | p&i dexined+xdog | 0.292 | 0.279 | 0.490 | 3715 | 7341 | 1297 | 46.2s |
+| owl | contour xdog | 0.221 | 0.249 | 0.387 | 1667 | 4778 | 408 | 6.1s |
+| owl | contour teed | 0.145 | 0.289 | 0.376 | 1042 | 3538 | 329 | 5.0s |
+| owl | contour dexined | 0.168 | 0.289 | 0.370 | 660 | 2990 | 211 | 9.0s |
+| cat | p&i xdog | 0.656 | 0.286 | 0.637 | 1946 | 4385 | 336 | 27.4s |
+| cat | p&i teed | 0.588 | 0.280 | 0.647 | 1946 | 4569 | 436 | 28.4s |
+| cat | p&i dexined | 0.598 | 0.282 | 0.638 | 1457 | 4041 | 179 | 33.3s |
+| cat | p&i teed+xdog | 0.592 | 0.287 | 0.652 | 2589 | 4964 | 1010 | 32.0s |
+| cat | p&i dexined+xdog | 0.596 | 0.283 | 0.644 | 2053 | 4535 | 713 | 35.7s |
+| cat | contour xdog | 0.524 | 0.167 | 0.533 | 564 | 2181 | 89 | 2.5s |
+| cat | contour teed | 0.438 | 0.200 | 0.543 | 655 | 2629 | 208 | 3.8s |
+| cat | contour dexined | 0.441 | 0.192 | 0.534 | 285 | 1715 | 81 | 8.6s |
+| cathedral | p&i xdog | 0.572 | 0.391 | 0.692 | 3249 | 5384 | 1022 | 20.5s |
+| cathedral | p&i teed | 0.474 | 0.253 | 0.710 | 3601 | 5336 | 1476 | 23.4s |
+| cathedral | p&i dexined | 0.520 | 0.275 | 0.692 | 2598 | 4471 | 864 | 25.3s |
+| cathedral | p&i teed+xdog | 0.483 | 0.270 | 0.729 | 4957 | 6363 | 2932 | 31.7s |
+| cathedral | p&i dexined+xdog | 0.503 | 0.264 | 0.706 | 3408 | 5489 | 1338 | 32.2s |
+| cathedral | contour xdog | 0.402 | 0.289 | 0.594 | 1138 | 3137 | 256 | 4.2s |
+| cathedral | contour teed | 0.289 | 0.299 | 0.617 | 1790 | 3848 | 707 | 8.5s |
+| cathedral | contour dexined | 0.315 | 0.289 | 0.604 | 1207 | 2750 | 550 | 14.4s |
 
-- TEED inference on santa: 0.66s at (498, 646)
-- TEED inference on face: 1.01s at (800, 1000)
-- TEED inference on owl: 0.64s at (607, 900)
-- TEED inference on cat: 0.79s at (749, 900)
-- DexiNed unavailable on onnxruntime (block-quantized QDQ export rejected by the CPU provider; full error in the benchmark log / issue comment).
