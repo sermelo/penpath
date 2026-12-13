@@ -48,6 +48,24 @@ def xdog_mask(
     )
     # The 0.99 (XDoG's tau) lets flat areas sit just below zero, so only real
     # dark lines pass a positive threshold.
+    return response_mask(response, threshold, weak)
+
+
+def response_mask(
+    response: NDArray[np.float64], threshold: float, weak: float = 0.0
+) -> NDArray[np.bool_]:
+    """Thin structures in an edge response by threshold, with optional hysteresis.
+
+    Parameters
+    ----------
+    response : numpy.ndarray
+        Edge response (XDoG difference, or a learned model's probability).
+    threshold : float
+        Response a pixel needs (> 0); smaller finds fainter lines.
+    weak : float
+        With ``weak`` in (0, 1), pixels down to ``weak * threshold`` are kept
+        when they connect to ones above ``threshold`` (hysteresis); 0 is off.
+    """
     if weak <= 0.0:
         return np.asarray(response > threshold)
     high = apply_hysteresis_threshold(  # type: ignore[no-untyped-call]
@@ -172,6 +190,7 @@ __all__ = [
     "drop_busy",
     "join_lines",
     "path_length",
+    "response_mask",
     "skeleton_paths",
     "smooth_path",
     "trace_skeleton",

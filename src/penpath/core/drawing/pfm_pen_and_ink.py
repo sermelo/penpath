@@ -24,7 +24,10 @@ steps:
    dirt-like hatch islands on cheeks.
 6. **Feature lines.** Eyes, mouths and folds as whole strokes: XDoG with
    hysteresis, traced, nearly-meeting ends joined; finer and more sensitive in
-   skin. ``busy`` drops the crowd of short marks on zips and knits.
+   skin. ``busy`` drops the crowd of short marks on zips and knits. With
+   ``edge_model`` set, the XDoG response is replaced by a learned edge
+   model's probability response (#244 experiment), thresholded at
+   ``edge_threshold`` instead of ``line_threshold``.
 7. **Silhouette.** The subject's outline, smoothed, so a light figure on white
    paper still has an edge.
 
@@ -51,6 +54,7 @@ from penpath.core.drawing.feature_lines import (
     drop_busy,
     join_lines,
     path_length,
+    response_mask,
     skeleton_paths,
     smooth_path,
     xdog_mask,
@@ -118,6 +122,13 @@ class PenAndInkSettings(BaseModel):
         Hysteresis (0 - 1): faint line parts down to this fraction of
         ``line_threshold`` are kept when they touch strong ones, so lines come out
         whole. 0 turns it off. Default 0.45.
+    edge_model : str
+        Learned edge model replacing the XDoG response in the feature lines:
+        ``"teed"`` or ``"dexined"`` (optional ``ml`` extra, downloaded once),
+        or empty for XDoG. Default empty.
+    edge_threshold : float
+        Edge probability a learned-model feature line needs (0 - 1); only
+        used with ``edge_model``. Default 0.5.
     line_join : float
         Join feature line ends closer than this, in millimetres (>= 0, 0 = off),
         when they point at each other. Default 1.
@@ -152,6 +163,8 @@ class PenAndInkSettings(BaseModel):
     line_scale: float = Field(default=0.22, gt=0.0)
     line_threshold: float = Field(default=0.006, gt=0.0)
     line_weak: float = Field(default=0.45, ge=0.0, lt=1.0)
+    edge_model: str = ""
+    edge_threshold: float = Field(default=0.5, gt=0.0, le=1.0)
     line_join: float = Field(default=1.0, ge=0.0)
     line_min: float = Field(default=1.2, ge=0.0)
     busy: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -174,6 +187,8 @@ class PenAndInkSettings(BaseModel):
             raise ValueError("angles must be within -360 - 360")
         if any(gap <= 0.0 for gap in self.spacing):
             raise ValueError("every spacing must be positive")
+        if self.edge_model not in ("", "teed", "dexined"):
+            raise ValueError("edge_model must be '', 'teed' or 'dexined'")
         return self
 
 
@@ -302,12 +317,21 @@ def feature_paths(
     skin: NDArray[np.bool_] | None,
     settings: PenAndInkSettings,
     grid: float,
+    edge_response: NDArray[np.float64] | None = None,
 ) -> list[NDArray[np.float64]]:
     """Feature lines inside the subject, (row, col) paths on the grid."""
     sigma = settings.line_scale * grid
-    ink = xdog_mask(light, sigma, settings.line_threshold, settings.line_weak)
+    if edge_response is not None:
+        ink = response_mask(edge_response, settings.edge_threshold, settings.line_weak)
+        fine_threshold = 0.7 * settings.edge_threshold
+    else:
+        ink = xdog_mask(light, sigma, settings.line_threshold, settings.line_weak)
+        fine_threshold = 0.7 * settings.line_threshold
     if skin is not None and skin.any():
-        fine = xdog_mask(light, 0.8 * sigma, 0.7 * settings.line_threshold, settings.line_weak)
+        if edge_response is not None:
+            fine = response_mask(edge_response, fine_threshold, settings.line_weak)
+        else:
+            fine = xdog_mask(light, 0.8 * sigma, fine_threshold, settings.line_weak)
         ink |= fine & ndimage.binary_dilation(skin, iterations=max(1, round(0.5 * grid)))
     if not subject.all():
         # The step from the subject to white paper is itself a strong XDoG
@@ -446,7 +470,21 @@ def pen_and_ink_strokes(
         )
         strokes.extend(_to_line(path, upscale) for path in paths)
     if settings.lines:
-        features = feature_paths(1.0 - guided, subject, skin, settings, grid)
+        edge_response = None
+        if settings.edge_model:
+            from penpath.core.drawing.learned_edges import learned_edge_response
+
+            # Run the model at the working resolution, then stretch the
+            # response onto the fine grid: far cheaper than upsampling first.
+            raw = learned_edge_response(image.convert("RGB"), settings.edge_model)
+            if raw.shape == (height, width):
+                edge_response = raw
+            else:
+                restored = PILImage.fromarray(raw.astype(np.float32), mode="F").resize(
+                    (width, height), PILImage.Resampling.BICUBIC
+                )
+                edge_response = np.asarray(restored, dtype=np.float64)
+        features = feature_paths(1.0 - guided, subject, skin, settings, grid, edge_response)
         strokes.extend(_to_line(path, upscale) for path in features)
     if settings.silhouette and not subject.all():
         strokes += [_to_line(path, upscale) for path in silhouette_paths(subject, grid)]
