@@ -163,6 +163,8 @@ penpath convert face.jpg --pfm relief -s depth=face_depth.png -s lines=true -o r
 penpath convert photo.jpg --pfm regions -s seed=42 -o regions.svg
 # Bigger elements sharing one direction, and no scribbles
 penpath convert photo.jpg --pfm regions -s merge=20 -s scribble=false -o regions.svg
+# Near and far surfaces of the same colour as different elements (depth map)
+penpath convert face.jpg --pfm regions -s depth=face_depth.png -s seed=42 -o regions.svg
 
 # Squiggle: one wavy line per row, taller and tighter waves in dark areas
 penpath convert photo.jpg --pfm squiggle -o squiggle.svg

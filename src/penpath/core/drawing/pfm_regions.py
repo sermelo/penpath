@@ -49,7 +49,12 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    dotted).
 
 Segmentation runs on the colour photo given by ``colour`` (``auto`` in
-``penpath convert``); without one it runs on the grey image. Everything works
+``penpath convert``); without one it runs on the grey image. With a depth map
+(``depth``, #281) the depth joins the segmentation as an extra channel, and
+neighbouring parts (and calm areas) at clearly different depths are never
+grouped into one element, so a near subject and a far background of the same
+colour are drawn as different elements; touching calm areas at different
+depths are turned apart. Everything works
 on an internal grid of 5 px/mm, so results do not depend on the working
 resolution.
 """
@@ -58,6 +63,7 @@ from __future__ import annotations
 
 import inspect as _inspect
 import math
+import warnings
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import TYPE_CHECKING
@@ -146,6 +152,18 @@ class RegionsSettings(BaseModel):
         Colour photo to segment (same picture as the drawn image, any size),
         ``auto`` to use the source photo in ``penpath convert``, or empty to
         segment the grey image. Default ``auto``.
+    depth : str
+        Depth map (near = white), or ``auto`` for ``penpath convert`` to make
+        one (``ml`` extra). Surfaces at clearly different depths become
+        different elements, so a subject and a background of the same colour
+        get their own directions. Empty (default) uses colour only.
+    depth_weight : float
+        How strongly a depth step splits parts, against a colour step of the
+        same size (0 - 10; 0 uses depth only for grouping). Default 1.
+    depth_merge : float
+        Largest difference of mean depth (0 - 1, the near subject's depth
+        range stretched to 0 - 1) between neighbouring parts of one element or
+        one calm area. Default 0.15.
     part_size : float
         Smallest part, in square millimetres (> 0). Default 6.
     segment_scale : float
@@ -214,6 +232,9 @@ class RegionsSettings(BaseModel):
     """
 
     colour: str = "auto"
+    depth: str = ""
+    depth_weight: float = Field(default=1.0, ge=0.0, le=10.0)
+    depth_merge: float = Field(default=0.15, gt=0.0, le=1.0)
     part_size: float = Field(default=6.0, gt=0.0, le=10000.0)
     segment_scale: float = Field(default=300.0, gt=0.0, le=100000.0)
     merge: float = Field(default=12.0, ge=0.0, le=200.0)
@@ -287,6 +308,9 @@ class _Part:
     smooth_group: int = -1
     """Calm group shared with touching calm parts, or -1 when not calm."""
 
+    depth: float = 0.0
+    """Mean depth (0 far - 1 near), 0 without a depth map."""
+
 
 def load_colour(path: str, size: tuple[int, int]) -> NDArray[np.float64]:
     """Read the colour photo to segment, as RGB 0 - 1 of ``size`` ``(width, height)``.
@@ -316,21 +340,46 @@ def load_colour(path: str, size: tuple[int, int]) -> NDArray[np.float64]:
     return np.asarray(rgb, dtype=np.float64) / 255.0
 
 
+def load_region_depth(path: str, size: tuple[int, int]) -> NDArray[np.float64]:
+    """Read a depth map for ``size`` ``(width, height)``, the near subject stretched to 0 - 1.
+
+    Thin near structures are removed and the subject's depth range (Otsu
+    split, 2 - 98 %) is stretched to 0 - 1 with the background clipped to 0,
+    as in ``relief``, so ``depth_merge`` means the same for every photo.
+    """
+    from PIL import Image as PILImage
+
+    from penpath.core.drawing.pfm_relief import ReliefSettings, height_field
+
+    prepared = ReliefSettings(depth=path, detail=0.0, edge=0.0, smooth=_SMOOTH_MM)
+    return height_field(PILImage.new("L", size), prepared, _GRID)
+
+
 def segment(
-    rgb: NDArray[np.float64], settings: RegionsSettings
+    rgb: NDArray[np.float64],
+    settings: RegionsSettings,
+    depth: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
     """Return (elements, parts) label maps on the internal grid; parts nest in elements.
 
     Elements are the connected groups of neighbouring parts whose mean Lab
-    colours are closer than ``merge`` (a region-adjacency-graph cut).
+    colours are closer than ``merge`` (a region-adjacency-graph cut) and,
+    with ``depth``, whose mean depths are closer than ``depth_merge``. The
+    depth (times ``depth_weight``) is also a fourth channel for the
+    segmentation itself, so a part does not straddle a depth step.
     """
     smooth = filters.gaussian(  # type: ignore[no-untyped-call]
         rgb, sigma=_SMOOTH_MM * _GRID, channel_axis=-1
     )
     min_size = max(1, round(settings.part_size * _GRID * _GRID))
-    found = segmentation.felzenszwalb(
-        smooth, scale=settings.segment_scale, sigma=0.5, min_size=min_size
-    )
+    channels = smooth
+    if depth is not None and settings.depth_weight > 0.0:
+        channels = np.dstack([smooth, settings.depth_weight * depth])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # "third dimension of 4": intended
+        found = segmentation.felzenszwalb(
+            channels, scale=settings.segment_scale, sigma=0.5, min_size=min_size, channel_axis=-1
+        )
     _, parts = np.unique(found, return_inverse=True)
     parts = parts.reshape(found.shape).astype(np.intp)
     count = int(parts.max()) + 1
@@ -345,6 +394,9 @@ def segment(
     )
     pairs = _neighbour_pairs(parts)
     close = np.linalg.norm(means[pairs[:, 0]] - means[pairs[:, 1]], axis=1) < settings.merge
+    if depth is not None:
+        depths = np.bincount(parts.ravel(), weights=depth.ravel(), minlength=count) / sizes
+        close &= np.abs(depths[pairs[:, 0]] - depths[pairs[:, 1]]) < settings.depth_merge
     links = sparse.coo_matrix(
         (np.ones(int(close.sum())), (pairs[close, 0], pairs[close, 1])), shape=(count, count)
     )
@@ -394,6 +446,7 @@ def _describe_parts(
     darkness: NDArray[np.float64],
     labels: tuple[NDArray[np.intp], NDArray[np.intp]],
     settings: RegionsSettings,
+    depth: NDArray[np.float64] | None = None,
 ) -> list[_Part]:
     """Measure each part and choose its kind and (when clear) its own direction."""
     elements, parts = labels
@@ -443,6 +496,7 @@ def _describe_parts(
                 kind,
                 edge,
                 peak_angle if peak_strength >= 1.0 else None,
+                depth=float(depth[box][mask].mean()) if depth is not None else 0.0,
             )
         )
     _group_smooth(described, _adjacency(parts, len(described)), settings)
@@ -480,6 +534,7 @@ def _group_smooth(
                 other > index
                 and _is_calm(described[other], settings)
                 and abs(described[other].tone - part.tone) < _SMOOTH_TONE_GAP
+                and abs(described[other].depth - part.depth) < settings.depth_merge
             ):
                 rows.append(index)
                 cols.append(other)
@@ -533,7 +588,9 @@ def _smooth_angle(described: list[_Part], members: list[int], neighbours: list[s
     return _SMOOTH_DEFAULT_ANGLE
 
 
-def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
+def assign_angles(
+    described: list[_Part], neighbours: list[set[int]], depth_merge: float = 1.0
+) -> None:
     """Give every part an angle; separate look-alike neighbours by direction.
 
     Calm parts (``smooth_group`` set, see :func:`_group_smooth`) are first
@@ -541,6 +598,10 @@ def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
     patches with different directions (#277). The turn-apart pass below
     then leaves every calm part alone: a calm border is shown by tone steps
     (feature lines and band changes), not by a sudden change of direction.
+    The exception is a depth step (#281): calm groups that touch (or are one
+    part apart) and whose depths differ by ``depth_merge`` or more are turned
+    apart, smaller group first,
+    so a calm face does not run on into a calm background in one direction.
     """
     groups: dict[int, list[int]] = {}
     for index, part in enumerate(described):
@@ -550,6 +611,7 @@ def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
         angle = _smooth_angle(described, members, neighbours)
         for index in members:
             described[index].angle = angle
+    _turn_calm_groups_apart(described, neighbours, groups, depth_merge)
     order = sorted(range(len(described)), key=lambda index: -described[index].area)
     for index in order:
         if described[index].angle is not None:
@@ -560,6 +622,7 @@ def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
             if described[other].smooth_group >= 0
             and (neighbour_angle := described[other].angle) is not None
             and abs(described[other].tone - described[index].tone) < _SMOOTH_TONE_GAP
+            and abs(described[other].depth - described[index].depth) < depth_merge
         }
         if described[index].kind == "hatch" and calm_neighbours:
             described[index].angle = min(calm_neighbours)
@@ -590,6 +653,38 @@ def assign_angles(described: list[_Part], neighbours: list[set[int]]) -> None:
                 and abs(part.tone - near.tone) < _SAME_TONE
             ):
                 near.angle = (near.angle + _TURN_DEG) % 180.0
+
+
+def _turn_calm_groups_apart(
+    described: list[_Part],
+    neighbours: list[set[int]],
+    groups: dict[int, list[int]],
+    depth_merge: float,
+) -> None:
+    """Turn touching calm groups at different depths apart (see :func:`assign_angles`)."""
+    area = {group: sum(described[i].area for i in members) for group, members in groups.items()}
+    depth = {
+        group: sum(described[i].depth * described[i].area for i in members) / max(area[group], 1e-9)
+        for group, members in groups.items()
+    }
+    angle = {group: described[members[0]].angle for group, members in groups.items()}
+    for group in sorted(groups, key=lambda g: -area[g]):
+        # Touching, or one part apart: a soft depth ramp is often a thin part of its own.
+        close = {n for i in groups[group] for n in neighbours[i]}
+        close |= {far for n in close for far in neighbours[n]}
+        nearby = {described[n].smooth_group for n in close} - {-1, group}
+        for other in sorted(nearby):
+            mine, theirs = angle[group], angle[other]
+            if (
+                area[other] < area[group]
+                and abs(depth[other] - depth[group]) >= depth_merge
+                and mine is not None
+                and theirs is not None
+                and _angle_gap(mine, theirs) < _SAME_ANGLE_DEG
+            ):
+                angle[other] = (theirs + _TURN_DEG) % 180.0
+                for index in groups[other]:
+                    described[index].angle = angle[other]
 
 
 def hatch_in_mask(
@@ -1124,6 +1219,8 @@ def regions_strokes(
     ValueError
         If ``pixels_per_mm`` or ``pen_width_mm`` is not a positive number, or
         ``colour`` is ``auto`` or cannot be read.
+    penpath.core.image.depth.DepthMapError
+        If ``depth`` is ``auto``, cannot be read or does not match the picture.
     """
     check_scale(pixels_per_mm, pen_width_mm)
     from PIL import Image as PILImage
@@ -1139,10 +1236,11 @@ def regions_strokes(
     grey = 1.0 - darkness
     rgb = load_colour(settings.colour, size) if settings.colour else np.dstack([grey] * 3)
     tone = ndimage.gaussian_filter(darkness, _TONE_BLUR_MM * _GRID)
+    depth = load_region_depth(settings.depth, size) if settings.depth else None
 
-    elements, parts = segment(rgb, settings)
-    described = _describe_parts(grey, tone, (elements, parts), settings)
-    assign_angles(described, _adjacency(parts, len(described)))
+    elements, parts = segment(rgb, settings, depth)
+    described = _describe_parts(grey, tone, (elements, parts), settings, depth)
+    assign_angles(described, _adjacency(parts, len(described)), settings.depth_merge)
 
     rng = np.random.default_rng(settings.seed)
     pen_px = pen_width_mm * _GRID
@@ -1237,6 +1335,7 @@ __all__ = [
     "assign_angles",
     "hatch_in_mask",
     "load_colour",
+    "load_region_depth",
     "peak_direction",
     "regions_strokes",
     "scribble_in_mask",

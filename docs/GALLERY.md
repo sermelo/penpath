@@ -390,6 +390,21 @@ penpath convert sunflower.jpg -o sunflower.svg --palette stabilo_88 --pfm region
 On the owl the feathers are scribbled and the branch and background hatched at
 other angles, so the bird stands out with no cut-out.
 
+With a depth map (`-s depth=auto`, `ml` extra, or a file from `penpath
+depth`) the depth also separates the parts: it joins the segmentation, parts
+at clearly different depths (`depth_merge`, default 0.15 of the subject's
+depth range) never form one element, and nearby calm areas at different
+depths are turned apart. Below, without depth (left) the cat's soft white
+face and the background are one calm area hatched in one direction; with
+depth (right) the face is hatched upright against a level background. On the
+cathedral the facade is unchanged and only the sky behind it turns.
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm regions -s depth=auto
+```
+
+![Cat in regions without and with a depth map: with depth the face is hatched apart from the background](images/gallery/regions_depth_cat.png)
+
 ![Owl before and after the scribble coverage fix (#282)](images/gallery/regions_owl_before_after.png)
 
 A scribble covers the same pen-wide area its hatch replacement would: the

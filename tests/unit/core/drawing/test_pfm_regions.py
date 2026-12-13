@@ -34,6 +34,7 @@ from penpath.core.drawing.pfm_regions import (
     peak_direction,
     regions_strokes,
     scribble_in_mask,
+    segment,
     with_angle_offset,
 )
 from penpath.core.drawing.registry import get_pfm, list_pfms
@@ -863,3 +864,85 @@ def test_turn_for_pen_turns_hatch_and_salts_the_seed() -> None:
     assert turned.seed != hatch.seed
     flow = FlowHatchSettings(seed=None)
     assert _turn_for_pen(flow, 30.0, 0.0).seed is None
+
+
+# --- depth as a cue (#281) ---------------------------------------------------
+
+
+def _disc_depth(tmp_path: Path, size: tuple[int, int]) -> str:
+    """A near disc in the middle of a flat far background, saved as a depth map."""
+    width, height = size
+    ys, xs = np.mgrid[0:height, 0:width]
+    near = np.hypot(xs - width / 2.0, ys - height / 2.0) < 0.3 * min(size)
+    path = tmp_path / "depth.png"
+    Image.fromarray(np.where(near, 230, 20).astype(np.uint8)).save(path)
+    return str(path)
+
+
+def test_depth_settings_are_checked() -> None:
+    with pytest.raises(ValidationError):
+        RegionsSettings(depth_merge=0.0)
+    with pytest.raises(ValidationError):
+        RegionsSettings(depth_weight=11.0)
+
+
+def test_depth_auto_needs_convert() -> None:
+    from penpath.core.image.depth import DepthMapError
+
+    with pytest.raises(DepthMapError, match="auto"):
+        _draw(_soft_gradient_image(), depth="auto")
+
+
+def test_parts_at_different_depths_are_different_elements() -> None:
+    rgb = np.full((60, 80, 3), 0.5)
+    depth = np.zeros((60, 80))
+    depth[:, 40:] = 1.0
+    settings = RegionsSettings(colour="", part_size=1.0)
+    flat_elements, _ = segment(rgb, settings)
+    assert len(np.unique(flat_elements)) == 1
+    elements, parts = segment(rgb, settings, depth)
+    assert len(np.unique(elements)) == 2
+    assert elements[:, :35].max() != elements[:, 45:].min()
+    for label in np.unique(parts):  # no part straddles the depth step
+        assert np.ptp(depth[parts == label]) == 0.0
+
+
+def test_calm_groups_at_different_depths_are_turned_apart() -> None:
+    box = (slice(0, 1), slice(0, 1))
+    far = _Part(box, 100.0, 0.5, 0, 45.0, "hatch", 0.002, smooth_group=0, depth=0.0)
+    near = _Part(box, 40.0, 0.5, 1, 45.0, "hatch", 0.002, smooth_group=1, depth=0.8)
+    assign_angles([far, near], [{1}, {0}], depth_merge=0.15)
+    assert far.angle == pytest.approx(45.0)
+    assert near.angle == pytest.approx(90.0)
+    same = _Part(box, 40.0, 0.5, 1, 45.0, "hatch", 0.002, smooth_group=1, depth=0.05)
+    far.angle = 45.0
+    assign_angles([far, same], [{1}, {0}], depth_merge=0.15)
+    assert same.angle == pytest.approx(45.0)
+
+
+def test_a_near_subject_on_a_same_tone_background_gets_its_own_direction(
+    tmp_path: Path,
+) -> None:
+    """A calm picture of one tone: with a depth map the near disc is hatched differently."""
+    image = _soft_gradient_image()
+    depth = _disc_depth(tmp_path, image.size)
+    centre = np.array(image.size) / 2.0
+
+    def angles(strokes: list[LineString]) -> tuple[float, float]:
+        inside, outside = [], []
+        for stroke in strokes:
+            if stroke.length < 8.0:
+                continue
+            distance = float(np.hypot(*(np.asarray(stroke.centroid.coords[0]) - centre)))
+            if distance < 0.2 * min(image.size):
+                inside.append(_angle(stroke))
+            elif distance > 0.45 * min(image.size):
+                outside.append(_angle(stroke))
+        assert inside
+        assert outside
+        return float(np.median(inside)), float(np.median(outside))
+
+    plain_in, plain_out = angles(_draw(image))
+    assert _gap(plain_in, plain_out) < 20.0
+    deep_in, deep_out = angles(_draw(image, depth=depth))
+    assert _gap(deep_in, deep_out) >= 30.0
