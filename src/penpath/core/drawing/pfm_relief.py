@@ -7,7 +7,10 @@ ridgeline plot). Lines are processed from the front (bottom) to the back,
 and a line is hidden wherever a line in front of it already rose above it
 (floating-horizon hidden-line removal), so the subject reads as a solid
 shape. The result is a few long strokes, one or a few per line, whatever the
-photo's lighting or colours.
+photo's lighting or colours. A monocular depth map is smooth, so eyes and
+mouths barely show; ``lines`` adds the photo's feature lines (as in
+``contour``), raised onto the same surface and hidden behind the ridges in
+front of them.
 
 The height comes from a depth map (near = white; ``depth=auto`` in
 ``penpath convert`` makes one with the optional ``ml`` extra). Without one
@@ -34,6 +37,7 @@ Lengths are in millimetres on paper.
 
 from __future__ import annotations
 
+import itertools
 import math
 from typing import TYPE_CHECKING
 
@@ -109,6 +113,20 @@ class ReliefSettings(BaseModel):
     min_length : float
         Visible pieces shorter than this are dropped, in millimetres (>= 0).
         Default 1.0.
+    lines : bool
+        Also draw the photo's feature lines (eyes, mouths, folds; found as in
+        ``contour``), raised onto the same surface and hidden behind the
+        ridges in front of them. With a depth map only the raised subject
+        gets them. Default False.
+    line_threshold : float
+        Contrast a feature line needs (> 0); smaller finds fainter lines.
+        Higher than ``contour``'s, as the ridgelines already carry the shape.
+        Default 0.02.
+    line_min : float
+        Shortest feature line kept, in millimetres (>= 0). Default 4.
+    busy : float
+        Drop short feature lines where line ink covers more than this share
+        of a 4 mm window (0 - 1; fur, feathers); 0 keeps all. Default 0.1.
     seed : int | None
         Accepted like the other PFMs; the drawing has no randomness.
         Default None.
@@ -126,6 +144,10 @@ class ReliefSettings(BaseModel):
     smooth: float = Field(default=0.4, ge=0.0)
     background: bool = True
     min_length: float = Field(default=1.0, ge=0.0)
+    lines: bool = False
+    line_threshold: float = Field(default=0.02, gt=0.0, le=1.0)
+    line_min: float = Field(default=4.0, ge=0.0, le=100.0)
+    busy: float = Field(default=0.1, ge=0.0, le=1.0)
     seed: int | None = None
 
 
@@ -251,6 +273,27 @@ def _visible_runs(
     return runs
 
 
+class _Frame:
+    """Line frame of a ridgeline drawing: ``s`` along the lines, ``t`` towards the front."""
+
+    def __init__(self, shape: tuple[int, int], angle_deg: float) -> None:
+        rows, cols = shape
+        theta = math.radians(angle_deg)
+        self.along = np.array([math.cos(theta), math.sin(theta)])
+        self.across = np.array([-math.sin(theta), math.cos(theta)])
+        self.centre = np.array([(cols - 1) / 2.0, (rows - 1) / 2.0])
+        self.reach = math.hypot(cols, rows) / 2.0 + 1.0
+
+    def to_frame(self, xy: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """``(s, t)`` of image points ``(n, 2)`` given as ``(x, y)``."""
+        rel = xy - self.centre
+        return rel @ self.along, rel @ self.across
+
+    def to_image(self, s: NDArray[np.float64], t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Image ``(x, y)`` points of frame coordinates."""
+        return self.centre + np.outer(s, self.along) + np.outer(t, self.across)
+
+
 def ridgelines(
     field: NDArray[np.float64],
     spacing_px: float,
@@ -284,24 +327,37 @@ def ridgelines(
         Visible pieces as ``(x, y)`` pixel points, front lines first, every
         other line reversed so the pen sweeps back and forth.
     """
+    pieces, _ = _raise_lines(field, spacing_px, height_px, angle_deg, gap_px, background=background)
+    return pieces
+
+
+def _raise_lines(
+    field: NDArray[np.float64],
+    spacing_px: float,
+    height_px: float,
+    angle_deg: float,
+    gap_px: float,
+    *,
+    background: bool,
+) -> tuple[list[list[tuple[float, float]]], _Horizons]:
+    """:func:`ridgelines`, plus the horizon left behind each line for hiding other strokes."""
     rows, cols = field.shape
-    theta = math.radians(angle_deg)
-    along = np.array([math.cos(theta), math.sin(theta)])
-    across = np.array([-math.sin(theta), math.cos(theta)])  # towards the front
-    centre = np.array([(cols - 1) / 2.0, (rows - 1) / 2.0])
-    reach = math.hypot(cols, rows) / 2.0 + 1.0
+    frame = _Frame((rows, cols), angle_deg)
+    along, across, centre, reach = frame.along, frame.across, frame.centre, frame.reach
     step = 1.0
     s = np.arange(-reach, reach + step, step)
     horizon = np.full(len(s), np.inf)
     pieces: list[list[tuple[float, float]]] = []
     offsets = np.arange(0.0, reach + spacing_px, spacing_px)
     offsets = np.concatenate((offsets[::-1], -offsets[1:]))  # front (+) to back (-)
+    after: list[NDArray[np.float64]] = []
     for index, t in enumerate(offsets):
         xs = centre[0] + s * along[0] + t * across[0]
         ys = centre[1] + s * along[1] + t * across[1]
         # One sample past the border, so the lines reach it once clipped.
         valid = (xs > -step) & (xs < cols - 1.0 + step) & (ys > -step) & (ys < rows - 1.0 + step)
         if not valid.any():
+            after.append(horizon.copy())
             continue
         height = np.zeros(len(s))
         height[valid] = ndimage.map_coordinates(
@@ -312,6 +368,7 @@ def ridgelines(
         drawn = valid if background else valid & (height > _FLAT)
         runs = _visible_runs(s, lifted, margin, drawn)
         horizon = np.where(valid, np.minimum(horizon, lifted), horizon)
+        after.append(horizon.copy())
         line = [
             [
                 (
@@ -325,6 +382,89 @@ def ridgelines(
         if index % 2 == 1:
             line = [run[::-1] for run in line[::-1]]
         pieces.extend(line)
+    return pieces, _Horizons(frame, s, offsets, np.asarray(after))
+
+
+class _Horizons:
+    """The horizon (highest lifted line so far, as the smallest ``t``) behind each ridgeline."""
+
+    def __init__(
+        self,
+        frame: _Frame,
+        s: NDArray[np.float64],
+        offsets: NDArray[np.float64],
+        after: NDArray[np.float64],
+    ) -> None:
+        self.frame = frame
+        self.s = s
+        self.offsets = offsets  # decreasing: front line first
+        self.after = after
+
+    def in_front(self, s: NDArray[np.float64], t: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Horizon at ``s`` of all the lines in front of offset ``t`` (``inf`` if none)."""
+        # Lines strictly in front of t are the first ``count`` ones.
+        count = np.searchsorted(-self.offsets, -t, side="left")
+        column = np.clip(np.round((s - self.s[0]) / (self.s[1] - self.s[0])), 0, len(self.s) - 1)
+        out = np.full(len(s), np.inf)
+        has = count > 0
+        out[has] = self.after[count[has] - 1, column[has].astype(int)]
+        return out
+
+
+def _densify(points: NDArray[np.float64], step: float) -> NDArray[np.float64]:
+    """Points along a polyline no further apart than ``step``."""
+    out = [points[:1]]
+    for a, b in itertools.pairwise(points):
+        n = max(1, math.ceil(float(np.hypot(*(b - a))) / step))
+        out.append(a + np.outer(np.arange(1, n + 1) / n, b - a))
+    return np.concatenate(out)
+
+
+def feature_strokes(
+    image: Image.Image, settings: ReliefSettings, pixels_per_mm: float, pen_width_mm: float
+) -> list[LineString]:
+    """Find the photo's feature lines, flat, in image pixels (``contour``'s line finder)."""
+    from penpath.core.drawing.pfm_contour import ContourSettings, contour_strokes
+
+    lines = ContourSettings(
+        shape_levels=(),
+        silhouette=False,
+        line_threshold=settings.line_threshold,
+        line_min=settings.line_min,
+        busy=settings.busy,
+    )
+    return contour_strokes(image, lines, pixels_per_mm, pen_width_mm)
+
+
+def raise_strokes(
+    strokes: list[LineString],
+    field: NDArray[np.float64],
+    horizons: _Horizons,
+    height_px: float,
+    gap_px: float,
+    *,
+    subject_only: bool = False,
+) -> list[list[tuple[float, float]]]:
+    """Lift flat strokes onto the relief surface; drop the parts hidden behind the ridges.
+
+    Each point moves towards the back of the lines' frame by the height under
+    it, like the ridgelines, and is shown only where it stays at least
+    ``gap_px`` above every ridgeline in front of it. With ``subject_only``,
+    only the parts where the surface is raised are kept.
+    """
+    frame = horizons.frame
+    pieces: list[list[tuple[float, float]]] = []
+    for stroke in strokes:
+        xy = _densify(np.asarray(stroke.coords, dtype=np.float64), 1.0)
+        s, t = frame.to_frame(xy)
+        height = ndimage.map_coordinates(field, [xy[:, 1], xy[:, 0]], order=1, mode="nearest")
+        lifted = t - height_px * height
+        margin = (horizons.in_front(s, t) - gap_px) - lifted
+        valid = height > _FLAT if subject_only else np.ones(len(s), dtype=bool)
+        for run in _visible_runs(s, lifted, margin, valid):
+            a, b = zip(*run, strict=True)
+            pts = frame.to_image(np.asarray(a), np.asarray(b))
+            pieces.append([(float(x), float(y)) for x, y in pts])
     return pieces
 
 
@@ -376,14 +516,15 @@ def relief_strokes(
     field = height_field(image, settings, pixels_per_mm)
     spacing_px = settings.spacing * pixels_per_mm
     gap_px = min(pen_width_mm, 0.5 * settings.spacing) * pixels_per_mm
-    pieces = ridgelines(
-        field,
-        spacing_px,
-        settings.height * pixels_per_mm,
-        settings.angle,
-        gap_px,
-        background=settings.background,
+    height_px = settings.height * pixels_per_mm
+    pieces, horizons = _raise_lines(
+        field, spacing_px, height_px, settings.angle, gap_px, background=settings.background
     )
+    if settings.lines:
+        flat = feature_strokes(image, settings, pixels_per_mm, pen_width_mm)
+        pieces += raise_strokes(
+            flat, field, horizons, height_px, gap_px, subject_only=bool(settings.depth)
+        )
     rows, cols = field.shape
     shortest = settings.min_length * pixels_per_mm
     tolerance = 0.02 * pixels_per_mm
@@ -395,4 +536,11 @@ def relief_strokes(
     ]
 
 
-__all__ = ["ReliefSettings", "height_field", "relief_strokes", "ridgelines"]
+__all__ = [
+    "ReliefSettings",
+    "feature_strokes",
+    "height_field",
+    "raise_strokes",
+    "relief_strokes",
+    "ridgelines",
+]

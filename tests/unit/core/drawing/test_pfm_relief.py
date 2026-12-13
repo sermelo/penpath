@@ -13,7 +13,9 @@ from shapely import LineString
 
 from penpath.core.drawing.pfm_relief import (
     ReliefSettings,
+    _raise_lines,
     height_field,
+    raise_strokes,
     relief_strokes,
     ridgelines,
 )
@@ -241,6 +243,9 @@ def test_mismatched_depth_map_is_rejected(tmp_path: Path) -> None:
         {"thin": -0.5},
         {"smooth": -0.1},
         {"min_length": -1.0},
+        {"line_threshold": 0.0},
+        {"line_min": -1.0},
+        {"busy": 1.5},
     ],
 )
 def test_invalid_settings_are_rejected(overrides: dict[str, float]) -> None:
@@ -253,3 +258,57 @@ def test_invalid_scale_is_rejected() -> None:
         relief_strokes(_blank(), ReliefSettings(), 0.0, 0.3)
     with pytest.raises(ValueError, match="pen_width_mm"):
         relief_strokes(_blank(), ReliefSettings(), PX_PER_MM, -1.0)
+
+
+def _ring_photo() -> Image.Image:
+    """A light grey photo with a dark ring (an eye) in the middle."""
+    ys, xs = np.mgrid[0 : SIZE[1], 0 : SIZE[0]]
+    radius = np.hypot(xs - SIZE[0] / 2.0, ys - SIZE[1] / 2.0)
+    light = np.where(np.abs(radius - 16.0) < 1.5, 0, 200).astype(np.uint8)
+    return Image.fromarray(light)
+
+
+def test_raised_strokes_follow_the_surface() -> None:
+    """A flat stroke over a raised block is lifted by the same amount as the ridgelines."""
+    field = np.zeros((100, 120))
+    field[40:80, :] = 1.0
+    _, horizons = _raise_lines(field, 4.0, 10.0, 0.0, 0.0, background=True)
+    stroke = LineString([(20.0, 60.0), (100.0, 60.0)])
+    pieces = raise_strokes([stroke], field, horizons, 10.0, 0.0)
+    ys = np.array([y for piece in pieces for _, y in piece])
+    assert ys.size
+    assert np.allclose(ys, 50.0)
+    flat = raise_strokes([stroke], np.zeros_like(field), horizons, 10.0, 0.0)
+    assert flat == []  # the raised ridgelines in front hide it on a flat field
+
+
+def test_raised_strokes_behind_a_wall_are_hidden() -> None:
+    field = np.zeros((100, 120))
+    field[60:70, :] = 1.0
+    _, horizons = _raise_lines(field, 4.0, 200.0, 0.0, 1.0, background=True)
+    behind = LineString([(10.0, 30.0), (110.0, 30.0)])
+    assert raise_strokes([behind], field, horizons, 200.0, 1.0) == []
+    in_front = LineString([(10.0, 90.0), (110.0, 90.0)])
+    assert raise_strokes([in_front], field, horizons, 200.0, 1.0)
+
+
+def test_lines_add_the_photo_features_on_the_subject(tmp_path: Path) -> None:
+    depth = _depth_file(tmp_path, _bump())
+    photo = _ring_photo()
+    plain = relief_strokes(photo, ReliefSettings(depth=depth), PX_PER_MM, 0.3)
+    lined = relief_strokes(photo, ReliefSettings(depth=depth, lines=True), PX_PER_MM, 0.3)
+    assert len(lined) > len(plain)
+    extra = [s for s in lined if not any(s.equals_exact(p, 1e-9) for p in plain)]
+    ys = np.concatenate([np.asarray(s.coords)[:, 1] for s in extra])
+    # The ring sits around row 80 on the hill's top: it is drawn raised.
+    assert ys.mean() < SIZE[1] / 2.0 - 2.0 * PX_PER_MM
+
+
+def test_lines_off_the_subject_are_dropped(tmp_path: Path) -> None:
+    """With a depth map, a mark on the flat background gets no feature line."""
+    hill_on_the_left = np.roll(_bump(), -SIZE[0] // 3, axis=1)
+    depth = _depth_file(tmp_path, hill_on_the_left)
+    photo = _ring_photo()
+    plain = relief_strokes(photo, ReliefSettings(depth=depth), PX_PER_MM, 0.3)
+    lined = relief_strokes(photo, ReliefSettings(depth=depth, lines=True), PX_PER_MM, 0.3)
+    assert len(lined) == len(plain)

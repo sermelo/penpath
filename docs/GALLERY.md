@@ -314,7 +314,22 @@ penpath convert owl.jpg -o owl.svg --pfm relief -s depth=auto
 The detail boost (left, the default `detail=1` above) brings out the eyes,
 the beak and the feather layers; the cat's ears and muzzle stand out but its
 eyes stay weak: a monocular depth map is smooth, so small features need the
-photo's lines on top (see the follow-ups in issue #240).
+photo's lines on top.
+
+`-s lines=true` adds them: the photo's feature lines (found as in `contour`)
+are raised onto the same surface as the ridgelines and hidden behind the
+ridges in front of them, so the eyes sit on the form instead of floating over
+it. With a depth map only the raised subject gets them. `line_threshold`
+(default 0.02, smaller finds fainter lines), `line_min` and `busy` thin them
+out on fur and feathers.
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm relief -s depth=auto -s lines=true
+```
+
+| Cat, `lines=true` | Owl, `lines=true` |
+|:---:|:---:|
+| ![Cat ridgelines with its eyes and whiskers drawn on the raised surface](images/gallery/relief_lines_cat.png) | ![Owl ridgelines with its eyes drawn on the raised surface](images/gallery/relief_lines_owl.png) |
 
 ### `regions`: each part in its own direction
 
