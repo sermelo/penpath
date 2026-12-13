@@ -357,8 +357,7 @@ penpath convert cat.jpg -o cat.svg --pfm relief -s depth=auto -s lines=true
 Splits the photo into parts by colour and hatches each part along its own
 edges, the way an artist draws a wall along its stone courses and the windows
 across them. Neighbouring parts with the same tone still separate, because
-their lines run in different directions. Small dark parts (window panes,
-shadows) are filled solid, very light ones stay paper, and busy texture with
+their lines run in different directions. Small dark parts (shadows) are filled solid, very light ones stay paper, and busy texture with
 no direction (feathers, fur, leaves) is scribbled. Inside each part the
 density still follows the photo's tone, and feature lines (eyes, mouths) are
 drawn on top. Uses the colour photo, so it needs no extra and no model; about
@@ -419,12 +418,25 @@ fur are still scribbled. The direction is the part's strongest edges, not
 always the one an artist would pick: the cathedral's lower wall follows its
 vertical pilasters rather than its stone courses.
 
+Window bars (#278): the thin bars of a window (mullions, glazing bars) are
+lost by the segmentation, which merges them into the panes. `regions` finds
+them from their whole length inside each element, only where there are bars
+in two directions: light bars are left as paper, dark ones are drawn as a
+line, and the panes are hatched across them. Below, the cathedral's lower
+windows without (`-s thin=0`, left) and with them (default, right). On this
+photo four of the eight windows show their grid; the others are merged with
+the wall by the colour grouping. Walls, cornices, the owl and the cat get no
+bars. About 3 s more on an A4 page.
+
+![Cathedral windows in regions: without window bars a dense hatch, with them a grid of panes](images/gallery/regions_thin_cathedral.png)
+
 - `-s merge=20`: bigger elements, so more parts share a direction.
 - `-s part_size=15`: fewer, larger parts; `-s part_size=3` keeps small ones.
 - `-s smooth=0`: turn the calm-area sharing off (the old per-part directions).
 - `-s smooth=1.5`: more parts count as calm (bigger calm areas).
 - `-s direction=1.5`: more parts use their own edge direction (fewer free angles).
 - `-s scribble=false`: hatch textured parts too.
+- `-s thin=0`: no window bars; `-s thin_contrast=0.03` finds fainter bars (and more false ones).
 - `-s treatments=busy=flow_hatch,smooth=stipple`: hand parts of one kind to another style (#279) —
   busy texture (fur, foliage) drawn with curved `flow_hatch` lines instead of a scribble, calm areas
   (sky, soft backgrounds) dotted with `stipple` instead of calm hatching. Values are
