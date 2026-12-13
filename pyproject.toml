@@ -169,6 +169,7 @@ ignore_names = [
     "enable_step",
     "exit_code",
     "from_dict",
+    "log_severity_level",
     "model_config",
     "model_dump_for_vpype",
     "model_post_init",

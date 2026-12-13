@@ -161,7 +161,11 @@ def onnx_session(path: Path, purpose: str = "making depth maps") -> Any:
         raise ModelError(
             f"{purpose} needs the optional 'ml' extra: pip install 'penpath[ml]'"
         ) from error
-    return onnxruntime.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    options = onnxruntime.SessionOptions()
+    options.log_severity_level = 3  # errors only: some exports warn about unused initialisers
+    return onnxruntime.InferenceSession(
+        str(path), sess_options=options, providers=["CPUExecutionProvider"]
+    )
 
 
 _session = onnx_session

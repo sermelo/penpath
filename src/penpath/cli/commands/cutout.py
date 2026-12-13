@@ -8,6 +8,7 @@ from typing import cast
 import click
 from rich.console import Console
 
+from penpath.cli.commands._prompts import parse_box, parse_points
 from penpath.core.image.cutout import (
     MODELS,
     Subject,
@@ -32,31 +33,6 @@ _PROMPT_MASK_SIZE = 256
 """Resolution of SAM's masks before upscaling (sets the edge refinement window)."""
 
 
-def _numbers(value: str, count: int, param: click.Parameter | None) -> tuple[float, ...]:
-    try:
-        numbers = tuple(float(part) for part in value.split(","))
-    except ValueError:
-        numbers = ()
-    if len(numbers) != count:
-        shape = "X,Y" if count == 2 else "LEFT,TOP,RIGHT,BOTTOM"
-        raise click.BadParameter(f"expected {shape} in pixels, got {value!r}", param=param)
-    return numbers
-
-
-def _points(
-    _ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
-) -> list[tuple[float, float]]:
-    return [cast("tuple[float, float]", _numbers(value, 2, param)) for value in values]
-
-
-def _box(
-    _ctx: click.Context, param: click.Parameter, value: str | None
-) -> tuple[float, float, float, float] | None:
-    if value is None:
-        return None
-    return cast("tuple[float, float, float, float]", _numbers(value, 4, param))
-
-
 @click.command(name="cutout")
 @click.argument("image", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option(
@@ -78,20 +54,20 @@ def _box(
     "--point",
     "points",
     multiple=True,
-    callback=_points,
+    callback=parse_points,
     metavar="X,Y",
     help="Keep the object at this pixel (repeatable). Uses MobileSAM instead of --subject.",
 )
 @click.option(
     "--exclude",
     multiple=True,
-    callback=_points,
+    callback=parse_points,
     metavar="X,Y",
     help="Leave out what is at this pixel (repeatable; with --point or --box).",
 )
 @click.option(
     "--box",
-    callback=_box,
+    callback=parse_box,
     metavar="LEFT,TOP,RIGHT,BOTTOM",
     help="Keep the object inside this box, in pixels. Uses MobileSAM instead of --subject.",
 )
