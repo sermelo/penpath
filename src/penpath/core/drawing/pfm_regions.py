@@ -21,7 +21,7 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    very light ones stay paper (``blank``), busy texture with no direction is
    scribbled (``busy``), the rest is hatched. Calm parts (step 2, ``smooth``)
    are hatched parts whose kind stays ``hatch``; ``smooth`` is a pseudo-kind
-   only for choosing a treatment (step 6).
+   only for choosing a treatment (step 7).
 4. **Tone stays local.** Inside a part the hatch follows each pixel's darkness:
    the part's angle at ``levels[0]``, the same angle in between at
    ``levels[1]`` (twice as dense, same look), then the cross direction at
@@ -29,9 +29,16 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    what that hatch would cover: the walk is drawn, rasterised at the pen
    width, and topped up until the areas agree, because a looping walk wastes
    ink on crossings and covers less paper than its length promises (#282).
-5. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
+5. **Window bars** (#278). Thin straight bars inside an element (mullions,
+   glazing bars) are found from their whole length by
+   :mod:`penpath.core.drawing.thin_lines`, only in elements with bars in two
+   directions (``thin``, ``thin_contrast``). Light bars are left as paper and
+   dark ones drawn as a line, with a narrow band round each kept free of
+   hatch, and the element's hatched and busy parts are hatched across the
+   bars at one angle, so the panes read apart from them.
+6. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
    lines as ``contour`` (``lines``).
-6. **Treatments.** ``treatments`` maps a kind (``hatch``, ``solid``, ``blank``,
+7. **Treatments.** ``treatments`` maps a kind (``hatch``, ``solid``, ``blank``,
    ``busy``/``scribble``, and the calm pseudo-kind ``smooth``, which wins over
    ``hatch`` for calm parts) to another PFM (``PFM[:PRESET]``, with optional
    ``@key=value`` settings overrides separated by ``@``, e.g.
@@ -85,6 +92,7 @@ from penpath.core.drawing.feature_lines import (
     xdog_mask,
 )
 from penpath.core.drawing.regions import split_by_mask
+from penpath.core.drawing.thin_lines import ThinLine, carve_mask, find_thin_lines
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -130,6 +138,8 @@ _LINE_SCALE_MM = 0.3
 _LINE_WEAK = 0.45
 _LINE_JOIN_MM = 1.0
 _SIMPLIFY_MM = 0.05
+_BAR_GAP_MM = 0.7
+"""Width of the paper gap left along a thin bar (at least two pen widths)."""
 
 PALETTE_ANGLE_STEP_DEG = 30.0
 """Degrees to rotate each part's hatch angle for each successive palette pen.
@@ -208,6 +218,17 @@ class RegionsSettings(BaseModel):
         Default 0.01.
     line_min : float
         Shortest feature line kept, in millimetres (>= 0). Default 3.
+    thin : float
+        Widest thin straight bar looked for inside each element, in
+        millimetres (0 - 5): window frames, mullions and glazing bars that
+        segmentation merges into the panes (#278). Dark bars are drawn as a
+        line, light ones are left as paper, and the parts around them are
+        hatched up to a small gap, so the panes read apart from the bars.
+        0 turns this off. Default 1.2.
+    thin_contrast : float
+        How much lighter or darker than its surroundings a bar is on average
+        along its length (0 - 1, grey top-hat); smaller finds fainter bars and
+        more false ones. Default 0.04.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
         (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
@@ -250,6 +271,8 @@ class RegionsSettings(BaseModel):
     lines: bool = True
     line_threshold: float = Field(default=0.01, gt=0.0, le=1.0)
     line_min: float = Field(default=3.0, ge=0.0, le=100.0)
+    thin: float = Field(default=1.2, ge=0.0, le=5.0)
+    thin_contrast: float = Field(default=0.04, gt=0.0, le=1.0)
     treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
     angle_offset: float = 0.0
@@ -981,10 +1004,13 @@ def _part_strokes(
     spacing_px: float,
     pen_px: float,
     rng: np.random.Generator,
+    carved: NDArray[np.bool_] | None = None,
 ) -> list[NDArray[np.float64]]:
-    """Strokes of one part, in grid (x, y) coordinates."""
+    """Strokes of one part, in grid (x, y) coordinates; ``carved`` pixels stay free."""
     box = part.box
     mask = parts[box] == index
+    if carved is not None:
+        mask &= ~carved[box]
     dark = darkness[box]
     angle = ((part.angle or 0.0) + settings.angle_offset) % 180.0
     local: list[NDArray[np.float64]] = []
@@ -1185,6 +1211,21 @@ def _feature_lines(
     ]
 
 
+def _hatch_panes(described: list[_Part], pane_angles: dict[int, float]) -> None:
+    """Hatch the parts of an element with thin bars across its bars (#278).
+
+    Panes hatched along a bar would hide the gap or line that shows it, and
+    the bars' texture would make them scribbled; they get one diagonal angle
+    instead, the same for the whole window.
+    """
+    for part in described:
+        angle = pane_angles.get(part.element)
+        if angle is None or part.kind not in ("hatch", "scribble"):
+            continue
+        part.kind = "hatch"
+        part.angle = angle
+
+
 def regions_strokes(
     image: Image.Image,
     settings: RegionsSettings,
@@ -1239,8 +1280,18 @@ def regions_strokes(
     depth = load_region_depth(settings.depth, size) if settings.depth else None
 
     elements, parts = segment(rgb, settings, depth)
+    bars: list[ThinLine] = []
+    pane_angles: dict[int, float] = {}
+    carved: NDArray[np.bool_] | None = None
+    if settings.thin > 0.0:
+        bars, pane_angles = find_thin_lines(
+            grey, elements, settings.thin * _GRID, settings.thin_contrast, _GRID
+        )
+        if bars:
+            carved = carve_mask(bars, grey.shape, max(pen_width_mm, _BAR_GAP_MM / 2.0) * _GRID)
     described = _describe_parts(grey, tone, (elements, parts), settings, depth)
     assign_angles(described, _adjacency(parts, len(described)), settings.depth_merge)
+    _hatch_panes(described, pane_angles)
 
     rng = np.random.default_rng(settings.seed)
     pen_px = pen_width_mm * _GRID
@@ -1252,12 +1303,13 @@ def regions_strokes(
             continue
         if kind == "smooth" and _treatment_spec(settings, "hatch") is not None:
             continue
-        paths += _part_strokes(index, part, parts, tone, settings, spacing_px, pen_px, rng)
+        paths += _part_strokes(index, part, parts, tone, settings, spacing_px, pen_px, rng, carved)
 
     treated = _apply_treatments(
-        image, settings, parts, described, pixels_per_mm, pen_width_mm, scale
+        image, settings, parts, described, pixels_per_mm, pen_width_mm, scale, carved
     )
     paths += treated
+    paths += [np.array([bar.start, bar.end]) for bar in bars if not bar.light]
     if settings.lines:
         paths += _feature_lines(tone, settings)
 
@@ -1279,6 +1331,7 @@ def _apply_treatments(
     pixels_per_mm: float,
     pen_width_mm: float,
     scale: float,
+    carved: NDArray[np.bool_] | None = None,
 ) -> list[NDArray[np.float64]]:
     """Strokes of the parts handed to another PFM, clipped at each part's border.
 
@@ -1308,6 +1361,8 @@ def _apply_treatments(
         style, _ = _parse_treatment_spec(spec)
         treated = _draw_treatment(spec, image, pixels_per_mm, pen_width_mm, settings)
         union = np.isin(parts, wanted[kind])
+        if carved is not None:
+            union &= ~carved
         # The style draws in working-image pixels; the part mask is on the
         # finer regions grid, so scale every stroke to the grid before clipping.
         on_grid = [np.asarray(line.coords, dtype=np.float64) * scale for line in treated]
