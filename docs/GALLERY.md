@@ -547,6 +547,20 @@ penpath cutout face.jpg -o astronaut.png --point 440,500 --point 160,750
 penpath convert astronaut.png -o astronaut.svg --pfm pen_and_ink -s skin=auto
 ```
 
+The opposite, keeping the scene but not one thing in it: `penpath erase`
+paints the object out with plausible background (LaMa, a local model) before
+the photo is drawn. Here one point on the helmet removes it; the moon and the
+table carry on behind it.
+
+| Photo | Drawn as it is | Helmet erased first |
+|:-----:|:--------------:|:-------------------:|
+| ![Astronaut photo](../tests/fixtures/images/reference/face.jpg) | ![Astronaut drawn with the helmet](images/gallery/pen_and_ink_astronaut.png) | ![Astronaut drawn after penpath erase removed the helmet](images/gallery/erase_pen_and_ink_astronaut.png) |
+
+```bash
+penpath erase face.jpg -o no_helmet.png --point 160,750
+penpath convert no_helmet.png -o astronaut.svg --pfm pen_and_ink -s skin=auto
+```
+
 ### Or keep it soft
 
 The `soft_background` filter keeps the background but blurs it (fewer short

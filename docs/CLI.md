@@ -591,6 +591,54 @@ penpath cutout face.jpg --point 440,500 --point 160,750      # the astronaut and
 penpath cutout santa.jpg --point 264,245 --part whole        # all of Santa, not just the face
 ```
 
+### `penpath erase` — Remove objects from a photo (optional `ml` extra)
+
+```
+penpath erase IMAGE [-o OUTPUT] ([--point X,Y]... [--exclude X,Y]... [--box L,T,R,B]
+                     [--part auto|whole|part|detail] | --mask MASK)
+                    [--grow PX] [--save-mask PATH] [--no-download] [--no-auto-orient]
+```
+
+Fills the objects you point at with plausible background and writes the photo
+(default `<image>_erased.png`), so a lamp post behind a head or a bin in a
+landscape is never drawn. Point at what to remove the same way as
+`penpath cutout --point` (MobileSAM finds the object; repeat `--point` for
+several, `--exclude` what to keep), or give a `--mask` image: white, or opaque
+in an image with transparency, is erased. Then draw the result with
+`penpath convert` as usual.
+
+The filling is done by LaMa (big-LaMa weights, Apache-2.0; the OpenCV model
+zoo's ONNX file, 93 MB, downloaded once and SHA-256 checked), about 8 s per
+photo on a 4-core laptop. The model sees a 512 x 512 square, so penpath cuts a
+square round the region (twice its size, at least 512 px) and copies back
+only the erased pixels: the rest of the photo stays exactly as it was.
+
+Before filling, the region is grown a little (`--grow`, default 0.8 % of the
+photo's long side): a mask that stops exactly at an object's edge leaves its
+rim, and LaMa continues the rim as a ghost of the object. Erase reflections
+too (a mountain erased from a lake photo still shows in the water), and
+expect big objects in front of busy backgrounds to come back as a plausible
+but invented scene.
+
+| Option | Description |
+|--------|-------------|
+| `-o, --output PATH` | Image to write |
+| `--point X,Y` | Erase the object at this pixel (repeatable) |
+| `--exclude X,Y` | Keep what is at this pixel (repeatable, with `--point` or `--box`) |
+| `--box L,T,R,B` | Erase the object inside this box (pixels) |
+| `--part auto\|whole\|part\|detail` | Which of MobileSAM's answers (see `penpath cutout`) |
+| `--mask PATH` | Erase where this image is white or opaque, instead of pointing |
+| `--grow PX` | Grow the region by this many pixels first (default 0.8 % of the long side) |
+| `--save-mask PATH` | Also write the erased region (white), to check it or edit and reuse it with `--mask` |
+| `--no-download` | Fail instead of downloading a model |
+| `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
+
+```bash
+penpath erase face.jpg --point 160,750 -o no_helmet.jpg     # the helmet he holds
+penpath convert no_helmet.jpg -o astronaut.svg --pfm pen_and_ink -s skin=auto
+penpath erase street.jpg --mask lamp_post.png               # a mask painted in any editor
+```
+
 ### `penpath upscale` — Enlarge a small photo 4x (optional `ml` extra)
 
 ```

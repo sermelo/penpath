@@ -313,6 +313,7 @@ pip install "penpath[vpype,ml]"     # also background removal and depth maps
 - `vpype` merges, simplifies and sorts the lines for a shorter plot. Without it
   penpath still writes a good SVG with its own optimisation.
 - `ml` adds onnxruntime for `penpath cutout` (background removal),
+  `penpath erase` (paint objects out of a photo),
   `penpath upscale` (small photos 4x larger) and `penpath depth` (depth maps). The small open models are downloaded on first
   use into `~/.cache/penpath`.
 - Latest unreleased code:
