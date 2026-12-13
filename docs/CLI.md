@@ -531,6 +531,8 @@ photo, and caches it; filters and PFM share the same map.
 
 ```
 penpath cutout IMAGE [-o OUTPUT] [--subject people|any] [--background COLOUR]
+                     [--point X,Y]... [--exclude X,Y]... [--box L,T,R,B]
+                     [--part auto|whole|part|detail]
                      [--no-clean] [--no-refine] [--no-download] [--no-auto-orient]
 ```
 
@@ -552,10 +554,28 @@ is removed as background. Use `any` for toys, animals and objects, and for a
 person with something they hold; it keeps the main subject as a whole, at the
 cost of sometimes keeping a bit of what it stands on.
 
+**Point at what to keep.** When neither model keeps the right thing (only the
+helmet, one person of a group, the whole Santa and not just his face), give
+`--point X,Y` on it, in pixels from the top left of the photo as an image viewer
+shows it. Add more `--point`s to join things, `--exclude X,Y` for what to leave
+out, or give `--box LEFT,TOP,RIGHT,BOTTOM` round it. This uses MobileSAM (a
+small Segment Anything, Apache-2.0) instead of `--subject`: two files, 45 MB
+together, about 1.3 s to read the photo and 0.1 s to answer on a 4-core
+laptop; penpath's own ONNX conversion of the published weights, on the
+`models-v2` release. One point is ambiguous (a point on a cheek could mean the
+face, the head or the whole person): the model answers whole / part / detail,
+`--part auto` takes the answer it is surest of, `whole`, `part` and `detail`
+choose by size. Answers covering under 0.5 % or over 95 % of the photo are
+skipped.
+
 | Option | Description |
 |--------|-------------|
 | `-o, --output PATH` | PNG to write |
 | `--subject people\|any` | Which model (see above) |
+| `--point X,Y` | Keep the object at this pixel (repeatable); uses MobileSAM instead of `--subject` |
+| `--exclude X,Y` | Leave out what is at this pixel (repeatable, with `--point` or `--box`) |
+| `--box L,T,R,B` | Keep the object inside this box (pixels) |
+| `--part auto\|whole\|part\|detail` | Which of the model's answers to keep (default `auto`) |
 | `--background COLOUR` | Fill the removed background with a colour (e.g. `white`) instead of transparency |
 | `--no-clean` | Keep small stray parts and holes (by default parts smaller than 15 % of the largest are dropped and holes filled) |
 | `--no-refine` | Keep the model's soft edge. By default the edge is snapped to the photo's own edges (colour guided filter, no model), so a drawing of the cut-out gets one outline at the real edge |
@@ -566,6 +586,9 @@ cost of sometimes keeping a bit of what it stands on.
 penpath cutout family.jpg                      # family_cutout.png, transparent background
 penpath convert family_cutout.png -o family.svg
 penpath cutout teddy.jpg --subject any --background white
+penpath cutout face.jpg --point 160,750                      # only the helmet he holds
+penpath cutout face.jpg --point 440,500 --point 160,750      # the astronaut and his helmet
+penpath cutout santa.jpg --point 264,245 --part whole        # all of Santa, not just the face
 ```
 
 ### `penpath upscale` — Enlarge a small photo 4x (optional `ml` extra)

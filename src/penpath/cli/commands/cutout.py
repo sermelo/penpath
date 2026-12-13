@@ -8,11 +8,53 @@ from typing import cast
 import click
 from rich.console import Console
 
-from penpath.core.image.cutout import MODELS, Subject, apply_mask, subject_mask
+from penpath.core.image.cutout import (
+    MODELS,
+    Subject,
+    apply_mask,
+    clean_mask,
+    refine_edges,
+    subject_mask,
+)
 from penpath.core.image.depth_model import ModelError
 from penpath.core.image.load import ImageLoadError, load_image
+from penpath.core.image.prompt_mask import (
+    DECODER_MODEL,
+    ENCODER_MODEL,
+    PARTS,
+    Part,
+    prompt_mask,
+)
 
 console = Console(stderr=True)
+
+_PROMPT_MASK_SIZE = 256
+"""Resolution of SAM's masks before upscaling (sets the edge refinement window)."""
+
+
+def _numbers(value: str, count: int, param: click.Parameter | None) -> tuple[float, ...]:
+    try:
+        numbers = tuple(float(part) for part in value.split(","))
+    except ValueError:
+        numbers = ()
+    if len(numbers) != count:
+        shape = "X,Y" if count == 2 else "LEFT,TOP,RIGHT,BOTTOM"
+        raise click.BadParameter(f"expected {shape} in pixels, got {value!r}", param=param)
+    return numbers
+
+
+def _points(
+    _ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
+) -> list[tuple[float, float]]:
+    return [cast("tuple[float, float]", _numbers(value, 2, param)) for value in values]
+
+
+def _box(
+    _ctx: click.Context, param: click.Parameter, value: str | None
+) -> tuple[float, float, float, float] | None:
+    if value is None:
+        return None
+    return cast("tuple[float, float, float, float]", _numbers(value, 4, param))
 
 
 @click.command(name="cutout")
@@ -31,6 +73,35 @@ console = Console(stderr=True)
     default="people",
     show_default=True,
     help="people: U2-Net human segmentation; any: IS-Net, for toys, animals and objects.",
+)
+@click.option(
+    "--point",
+    "points",
+    multiple=True,
+    callback=_points,
+    metavar="X,Y",
+    help="Keep the object at this pixel (repeatable). Uses MobileSAM instead of --subject.",
+)
+@click.option(
+    "--exclude",
+    multiple=True,
+    callback=_points,
+    metavar="X,Y",
+    help="Leave out what is at this pixel (repeatable; with --point or --box).",
+)
+@click.option(
+    "--box",
+    callback=_box,
+    metavar="LEFT,TOP,RIGHT,BOTTOM",
+    help="Keep the object inside this box, in pixels. Uses MobileSAM instead of --subject.",
+)
+@click.option(
+    "--part",
+    type=click.Choice(PARTS),
+    default="auto",
+    show_default=True,
+    help="With --point/--box: the mask the model is surest of, or its largest / middle / "
+    "smallest answer (e.g. the whole person, the head, the face).",
 )
 @click.option(
     "--background",
@@ -57,6 +128,10 @@ def cutout_cmd(
     image: Path,
     output_path: Path | None,
     subject: str,
+    points: list[tuple[float, float]],
+    exclude: list[tuple[float, float]],
+    box: tuple[float, float, float, float] | None,
+    part: str,
     background: str | None,
     no_clean: bool,
     no_refine: bool,
@@ -69,12 +144,25 @@ def cutout_cmd(
     (transparent parts are paper). The model (about 175 MB, Apache-2.0) is
     downloaded once into the cache (PENPATH_CACHE_DIR, else ~/.cache/penpath).
     Needs the optional extra: pip install 'penpath[ml]'.
+
+    To keep something else, point at it: --point X,Y (pixels from the top
+    left of the photo as shown, repeatable), --exclude X,Y for what to leave
+    out, or --box round it. These use MobileSAM (45 MB, Apache-2.0) instead.
     """
     target = output_path or image.with_name(f"{image.stem}_cutout.png")
     model = MODELS[cast("Subject", subject)]
+    prompted = bool(points) or box is not None
+    if exclude and not prompted:
+        raise click.UsageError("--exclude needs --point or --box")
     try:
         photo = load_image(image, auto_orient=not no_auto_orient)
-        console.print(f"Removing the background with {model.file.name} ({model.file.licence})")
+        if prompted:
+            console.print(
+                f"Masking the object with {ENCODER_MODEL.name} + {DECODER_MODEL.name} "
+                f"({ENCODER_MODEL.licence})"
+            )
+        else:
+            console.print(f"Removing the background with {model.file.name} ({model.file.licence})")
         last = [-1]
 
         def progress(done: int, total: int) -> None:
@@ -83,14 +171,32 @@ def cutout_cmd(
                 last[0] = tenth
                 console.print(f"Downloading model: {done / 1e6:.0f} / {total / 1e6:.0f} MB")
 
-        mask = subject_mask(
-            photo,
-            cast("Subject", subject),
-            clean=not no_clean,
-            refine=not no_refine,
-            download=not no_download,
-            progress=progress,
-        )
+        if prompted:
+            try:
+                mask = prompt_mask(
+                    photo,
+                    points,
+                    exclude=exclude,
+                    box=box,
+                    part=cast("Part", part),
+                    download=not no_download,
+                    progress=progress,
+                )
+            except ValueError as error:
+                raise click.BadParameter(str(error), param_hint="--point/--box") from error
+            if not no_clean:
+                mask = clean_mask(mask)
+            if not no_refine:
+                mask = refine_edges(mask, photo, model_size=_PROMPT_MASK_SIZE)
+        else:
+            mask = subject_mask(
+                photo,
+                cast("Subject", subject),
+                clean=not no_clean,
+                refine=not no_refine,
+                download=not no_download,
+                progress=progress,
+            )
         result = apply_mask(photo, mask, background=background)
     except (ModelError, ImageLoadError) as error:
         raise click.ClickException(str(error)) from error
@@ -98,4 +204,5 @@ def cutout_cmd(
         raise click.BadParameter(str(error), param_hint="--background") from error
     target.parent.mkdir(parents=True, exist_ok=True)
     result.save(target)
-    console.print(f"Cut-out written to {target} (subject: {100 * mask.mean():.0f}% of the image)")
+    kept = "object" if prompted else "subject"
+    console.print(f"Cut-out written to {target} ({kept}: {100 * mask.mean():.0f}% of the image)")

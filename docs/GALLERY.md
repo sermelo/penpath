@@ -531,6 +531,22 @@ penpath cutout owl.jpg -o owl_cutout.png --subject any
 penpath convert owl_cutout.png -o owl.svg --pfm patch_hatch
 ```
 
+When neither model keeps the right thing, point at it: `--point X,Y` (pixels
+from the photo's top left) keeps the object there, more points join objects,
+`--exclude X,Y` leaves things out and `--box` frames the object. Here one point
+on the helmet keeps only the helmet; a second point on the suit adds the
+astronaut.
+
+| One point: the helmet | Two points: astronaut and helmet |
+|:---------------------:|:--------------------------------:|
+| ![Only the helmet, cut out with one point and drawn in pen_and_ink](images/gallery/cutout_point_helmet_astronaut.png) | ![The astronaut and his helmet, cut out with two points](images/gallery/cutout_point_both_astronaut.png) |
+
+```bash
+penpath cutout face.jpg -o helmet.png --point 160,750
+penpath cutout face.jpg -o astronaut.png --point 440,500 --point 160,750
+penpath convert astronaut.png -o astronaut.svg --pfm pen_and_ink -s skin=auto
+```
+
 ### Or keep it soft
 
 The `soft_background` filter keeps the background but blurs it (fewer short
