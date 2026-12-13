@@ -83,6 +83,15 @@ def test_resolve_pfm_applies_typed_overrides() -> None:
     ) == (0.01, 0.3, False, 7, (0.3, 0.6))
 
 
+def test_an_empty_value_clears_a_list_setting() -> None:
+    settings = _resolve_pfm(
+        "contour", _overrides("shape_levels= depth_levels=8")
+    ).to_typed_settings()
+    assert isinstance(settings, ContourSettings)
+    assert settings.shape_levels == ()
+    assert settings.depth_levels == 8
+
+
 def test_resolve_pfm_rejects_bad_inputs() -> None:
     for name, spec in (
         ("unknown", ""),

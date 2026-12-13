@@ -16,6 +16,7 @@ from shapely import LineString
 from penpath.core import ContourSettings, contour_strokes, load_image
 from penpath.core.drawing import contour_strokes as drawing_contour_strokes
 from penpath.core.drawing.pfm_contour import contour_strokes as module_contour_strokes
+from penpath.core.image.depth import DepthMapError
 from penpath.core.image.resolution import apply_working_resolution, plan_working_resolution
 from penpath.core.models import Paper
 from penpath.presets.pfms import get_pfm_preset_settings
@@ -117,6 +118,9 @@ class TestContourSettings:
             "shape_min": 25.0,
             "silhouette": True,
             "grid": 8.0,
+            "depth": "",
+            "depth_levels": 16,
+            "depth_gap": 1.0,
             "seed": None,
         }
 
@@ -135,6 +139,9 @@ class TestContourSettings:
             ("shape_blur", -0.1),
             ("shape_min", -1.0),
             ("grid", 1.0),
+            ("depth_levels", 0),
+            ("depth_levels", 65),
+            ("depth_gap", -0.5),
         ],
     )
     def test_out_of_range_values_are_rejected(self, field: str, value: object) -> None:
@@ -231,3 +238,54 @@ def test_no_stroke_follows_the_image_border(path: Path, preset: str) -> None:
             if fraction > MAX_BORDER_RUN:
                 failures.append(f"stroke {number} follows {edge} for {fraction:.0%}")
     assert not failures, f"{path.name}/{preset}: " + "; ".join(failures[:5])
+
+
+def _dome_depth(tmp_path: Path, size: int = 128, steep: bool = False) -> str:
+    """A round near dome (or a flat-topped step) on a flat far background, saved as a map."""
+    ys, xs = np.mgrid[0:size, 0:size]
+    radius = np.hypot(xs - size / 2.0, ys - size / 2.0) / (0.35 * size)
+    if steep:
+        values = np.where(radius < 1.0, 1.0, 0.0)
+    else:
+        values = np.sqrt(np.clip(1.0 - radius**2, 0.0, 1.0))
+    path = tmp_path / ("step.png" if steep else "dome.png")
+    Image.fromarray((values * 255).astype(np.uint8)).save(path)
+    return str(path)
+
+
+_DEPTH_ONLY = {"lines": False, "shape_levels": (), "silhouette": False}
+_NO_GAP = {**_DEPTH_ONLY, "depth_gap": 0.0}
+
+
+class TestDepthContours:
+    def test_a_dome_gets_rings_around_its_top(self, tmp_path: Path) -> None:
+        settings = ContourSettings(depth=_dome_depth(tmp_path), depth_levels=4, **_NO_GAP)
+        strokes = _draw(_blank(170), settings)
+        _assert_clean(strokes, _image(_blank(170)))
+        assert 4 <= len(strokes) <= 8
+        for stroke in strokes:
+            centre = np.asarray(stroke.coords).mean(axis=0)
+            assert np.hypot(*(centre - 63.5)) < 12.0
+        radii = sorted(stroke.length / (2 * math.pi) for stroke in strokes)
+        assert radii[-1] > 1.4 * radii[0]  # nested rings, not one
+
+    def test_more_levels_draw_more_lines(self, tmp_path: Path) -> None:
+        depth = _dome_depth(tmp_path)
+        few = _draw(_blank(170), ContourSettings(depth=depth, depth_levels=3, **_NO_GAP))
+        many = _draw(_blank(170), ContourSettings(depth=depth, depth_levels=8, **_NO_GAP))
+        assert sum(s.length for s in many) > 1.8 * sum(s.length for s in few)
+
+    def test_without_a_depth_map_no_depth_contours(self) -> None:
+        assert _draw(_blank(170), ContourSettings(**_DEPTH_ONLY)) == []
+
+    def test_steep_steps_do_not_pile_up(self, tmp_path: Path) -> None:
+        depth = _dome_depth(tmp_path, steep=True)
+        kept = _draw(_blank(170), ContourSettings(depth=depth, **_NO_GAP))
+        cut = _draw(_blank(170), ContourSettings(depth=depth, **_DEPTH_ONLY))
+        assert sum(s.length for s in cut) < 0.5 * sum(s.length for s in kept)
+
+    def test_a_mismatched_depth_map_is_rejected(self, tmp_path: Path) -> None:
+        path = tmp_path / "wide.png"
+        Image.new("L", (300, 100), 128).save(path)
+        with pytest.raises(DepthMapError):
+            _draw(_blank(170), ContourSettings(depth=str(path)))

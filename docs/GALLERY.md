@@ -162,6 +162,23 @@ motion blur or a matrix of your own; in the
 helps, and only line styles: edge kernels and emboss add busy darkness that
 the tone styles hatch over.
 
+Add the subject's form with depth contours: lines of equal depth over the
+near subject, like the contour lines of a map (`-s depth=auto`, `ml` extra,
+or a file from `penpath depth`). The cat's muzzle and head read as round.
+`depth_levels` sets how many (default 16); where the depth is steep, as at
+the outline, lines closer than `depth_gap` (1 mm) are left out instead of
+piling up into a dark band. With `lines=false` and an empty `shape_levels`
+only the depth contours are drawn, a topographic map of the subject.
+
+```bash
+penpath convert cat.jpg -o cat.svg --pfm contour -s depth=auto
+penpath convert owl.jpg -o owl.svg --pfm contour -s depth=auto -s lines=false -s shape_levels= -s depth_levels=24
+```
+
+| Cat, outlines + depth contours | Owl, depth contours only |
+|:---:|:---:|
+| ![Cat outlines with lines of equal depth over its head](images/gallery/contour_depth_cat.png) | ![Owl drawn as a topographic map of its depth](images/gallery/contour_depth_owl.png) |
+
 ### `edge_sketch`: a quick notebook sketch
 
 | Photo | Drawing |

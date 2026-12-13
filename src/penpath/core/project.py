@@ -40,7 +40,7 @@ def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
         lines.append(f"{prefix}{value}")
     elif isinstance(value, str):
         # Quote strings that need it
-        if value.startswith("#") or ":" in value or value in ("true", "false", "null", "~"):
+        if value.startswith("#") or ":" in value or value in ("", "true", "false", "null", "~"):
             lines.append(f'{prefix}"{value}"')
         else:
             lines.append(f"{prefix}{value}")
