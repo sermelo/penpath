@@ -104,7 +104,7 @@ penpath compare photo.jpg -o all_styles.png
 `hatch`, `patch_hatch`, `regions`, ...), not only `pen_and_ink`:
 
 ```bash
-penpath convert portrait.jpg -o face.svg --pfm flow_hatch --skin auto
+penpath convert face.jpg -o face.svg --pfm flow_hatch --skin auto
 ```
 
 Only the darkest `--skin-share` (default `0.15`) of each skin patch gets ink;
