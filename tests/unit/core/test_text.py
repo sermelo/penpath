@@ -77,8 +77,8 @@ def test_place_text_relative_to_drawing_bounds() -> None:
     strokes = place_text(item, paper, drawing_bounds_mm=(50.0, 60.0, 100.0, 120.0))
     xs = [x for line in strokes for x, _ in line.coords]
     ys = [y for line in strokes for _, y in line.coords]
-    assert min(xs) == pytest.approx(50.0, abs=1e-6)
-    assert min(ys) == pytest.approx(60.0, abs=1e-6)
+    assert min(xs) == pytest.approx(52.0, abs=1e-6)
+    assert min(ys) == pytest.approx(62.0, abs=1e-6)
 
 
 def test_place_text_stacks_repeated_lines_without_overlap() -> None:
@@ -99,13 +99,13 @@ def test_place_text_stacks_repeated_lines_without_overlap() -> None:
     )
     top = [y for line in place_text(first, paper) for _, y in line.coords]
     bottom = [y for line in place_text(second, paper) for _, y in line.coords]
-    assert min(top) == pytest.approx(10.0, abs=1e-6)
+    assert min(top) == pytest.approx(12.0, abs=1e-6)
     assert max(top) < min(bottom)
     assert min(bottom) - max(top) > 1.0
     top_x = [x for line in place_text(first, paper) for x, _ in line.coords]
     bottom_x = [x for line in place_text(second, paper) for x, _ in line.coords]
-    assert max(top_x) == pytest.approx(200.0, abs=1e-6)
-    assert max(bottom_x) == pytest.approx(200.0, abs=1e-6)
+    assert max(top_x) == pytest.approx(198.0, abs=1e-6)
+    assert max(bottom_x) == pytest.approx(198.0, abs=1e-6)
 
 
 def test_text_overlaps_ink() -> None:

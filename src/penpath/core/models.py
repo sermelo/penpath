@@ -435,7 +435,8 @@ class TextItem(BaseModel):
         ``right``, vertical is ``top``/``middle``/``bottom``.
     position : tuple[float, float] | None
         Explicit anchor point ``(x_mm, y_mm)`` on the page; when omitted the
-        anchor is taken from the page margins or the drawing's ink bounds.
+        anchor is taken from the page margins or the drawing's ink bounds,
+        inset by ``inset_mm`` so text does not touch the plot edge.
     relative_to : {'page', 'drawing'}
         What ``at`` refers to when ``position`` is omitted: the drawable page
         area or the drawing's ink bounding box.
@@ -468,6 +469,7 @@ class TextItem(BaseModel):
     scale: float = Field(default=1.0, gt=0.0)
     rotation_deg: float = 0.0
     pen: str = ""
+    inset_mm: float = Field(default=2.0, ge=0.0)
     knockout_mm: float = Field(default=0.0, ge=0.0)
     line_index: int = Field(default=0, ge=0)
     line_count: int = Field(default=1, ge=1)

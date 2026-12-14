@@ -209,6 +209,12 @@ def place_text(
         else:
             x0, y0 = paper.drawable_origin_mm
             x1, y1 = x0 + paper.drawable_width_mm, y0 + paper.drawable_height_mm
+        inset = item.inset_mm
+        x0, y0, x1, y1 = x0 + inset, y0 + inset, x1 - inset, y1 - inset
+        if x1 < x0:
+            x0 = x1 = (x0 + x1) / 2.0
+        if y1 < y0:
+            y0 = y1 = (y0 + y1) / 2.0
         horizontal, vertical = parse_anchor(item.at)
         ax = {"left": x0, "center": (x0 + x1) / 2.0, "right": x1}[horizontal]
         ay = {"top": y0, "middle": (y0 + y1) / 2.0, "bottom": y1}[vertical]

@@ -93,8 +93,8 @@ def test_convert_stacks_repeated_text_lines_and_reports_boxes(tmp_path: Path) ->
     layers = {name: layer_id for layer_id, name in list_svg_layers(output)}
     strokes = parse_svg_strokes(output, layer=layers["text"])
     ys = [y for stroke in strokes for _, y in stroke.polyline]
-    first = [stroke for stroke in strokes if min(y for _, y in stroke.polyline) < 20.0]
-    second = [stroke for stroke in strokes if min(y for _, y in stroke.polyline) >= 20.0]
+    first = [stroke for stroke in strokes if min(y for _, y in stroke.polyline) < 22.0]
+    second = [stroke for stroke in strokes if min(y for _, y in stroke.polyline) >= 22.0]
     assert first and second, (min(ys), max(ys))
     assert max(y for s in first for _, y in s.polyline) < min(
         y for s in second for _, y in s.polyline

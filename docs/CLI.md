@@ -518,6 +518,7 @@ plain polyline, so no fills or font files are needed.
 | `--text-at H,V` | `right,bottom` | Anchor: `left\|center\|right,top\|middle\|bottom`. |
 | `--text-relative-to [page\|drawing]` | `page` | Anchor to the drawable page margin or the drawing's ink bounding box. |
 | `--text-position X,Y` | — | Explicit anchor point in millimetres instead of `--text-at`. |
+| `--text-inset MM` | `2` | Inset from the page margin (or drawing ink) for anchors, so text does not touch the plot edge; 0 uses the edge. Project field: `text[].inset_mm`. |
 | `--text-knockout MM` | `0` | Clear drawing strokes within this distance of the text, so the caption sits on clean paper (0 = off). Project field: `text[].knockout_mm`. |
 | `--text-pen PEN` | separate `text` layer | Existing pen name, preset or inline pen spec. Text is clipped to the paper margin. |
 

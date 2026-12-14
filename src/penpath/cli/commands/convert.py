@@ -472,6 +472,7 @@ def _apply_text_options(
     text_at: str,
     text_relative_to: Literal["page", "drawing"],
     text_position: str | None,
+    text_inset: float,
     text_knockout: float,
     text_pen: str,
 ) -> None:
@@ -499,6 +500,7 @@ def _apply_text_options(
                 relative_to=text_relative_to,
                 position=position,
                 pen=text_pen,
+                inset_mm=text_inset,
                 knockout_mm=text_knockout,
                 line_index=index,
                 line_count=len(text_strings),
@@ -846,6 +848,13 @@ def _apply_text_options(
     help="Explicit anchor point in mm for --text, instead of --text-at on the page/drawing",
 )
 @click.option(
+    "--text-inset",
+    type=click.FloatRange(min=0.0),
+    default=2.0,
+    show_default=True,
+    help="Inset in mm from the page margin / drawing ink for --text anchors (0 = edge)",
+)
+@click.option(
     "--text-knockout",
     type=click.FloatRange(min=0.0),
     default=0.0,
@@ -922,6 +931,7 @@ def convert_cmd(
     text_at: str,
     text_relative_to: Literal["page", "drawing"],
     text_position: str | None,
+    text_inset: float,
     text_knockout: float,
     text_pen: str,
     quiet: bool,
@@ -1041,6 +1051,7 @@ def convert_cmd(
         text_at=text_at,
         text_relative_to=text_relative_to,
         text_position=text_position,
+        text_inset=text_inset,
         text_knockout=text_knockout,
         text_pen=text_pen,
     )
