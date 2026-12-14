@@ -104,7 +104,7 @@ Fairy lights, bokeh and stars can be drawn as clean, deliberate marks instead
 of being hatched over or left as ragged white holes:
 
 ```bash
-penpath convert lights.jpg -o lights.svg --pfm flow_hatch --points mark=star,size=1.5,max=80
+penpath convert photo.jpg -o lights.svg --pfm flow_hatch --points mark=star,size=1.5,max=80
 ```
 
 Each small bright point gets a clean paper disc (`size` in mm), with a `star`,
