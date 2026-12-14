@@ -274,6 +274,9 @@ class ImageRef(BaseModel):
         drawing style (0 - 1). Default 0.15.
     skin_island : float
         Smallest skin patch treated, in square millimetres (>= 0). Default 25.
+    skin_ramp : float
+        Width of the tone ramp that fades the skin lift out across the mask
+        edge, in millimetres (>= 0). Default 1.5; 0 gives a hard cut-out.
     skin_lines : bool
         Draw eyes, mouths and folds as fine feature lines on top for styles
         that have no feature-line pass of their own. Default True.
@@ -312,6 +315,7 @@ class ImageRef(BaseModel):
     skin: str = ""
     skin_share: float = Field(default=0.15, ge=0.0, le=1.0)
     skin_island: float = Field(default=25.0, ge=0.0)
+    skin_ramp: float = Field(default=1.5, ge=0.0)
     skin_lines: bool = True
 
     @field_validator("path")

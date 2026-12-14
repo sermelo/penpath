@@ -115,9 +115,9 @@ face does not look pasted on. Smaller skin-sized patches than `--skin-island`
 are ignored. Use `--skin path/to/mask.png` to supply your own mask
 (white = skin), or `--skin off` (the default) to leave the photo untouched.
 
-| Without `--skin` | With `--skin auto` |
+| Without `--skin` (Vermeer portrait crop) | With `--skin auto` |
 |:---:|:---:|
-| ![flow_hatch portrait before skin handling](docs/images/gallery/skin_face_flow_hatch_before.png) | ![flow_hatch portrait with light skin and feature lines](docs/images/gallery/skin_face_flow_hatch_after.png) |
+| ![flow_hatch portrait before skin handling](docs/images/gallery/skin_girl_flow_hatch_before.png) | ![flow_hatch portrait with light skin and feature lines](docs/images/gallery/skin_girl_flow_hatch_after.png) |
 
 ## Small photos: upscale first
 

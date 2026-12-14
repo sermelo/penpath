@@ -468,6 +468,7 @@ def _apply_skin_options(
     skin_opt: str | None,
     skin_share: float | None,
     skin_island: float | None,
+    skin_ramp: float | None,
     skin_lines_flag: bool | None,
 ) -> None:
     """Apply the command line's generic skin options to the project."""
@@ -477,6 +478,8 @@ def _apply_skin_options(
         project.image.skin_share = skin_share
     if skin_island is not None:
         project.image.skin_island = skin_island
+    if skin_ramp is not None:
+        project.image.skin_ramp = skin_ramp
     if skin_lines_flag is not None:
         project.image.skin_lines = skin_lines_flag
 
@@ -798,6 +801,12 @@ def _apply_skin_options(
     help="Smallest skin patch treated, in square millimetres (default 25)",
 )
 @click.option(
+    "--skin-ramp",
+    type=click.FloatRange(min=0.0),
+    default=None,
+    help="Tone ramp width at the skin mask edge in mm (default 1.5; 0 = hard cut-out)",
+)
+@click.option(
     "--skin-lines/--no-skin-lines",
     "skin_lines_flag",
     default=None,
@@ -858,6 +867,7 @@ def convert_cmd(
     skin_opt: str | None,
     skin_share: float | None,
     skin_island: float | None,
+    skin_ramp: float | None,
     skin_lines_flag: bool | None,
     quiet: bool,
     config_path: Path | None,
@@ -968,7 +978,7 @@ def convert_cmd(
         if project.pens:
             raise click.UsageError("--background-pen works with one pen, not with --palette")
         project.background_pen = _resolve_pen(background_pen_opt, config)
-    _apply_skin_options(project, skin_opt, skin_share, skin_island, skin_lines_flag)
+    _apply_skin_options(project, skin_opt, skin_share, skin_island, skin_ramp, skin_lines_flag)
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,

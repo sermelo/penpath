@@ -857,7 +857,7 @@ def _generate_lines(
                 mask,
                 project.image.skin_share,
                 island_px,
-                edge_ramp_px=0.5 * pixels_per_mm,
+                edge_ramp_px=project.image.skin_ramp * pixels_per_mm,
             )
             for img in filtered_by_pen
         ]

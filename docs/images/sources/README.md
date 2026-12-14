@@ -16,5 +16,6 @@ and [tests/fixtures/images/colour/README.md](../../../tests/fixtures/images/colo
 | `owl.jpg` | Northern spotted owl on a branch | 607x900 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Northern_Spotted_Owl.USFWS.jpg) | Public domain (US Fish and Wildlife Service) | John and Karen Hollingsworth, USFWS |
 | `cathedral.jpg` | South wall of Speyer Cathedral, arched windows | 900x675 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:South_facade_of_the_Speyer_Cathedral_(9).jpg) | CC0 | Immanuel Giel |
 | `sunflower.jpg` | Sunflower head hanging down, green leaves | 900x628 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sunflower_head_2015_G1.jpg) | Public domain | George Chernilevsky |
+| `girl_with_a_pearl_earring.jpg` | Close-up crop source: Johannes Vermeer, *Girl with a Pearl Earring* (c. 1665), Mauritshuis | 960x1137 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg) | Public domain | Johannes Vermeer (painting); Wikimedia Commons scan |
 
 CC0 and public-domain works need no attribution; the authors are named anyway.
