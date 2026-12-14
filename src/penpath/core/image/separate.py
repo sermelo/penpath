@@ -284,7 +284,13 @@ def _apply_skin_policy(
         size = int(patch.sum())
         if size < 16:
             continue
+        rows, cols = np.nonzero(patch)
+        box = (int(rows.max()) - int(rows.min()) + 1) * (int(cols.max()) - int(cols.min()) + 1)
         values = darkness[patch]
+        # A perfectly rectangular, flat swatch (a colour chart patch) is not
+        # a face; leave it to the normal palette split.
+        if box > 0 and size / box > 0.92 and float(values.std()) < 0.01:
+            continue
         order = np.argsort(values, kind="stable")
         ranks = np.empty(size, dtype=np.float64)
         ranks[order] = (np.arange(size, dtype=np.float64) + 0.5) / size
@@ -292,7 +298,6 @@ def _apply_skin_policy(
         shadow = ranks >= cut
         out[patch] = 0.0
         if shadow.any():
-            rows, cols = np.nonzero(patch)
             shadow_rows = rows[shadow]
             shadow_cols = cols[shadow]
             strength = (ranks[shadow] - cut) / _SKIN_SHARE
