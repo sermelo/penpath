@@ -1054,6 +1054,20 @@ def draw_project(
     working_image, key_lines = _apply_passes(setup.working_image, project, pens, flags, report)
     filtered_by_pen = _separate_and_filter(working_image, pens, project, report)
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
+    if project.image.points is not None:
+        from penpath.core.drawing.points import apply_points
+
+        pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
+        lines_by_pen, key_lines, found = apply_points(
+            lines_by_pen,
+            key_lines,
+            working_image,
+            project.image.points,
+            drawing_pens,
+            pixels_per_mm,
+        )
+        if found:
+            report.message(f"Bright points: {len(found)} marked")
     pens, lines_by_pen = _order_pens_and_merge_key(drawing_pens, lines_by_pen, key_lines, flags)
 
     if not any(lines_by_pen):

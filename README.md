@@ -98,6 +98,20 @@ penpath compare photo.jpg -o all_styles.png
 `penpath info pfm flow_hatch` shows one style's settings. The
 [gallery](docs/GALLERY.md) has every source photo and command.
 
+## Lights and catchlights
+
+Fairy lights, bokeh and stars can be drawn as clean, deliberate marks instead
+of being hatched over or left as ragged white holes:
+
+```bash
+penpath convert lights.jpg -o lights.svg --pfm flow_hatch --points mark=star,size=1.5,max=80
+```
+
+Each small bright point gets a clean paper disc (`size` in mm), with a `star`,
+a tiny `ring`, or `none` (just the clean hole). Catchlights in skin stay clean
+paper with no star by default. With `--palette` the mark uses the pen closest
+to the light's colour. Without `--points` the drawing is unchanged.
+
 ## Small photos: upscale first
 
 A thumbnail or a photo saved from a chat draws blurred, with stray marks from

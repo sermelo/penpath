@@ -758,6 +758,16 @@ def _run_conversion(
     help="Keep the source pixels (do not downscale before drawing)",
 )
 @click.option(
+    "--points",
+    "points_spec",
+    default=None,
+    metavar="KEY=VALUE,...",
+    help=(
+        "Draw small bright points (fairy lights, bokeh, catchlights) as clean discs with marks, "
+        "e.g. mark=star,size=1.5,max=80 (mark=none|ring|star; off by default)"
+    ),
+)
+@click.option(
     "--quiet",
     "-q",
     is_flag=True,
@@ -809,6 +819,7 @@ def convert_cmd(
     dpi: int,
     max_resolution_px: int | None,
     no_downscale: bool,
+    points_spec: str | None,
     quiet: bool,
     config_path: Path | None,
 ) -> None:
@@ -918,6 +929,13 @@ def convert_cmd(
         if project.pens:
             raise click.UsageError("--background-pen works with one pen, not with --palette")
         project.background_pen = _resolve_pen(background_pen_opt, config)
+    if points_spec is not None:
+        from penpath.core.drawing.points import parse_points_spec
+
+        try:
+            project.image.points = parse_points_spec(points_spec)
+        except ValueError as error:
+            raise click.BadParameter(str(error), param_hint="--points") from error
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,
