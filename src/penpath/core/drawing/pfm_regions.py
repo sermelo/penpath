@@ -10,8 +10,12 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
 2. **Direction.** Each part takes the edge direction at the peak of its
    orientation histogram. A part with no clear peak (``direction``) takes its
    element's direction, or else the candidate angle farthest from its
-   neighbours'. Parts with little edge energy (``smooth``) are calm: touching
-   calm parts of similar tone are grouped and drawn with one shared angle and
+   neighbours'. One exception (#276): a large, flat, low-texture part whose
+   own top peak is near-horizontal keeps that peak (its stone courses)
+   instead of falling back, even when the peak is below ``direction``;
+   calm parts are not affected, so soft areas keep their shared angle.
+   Parts with little edge energy (``smooth``) are calm: touching calm
+   parts of similar tone are grouped and drawn with one shared angle and
    one hatch phase, so a blurred background or a close-up face reads as a
    single calm area instead of blotchy patches with different directions
    (#277). Neighbouring non-calm parts of different elements with nearly the
@@ -121,6 +125,12 @@ _SMOOTH_EDGE_REF = 0.012
 """Mean gradient magnitude (per grid pixel) that ``smooth=1`` calls calm."""
 _SMOOTH_DEFAULT_ANGLE = 45.0
 """Angle of a calm area with no clear direction anywhere around it."""
+_COURSES_MIN_AREA_MM2 = 500.0
+"""Smallest part that keeps a near-horizontal top peak as its courses (#276)."""
+_COURSES_MIN_STRENGTH = 1.5
+"""Weakest histogram peak a large flat part keeps as courses (#276)."""
+_COURSES_MAX_ANGLE_DEG = 20.0
+"""Largest angle from horizontal that still counts as courses (#276)."""
 _SAMPLE_PX = 0.5
 """Sampling step along a hatch line, in grid pixels."""
 _MIN_RUN_MM = 0.6
@@ -456,6 +466,39 @@ def _angle_gap(first: float, second: float) -> float:
     return min(gap, 180.0 - gap)
 
 
+def _course_angle(
+    angle: float,
+    strength: float,
+    area: float,
+    edge: float,
+    texture: float,
+    kind: str,
+    settings: RegionsSettings,
+) -> float | None:
+    """Near-horizontal top peak a large flat part keeps as its courses (#276).
+
+    A wall's own strongest edges often run a little way off horizontal (the
+    courses as the facade recedes) and just under ``direction``, because its
+    pilasters and drainpipes vote the other way; dropping the peak then
+    leaves the angle to the farthest-from-neighbours fallback. A part keeps
+    its peak here only when it is hatched, large (``_COURSES_MIN_AREA_MM2``),
+    not busy texture, not calm (its edge energy is at or above the calm
+    threshold, so soft areas keep their shared #277 angle), and its peak is
+    both clear enough (``_COURSES_MIN_STRENGTH``) and near-horizontal
+    (``_COURSES_MAX_ANGLE_DEG``). Anything else returns ``None``.
+    """
+    if (
+        kind != "hatch"
+        or area < _COURSES_MIN_AREA_MM2
+        or strength < _COURSES_MIN_STRENGTH
+        or texture > settings.busy
+        or edge < settings.smooth * _SMOOTH_EDGE_REF
+        or _angle_gap(angle, 0.0) > _COURSES_MAX_ANGLE_DEG
+    ):
+        return None
+    return angle
+
+
 def _adjacency(parts: NDArray[np.intp], count: int) -> list[set[int]]:
     neighbours: list[set[int]] = [set() for _ in range(count)]
     for first, second in _neighbour_pairs(parts).tolist():
@@ -493,15 +536,12 @@ def _describe_parts(
         element = int(np.bincount(elements[box][mask]).argmax())
         edge = float(weight[box][mask].mean()) if mask.any() else 0.0
         angle, strength = peak_direction(bins[box], weight[box], mask)
+        texture_mean = float(texture[box][mask].mean()) if mask.any() else 0.0
         if tone >= settings.solid and area <= settings.solid_area:
             kind = "solid"
         elif tone < settings.blank:
             kind = "blank"
-        elif (
-            settings.scribble
-            and strength < settings.direction
-            and float(texture[box][mask].mean()) > settings.busy
-        ):
+        elif settings.scribble and strength < settings.direction and texture_mean > settings.busy:
             kind = "scribble"
         else:
             kind = "hatch"
@@ -509,6 +549,8 @@ def _describe_parts(
         peak_angle, peak_strength = element_dirs[element]
         if strength < settings.direction:
             own = peak_angle if peak_strength >= settings.direction else None
+        if own is None:
+            own = _course_angle(angle, strength, area, edge, texture_mean, kind, settings)
         described.append(
             _Part(
                 box,
