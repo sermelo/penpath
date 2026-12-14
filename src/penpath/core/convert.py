@@ -541,7 +541,10 @@ def _apply_passes(
     key_lines: list[LineString] = []
     if flags.use_key_layer:
         report.start("Tracing key edges")
-        key_lines = key_layer_strokes(working_image, project.image.outline_method)
+        if flags.use_palette:
+            key_lines = key_layer_strokes(working_image, project.image.outline_method, smooth=True)
+        else:
+            key_lines = key_layer_strokes(working_image, project.image.outline_method)
         report.finish()
     return working_image, key_lines
 
@@ -575,6 +578,19 @@ def _separate_and_filter(
         head, pipeline = _split_colour_steps(pipeline.steps)
         if any(step.enabled for step in head.steps):
             working_image = head.apply(working_image)
+    if len(pens) > 1 and pipeline.steps:
+        early_indices = [
+            index
+            for index, step in enumerate(pipeline.steps)
+            if step.enabled and step.name == "soft_background"
+        ]
+        if early_indices:
+            early = FilterPipeline(steps=[pipeline.steps[index] for index in early_indices])
+            working_image = early.apply(working_image)
+            remaining = [
+                step for index, step in enumerate(pipeline.steps) if index not in early_indices
+            ]
+            pipeline = FilterPipeline(steps=remaining)
     pen_images = separate_palette(working_image, pens, project.image.palette_split)
     filtered = [pipeline.apply(img) for _, img in pen_images]
     report.finish()

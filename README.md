@@ -212,6 +212,12 @@ Use the built-in Stabilo Point 88 set or list your own pens inline
 (`--palette "red=0.4,#E4002B;blue=0.4,#1B4C9E"`). The
 [gallery](docs/GALLERY.md#colour) shows the result.
 
+Portraits are handled with care: skin detected by colour is kept mostly as
+paper with only a light warm pen in the shadows (never brown or black
+hatching), the black key layer follows faces with smoothly rounded outlines,
+and `soft_background` lightens each colour layer before separation so a
+softened background keeps its colour instead of becoming black outlines only.
+
 ## Check it before you plot
 
 ```bash

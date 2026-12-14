@@ -233,6 +233,74 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
     return coverage[inverse].reshape(height, width, len(pens))
 
 
+_SKIN_SHARE = 0.15
+"""Share of a skin patch that may receive light warm ink in a palette split."""
+_SKIN_MIN_SHARE = 0.004
+"""Smallest image share of skin needed before the palette skin rule applies."""
+
+
+def _warm_pen_index(pens: list[Pen]) -> int | None:
+    """Index of the lightest warm skin-suitable pen, or None when there is none."""
+    best: tuple[float, int] | None = None
+    for index, pen in enumerate(pens):
+        try:
+            rgb = np.asarray(ImageColor.getrgb(pen.color)[:3], dtype=np.float64) / 255.0
+        except ValueError:
+            continue
+        lab = rgb2lab(rgb.reshape(1, 1, 3))[0, 0]
+        lightness, a, b = (float(lab[0]), float(lab[1]), float(lab[2]))
+        hue = np.degrees(np.arctan2(b, a)) % 360.0
+        warm = (hue <= 95.0 or hue >= 345.0) and lightness >= 45.0 and a > 5.0
+        if warm and (best is None or lightness > best[0]):
+            best = (lightness, index)
+    return best[1] if best is not None else None
+
+
+def _apply_skin_policy(
+    image: Image.Image,
+    coverage: NDArray[np.float64],
+    pens: list[Pen],
+) -> NDArray[np.float64]:
+    """Keep light skin mostly paper and use only the lightest warm pen in shadow."""
+    from scipy import ndimage  # type: ignore[import-untyped]
+
+    from penpath.core.image.skin import skin_mask
+
+    if len(pens) < 2 or image.width == 0 or image.height == 0:
+        return coverage
+    skin = skin_mask(image)
+    if not skin.any() or skin.mean() < _SKIN_MIN_SHARE:
+        return coverage
+    warm = _warm_pen_index(pens)
+    if warm is None:
+        return coverage
+    rgb = np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0
+    luma = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+    darkness = 1.0 - luma
+    labels, count = ndimage.label(skin)
+    out = coverage.copy()
+    for label_index in range(1, count + 1):
+        patch = labels == label_index
+        size = int(patch.sum())
+        if size < 16:
+            continue
+        values = darkness[patch]
+        order = np.argsort(values, kind="stable")
+        ranks = np.empty(size, dtype=np.float64)
+        ranks[order] = (np.arange(size, dtype=np.float64) + 0.5) / size
+        cut = 1.0 - _SKIN_SHARE
+        shadow = ranks >= cut
+        out[patch] = 0.0
+        if shadow.any():
+            rows, cols = np.nonzero(patch)
+            shadow_rows = rows[shadow]
+            shadow_cols = cols[shadow]
+            strength = (ranks[shadow] - cut) / _SKIN_SHARE
+            level = 0.22 + 0.30 * np.clip(strength, 0.0, 1.0)
+            out[shadow_rows, shadow_cols, warm] = level
+    return out
+
+
 def separate_palette(
     image: Image.Image,
     pens: list[Pen],
@@ -278,7 +346,7 @@ def separate_palette(
         return [(pens[0], Image.fromarray(luminance))]
 
     if method == "mix":
-        coverage = mix_coverage(image, pens)
+        coverage = _apply_skin_policy(image, mix_coverage(image, pens), pens)
         return [
             (pen, Image.fromarray(np.rint(255.0 * (1.0 - coverage[..., i])).astype(np.uint8)))
             for i, pen in enumerate(pens)
@@ -296,10 +364,15 @@ def separate_palette(
         keep |= sizes[components] >= _MIN_REGION_PIXELS
     nearest = np.where(keep, nearest, -1)
 
+    nearest_channels = np.full((image.height, image.width, len(pens)), 255, dtype=np.uint8)
+    for index in range(len(pens)):
+        nearest_channels[nearest == index, index] = luminance[nearest == index]
+    coverage = 1.0 - nearest_channels.astype(np.float64) / 255.0
+    coverage = _apply_skin_policy(image, coverage, pens)
     separated: list[tuple[Pen, Image.Image]] = []
     for index, pen in enumerate(pens):
-        channel = np.where(nearest == index, luminance, 255).astype(np.uint8)
-        separated.append((pen, Image.fromarray(channel)))
+        array = np.rint(255.0 * (1.0 - coverage[..., index])).astype(np.uint8)
+        separated.append((pen, Image.fromarray(array)))
     return separated
 
 

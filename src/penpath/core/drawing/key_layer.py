@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
+import numpy as np
 from shapely import LineString
 
 from penpath.core.drawing.outline import outline_strokes
@@ -14,7 +15,10 @@ if TYPE_CHECKING:
 
 
 def key_layer_strokes(
-    image: Image.Image, method: Literal["canny", "fdog"] = "canny"
+    image: Image.Image,
+    method: Literal["canny", "fdog"] = "canny",
+    *,
+    smooth: bool = False,
 ) -> list[LineString]:
     """Trace the image's contours for a final black key layer.
 
@@ -31,6 +35,10 @@ def key_layer_strokes(
         Working image in any mode (converted to greyscale for edge detection).
     method : {"canny", "fdog"}
         Edge detector (see ``OutlineSettings.edge_method``). Default ``canny``.
+    smooth : bool
+        Simplify less and round the corners of each stroke for smoother face
+        outlines (used by palette mode). Default False keeps the exact outline
+        pass strokes.
 
     Returns
     -------
@@ -48,7 +56,19 @@ def key_layer_strokes(
         raise ValueError("The outline saved look has no edge settings")
     if method != settings.edge_method:
         settings = settings.model_copy(update={"edge_method": method})
-    return outline_strokes(image, settings)
+    strokes = outline_strokes(image, settings)
+    if not smooth:
+        return strokes
+    from penpath.core.drawing.feature_lines import smooth_path
+
+    smoothed: list[LineString] = []
+    for stroke in strokes:
+        coords = [c[:2] for c in stroke.coords]
+        rounded = smooth_path(np.asarray(coords, dtype=np.float64))
+        line = LineString(rounded).simplify(0.25)
+        if isinstance(line, LineString) and line.length > 0.0:
+            smoothed.append(line)
+    return smoothed
 
 
 __all__ = ["key_layer_strokes"]
