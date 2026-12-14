@@ -71,7 +71,12 @@ _WALL_CHROMA = 8.0
 _GROW_MM = 6.0
 """How far a window may grow over pixels of its own chroma."""
 _GROW_BAR_MM = 2.0
-"""How far past its outermost bars a grown window may reach sideways or below (#302)."""
+"""How far past its outermost bars a window may grow sideways or below (#302).
+
+Above the bars it may reach ``_GROW_MM`` instead: that is up in the picture (toward
+smaller grid y), which assumes an upright photo whose arches point up; on a tilted
+or rotated picture the long reach is on that side whatever it shows.
+"""
 _SPUR_MM = 1.5
 """Radius of the opening that takes thin spurs (a pipe, a gap) off a window's area."""
 _MIN_ELEMENT_MM2 = 80.0
