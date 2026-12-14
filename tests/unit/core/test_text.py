@@ -81,6 +81,33 @@ def test_place_text_relative_to_drawing_bounds() -> None:
     assert min(ys) == pytest.approx(60.0, abs=1e-6)
 
 
+def test_place_text_stacks_repeated_lines_without_overlap() -> None:
+    paper = Paper(name="a4", width_mm=210.0, height_mm=297.0, margin_mm=10.0)
+    first = TextItem(
+        text="Feliz Navidad",
+        size_mm=12.0,
+        at="right,top",
+        line_index=0,
+        line_count=2,
+    )
+    second = TextItem(
+        text="2026",
+        size_mm=12.0,
+        at="right,top",
+        line_index=1,
+        line_count=2,
+    )
+    top = [y for line in place_text(first, paper) for _, y in line.coords]
+    bottom = [y for line in place_text(second, paper) for _, y in line.coords]
+    assert min(top) == pytest.approx(10.0, abs=1e-6)
+    assert max(top) < min(bottom)
+    assert min(bottom) - max(top) > 1.0
+    top_x = [x for line in place_text(first, paper) for x, _ in line.coords]
+    bottom_x = [x for line in place_text(second, paper) for x, _ in line.coords]
+    assert max(top_x) == pytest.approx(200.0, abs=1e-6)
+    assert max(bottom_x) == pytest.approx(200.0, abs=1e-6)
+
+
 def test_text_overlaps_ink() -> None:
     from shapely import LineString
 

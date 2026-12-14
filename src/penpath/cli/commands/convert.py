@@ -472,6 +472,7 @@ def _apply_text_options(
     text_at: str,
     text_relative_to: Literal["page", "drawing"],
     text_position: str | None,
+    text_knockout: float,
     text_pen: str,
 ) -> None:
     """Append the command line's --text items to the project."""
@@ -498,8 +499,11 @@ def _apply_text_options(
                 relative_to=text_relative_to,
                 position=position,
                 pen=text_pen,
+                knockout_mm=text_knockout,
+                line_index=index,
+                line_count=len(text_strings),
             )
-            for value in text_strings
+            for index, value in enumerate(text_strings)
         ]
     except ValueError as error:
         raise click.BadParameter(str(error), param_hint="--text") from error
@@ -842,6 +846,16 @@ def _apply_text_options(
     help="Explicit anchor point in mm for --text, instead of --text-at on the page/drawing",
 )
 @click.option(
+    "--text-knockout",
+    type=click.FloatRange(min=0.0),
+    default=0.0,
+    show_default=True,
+    help=(
+        "Clear drawing strokes within this many mm of the text so the caption sits on clean "
+        "paper (0 = off)"
+    ),
+)
+@click.option(
     "--text-pen",
     default="",
     metavar="PEN",
@@ -908,6 +922,7 @@ def convert_cmd(
     text_at: str,
     text_relative_to: Literal["page", "drawing"],
     text_position: str | None,
+    text_knockout: float,
     text_pen: str,
     quiet: bool,
     config_path: Path | None,
@@ -1026,6 +1041,7 @@ def convert_cmd(
         text_at=text_at,
         text_relative_to=text_relative_to,
         text_position=text_position,
+        text_knockout=text_knockout,
         text_pen=text_pen,
     )
     _finalize_paper(project, margins, fit_mode, paper_spec)

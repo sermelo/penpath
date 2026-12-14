@@ -215,7 +215,18 @@ def place_text(
     min_x, min_y, max_x, max_y = bounds
     horizontal, vertical = parse_anchor(item.at)
     dx = ax - {"left": min_x, "center": (min_x + max_x) / 2.0, "right": max_x}[horizontal]
-    dy = ay - {"top": min_y, "middle": (min_y + max_y) / 2.0, "bottom": max_y}[vertical]
+    count = max(1, item.line_count)
+    index = min(max(0, item.line_index), count - 1)
+    step = item.line_spacing * item.size_mm
+    height = max_y - min_y
+    if vertical == "top":
+        dy = ay + index * step - min_y
+    elif vertical == "bottom":
+        dy = ay - (count - 1 - index) * step - max_y
+    else:
+        group_height = (count - 1) * step + height
+        group_top = ay - group_height / 2.0
+        dy = group_top + index * step - min_y
     placed = _transform(local, dx, dy)
     origin_x, origin_y = paper.drawable_origin_mm
     return clip_to_rect(

@@ -518,11 +518,17 @@ plain polyline, so no fills or font files are needed.
 | `--text-at H,V` | `right,bottom` | Anchor: `left\|center\|right,top\|middle\|bottom`. |
 | `--text-relative-to [page\|drawing]` | `page` | Anchor to the drawable page margin or the drawing's ink bounding box. |
 | `--text-position X,Y` | — | Explicit anchor point in millimetres instead of `--text-at`. |
+| `--text-knockout MM` | `0` | Clear drawing strokes within this distance of the text, so the caption sits on clean paper (0 = off). Project field: `text[].knockout_mm`. |
 | `--text-pen PEN` | separate `text` layer | Existing pen name, preset or inline pen spec. Text is clipped to the paper margin. |
 
+Repeated `--text` lines are stacked as one block (`1.2 x` size line spacing) in
+the anchor's vertical direction; all lines without `--text-pen` share the same
+`text` layer. Each placed line reports its final bounding box in millimetres on
+stderr, e.g. `Text 'Feliz Navidad' box: x 140.0-195.0 mm, y 10.0-18.0 mm`.
 Text that touches or comes within 1 mm of the drawing's ink prints a warning on
-stderr (it is still written; `--quiet` silences it). In a project file use a
-`text:` list so each line can have its own style:
+stderr unless `--text-knockout` clears that ink (it is still written; `--quiet`
+silences it). In a project file use a `text:` list so each line can have its own
+style, `knockout_mm`, or `line_index`/`line_count`/`line_spacing` stack:
 
 ```yaml
 text:

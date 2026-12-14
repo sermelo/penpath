@@ -10,7 +10,7 @@ same bytes as before this module was extracted.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
@@ -1124,22 +1124,23 @@ def _to_mm_lines(strokes_by_pen: list[list[LineString]], setup: _ImageSetup) -> 
 def _text_pen(item: TextItem, pens: list[Pen]) -> tuple[Pen, int | None]:
     """Return the pen for a text item and its existing index (None if new)."""
     names = [pen.name for pen in pens]
+    if not item.pen:
+        if "text" in names:
+            return pens[names.index("text")], names.index("text")
+        base = pens[-1]
+        return base.model_copy(update={"name": "text", "opacity": base.opacity}), None
     if item.pen and item.pen in names:
         return pens[names.index(item.pen)], names.index(item.pen)
-    if item.pen:
-        from penpath.core.resolve import resolve_pen
+    from penpath.core.resolve import resolve_pen
 
-        try:
-            pen = resolve_pen(item.pen)
-        except ValueError as error:
-            raise ValueError(f"text '{item.text}': {error}") from error
-        if pen.name in names:
-            return pens[names.index(pen.name)], names.index(pen.name)
-        if pen.name in ("inline", "custom") or pen.name.strip() == "":
-            pen = pen.model_copy(update={"name": "text"})
-    else:
-        base = pens[-1]
-        pen = base.model_copy(update={"name": "text", "opacity": base.opacity})
+    try:
+        pen = resolve_pen(item.pen)
+    except ValueError as error:
+        raise ValueError(f"text '{item.text}': {error}") from error
+    if pen.name in names:
+        return pens[names.index(pen.name)], names.index(pen.name)
+    if pen.name in ("inline", "custom") or pen.name.strip() == "":
+        pen = pen.model_copy(update={"name": "text"})
     # A new pen gets a unique layer name and its own layer.
     base_name = pen.name or "text"
     name = base_name
@@ -1178,13 +1179,79 @@ def _attach_text(
         else:
             index = existing
         text_by_pen[index].extend(entry.strokes_mm)
-        if text_overlaps_ink(entry.strokes_mm, ink_mm):
+        xs = [x for line in entry.strokes_mm for x, _ in line.coords]
+        ys = [y for line in entry.strokes_mm for _, y in line.coords]
+        report.message(
+            f"Text '{entry.item.text}' box: x {min(xs):.1f}-{max(xs):.1f} mm, "
+            f"y {min(ys):.1f}-{max(ys):.1f} mm",
+            markup=False,
+        )
+        if entry.item.knockout_mm <= 0.0 and text_overlaps_ink(entry.strokes_mm, ink_mm):
             report.message(
                 f"Warning: text '{entry.item.text}' overlaps the drawing's ink",
                 style="yellow",
                 markup=False,
             )
+    knockouts = [entry for entry in placed if entry.strokes_mm and entry.item.knockout_mm > 0.0]
+    if knockouts:
+        strokes_by_pen = _knockout_text(strokes_by_pen, knockouts, setup)
     return pens, strokes_by_pen, text_by_pen
+
+
+def _line_parts(geometry: object) -> list[LineString]:
+    """Extract non-empty LineString parts from a shapely geometry."""
+    from shapely import GeometryCollection, MultiLineString
+
+    if geometry is None or getattr(geometry, "is_empty", True):
+        return []
+    if isinstance(geometry, LineString):
+        return [geometry] if len(geometry.coords) >= 2 else []
+    if isinstance(geometry, (MultiLineString, GeometryCollection)):
+        found: list[LineString] = []
+        for part in geometry.geoms:
+            found.extend(_line_parts(part))
+        return found
+    return []
+
+
+def _knockout_text(
+    strokes_by_pen: list[list[LineString]],
+    entries: Sequence[object],
+    setup: _ImageSetup,
+) -> list[list[LineString]]:
+    """Clip drawing strokes away from text strokes with a knockout margin."""
+    from shapely.ops import unary_union
+
+    placement = setup.image_placement
+    width_px, height_px = setup.working_size_px
+    if width_px <= 0 or height_px <= 0:
+        return strokes_by_pen
+    scale_x = placement.width / width_px
+    scale_y = placement.height / height_px
+    buffers = []
+    for entry in entries:
+        item = entry.item  # type: ignore[attr-defined]
+        radius_px = item.knockout_mm / max(scale_x, 1e-9)
+        for line in entry.strokes_mm:  # type: ignore[attr-defined]
+            coords = [
+                ((x - placement.x) / scale_x, (y - placement.y) / scale_y) for x, y in line.coords
+            ]
+            if len(coords) >= 2:
+                buffers.append(LineString(coords).buffer(radius_px))
+    if not buffers:
+        return strokes_by_pen
+    blockers = unary_union(buffers)
+    return [
+        [
+            piece
+            for line in lines
+            if not line.is_empty
+            for piece in (
+                [line] if not line.intersects(blockers) else _line_parts(line.difference(blockers))
+            )
+        ]
+        for lines in strokes_by_pen
+    ]
 
 
 __all__ = ["Drawing", "Reporter", "draw_project"]

@@ -447,6 +447,16 @@ class TextItem(BaseModel):
         Existing pen name to draw the text in, or a pen preset/inline spec.
         Empty (the default) puts the text on its own ``text`` layer using the
         main pen's width and colour.
+    knockout_mm : float
+        Clear the drawing's strokes within this distance of the text strokes
+        (>= 0; 0 = off). Useful for a caption over full-bleed hatching.
+    line_index : int
+        Index of this line in a stacked block (0-based). Usually set by the
+        repeated CLI ``--text`` option.
+    line_count : int
+        Number of lines in the stacked block. 1 (default) is a single line.
+    line_spacing : float
+        Line step as a multiple of ``size_mm`` (default 1.2).
     """
 
     text: str = Field(..., min_length=1)
@@ -458,6 +468,10 @@ class TextItem(BaseModel):
     scale: float = Field(default=1.0, gt=0.0)
     rotation_deg: float = 0.0
     pen: str = ""
+    knockout_mm: float = Field(default=0.0, ge=0.0)
+    line_index: int = Field(default=0, ge=0)
+    line_count: int = Field(default=1, ge=1)
+    line_spacing: float = Field(default=1.2, gt=0.0)
 
     @field_validator("font")
     @classmethod

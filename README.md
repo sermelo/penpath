@@ -107,12 +107,16 @@ penpath convert photo.jpg -o card.svg --text "Feliz Navidad" --text-font scripts
 penpath text "2026" -o name.svg --at center,middle --size 18
 ```
 
-`--text` is repeatable and is placed on its own `text` layer using the main
-pen's width and colour, or the pen given with `--text-pen`. `--text-at` anchors
-it (`left|center|right,top|middle|bottom`) to the page margin, or with
-`--text-relative-to drawing` to the drawing's ink; `--text-position X,Y` places
-it at an exact point in millimetres. Use a project file `text:` list for lines
-with different fonts or sizes. `penpath text` makes a text-only SVG.
+`--text` is repeatable: repeated lines stack as one block in the anchor's
+direction, and are placed on their own `text` layer using the main pen's width
+and colour, or the pen given with `--text-pen`. `--text-knockout MM` clears
+nearby drawing strokes so a caption sits on clean paper over full-bleed art.
+`--text-at` anchors it (`left|center|right,top|middle|bottom`) to the page
+margin, or with `--text-relative-to drawing` to the drawing's ink;
+`--text-position X,Y` places it at an exact point in millimetres. The final
+bounding box of each line is reported in millimetres. Use a project file
+`text:` list for lines with different fonts or sizes. `penpath text` makes a
+text-only SVG.
 
 ## Small photos: upscale first
 
