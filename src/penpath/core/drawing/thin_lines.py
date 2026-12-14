@@ -10,13 +10,22 @@ whole window, though, so their evidence adds up along their length (#278):
    the response of structures narrower than it, lighter or darker than their
    surroundings.
 2. Openings with a straight line of ``_STRONG_MM`` at a few angles keep only
-   long straight runs. Inside each element the two angles (at least 45
-   degrees apart) with the most of those runs are its grid directions.
+   long straight runs; inside each candidate the angle with the most of them
+   is its first grid direction.
 3. Across each direction (refined to the degree) the top-hat is averaged
-   along every line through the element. Peaks of that profile over its local
-   median, well covered along their length, are the bars.
+   along every line through the candidate. Peaks of that profile over its
+   local median, well covered along their length, are the bars. The second
+   direction is the first of the best profiles at least ``_MIN_TURN_DEG``
+   away whose bars pass.
 4. Each bar is kept only where its response along the line is there, with
    short gaps bridged, so a peak does not draw a line through blank wall.
+
+The candidates are the elements and, first, groups of elements: colour
+segmentation cuts a window into light and dark panes, none of which holds
+the grid, but the window is a hole in its wall. With the photo's chroma the
+wall's own stone (an arch ring, a sill) is taken out of a group, and a window
+found grows over neighbouring pixels of its glass's chroma that segmentation
+gave to the wall. The window's area is its frame (drawn by ``regions``).
 
 Everything here works on the regions grid; widths and lengths are in grid
 pixels after the caller's millimetre conversion.
@@ -41,16 +50,28 @@ _STRONG = 0.08
 """Top-hat response a straight run needs to count for the directions."""
 _MIN_RUNS = 3
 """Least number of strong runs (in run lengths) for an element to have a direction."""
-_MIN_TURN_DEG = 45
+_MIN_TURN_DEG = 60
 """Least angle between an element's two bar directions."""
 _COARSE_DEG = 3
 """Step of the first search for the second bar direction."""
+_SECOND_TRIES = 4
+"""Best profiles tried, in turn, as the second bar direction."""
 _MIN_BARS = 3
 """Bars an element needs in each of its two directions to count as a grid."""
+_MIN_BARS_LONG = 4
+"""Bars a grid needs in at least one of its two directions."""
 _SPAN = 0.4
 """A direction's bars must be, at the median, this share of the element's longest chord."""
 _ASPECT = 4.0
 """Elements longer than this many times their width are skipped (bands, not windows)."""
+_GROUP_MM2 = (1500.0, 400.0)
+"""Element sizes (square millimetres) whose enclosed holes are searched as windows."""
+_WALL_CHROMA = 8.0
+"""Lab chroma (a, b) distance under which an element of a hole is the wall's own stone."""
+_GROW_MM = 6.0
+"""How far a window may grow over pixels of its own chroma."""
+_SPUR_MM = 1.5
+"""Radius of the opening that takes thin spurs (a pipe, a gap) off a window's area."""
 _MIN_ELEMENT_MM2 = 80.0
 """Smallest element searched for bars, in square millimetres."""
 _MIN_CHORD_MM = 6.0
@@ -180,48 +201,44 @@ def _bar_runs(
 
 @dataclass(frozen=True)
 class _Maps:
-    """Top-hat maps of the picture and the response at an element's pixels."""
+    """Top-hat maps of the picture and the settings the bar search runs with."""
 
     light: NDArray[np.float64]
     dark: NDArray[np.float64]
-    values: NDArray[np.float64]
+    response: NDArray[np.float64]
+    strong: NDArray[np.bool_]
+    """Long straight runs at each of ``_ANGLES`` directions."""
+    run: int
+    contrast: float
+    grid: float
 
 
 def _element_grid(
     xs: NDArray[np.float64],
     ys: NDArray[np.float64],
     maps: _Maps,
+    values: NDArray[np.float64],
     strongest: int,
-    contrast: float,
-    grid: float,
 ) -> tuple[list[float], list[ThinLine]]:
     """Find the element's two bar directions and their bars (fewer when it is no grid).
 
     The first direction is refined around the angle bin with the most strong
-    runs (``strongest``); the second is the best profile at least
-    ``_MIN_TURN_DEG`` away. A direction counts when it has ``_MIN_BARS`` bars
-    whose median length is ``_SPAN`` of the element's longest chord.
+    runs (``strongest``). The second is searched at least ``_MIN_TURN_DEG``
+    away: the ``_SECOND_TRIES`` best profiles there (local maxima, refined to
+    the degree) are tried in turn and the first whose bars pass is kept, so a
+    checkerboard of light and dark panes, whose diagonal profile can beat the
+    bars, does not hide them. A direction counts when it has ``_MIN_BARS``
+    bars whose median length is ``_SPAN`` of the element's longest chord, and
+    one of the two needs ``_MIN_BARS_LONG`` (a badge or a sign with a few
+    crossing strokes is no window).
     """
+    contrast, grid = maps.contrast, maps.grid
 
     def peaks_at(angle: float) -> tuple[float, list[float], float]:
-        offsets, score = _profile_peaks(xs, ys, maps.values, angle % 180.0, contrast, grid)
+        offsets, score = _profile_peaks(xs, ys, values, angle % 180.0, contrast, grid)
         return angle % 180.0, offsets, score
 
-    by_score = operator.itemgetter(2)
-    base = 180.0 * strongest / _ANGLES
-    first = max(
-        (peaks_at(base + step) for step in range(-_REFINE_DEG, _REFINE_DEG + 1)), key=by_score
-    )
-    coarse = [
-        peaks_at(first[0] + turn) for turn in range(_MIN_TURN_DEG, 181 - _MIN_TURN_DEG, _COARSE_DEG)
-    ]
-    rough = max(coarse, key=by_score)[0]
-    second = max(
-        (peaks_at(rough + step) for step in range(1 - _COARSE_DEG, _COARSE_DEG)), key=by_score
-    )
-    bar_angles: list[float] = []
-    element_bars: list[ThinLine] = []
-    for angle, offsets, _ in (first, second):
+    def bars_at(angle: float, offsets: list[float]) -> tuple[int, list[ThinLine]] | None:
         bars = [
             pieces
             for offset in offsets
@@ -232,10 +249,151 @@ def _element_grid(
             len(bars) < _MIN_BARS
             or float(np.median([_length(pieces) for pieces in bars])) < _SPAN * chord
         ):
-            break
-        element_bars += [piece for pieces in bars for piece in pieces]
-        bar_angles.append(angle)
-    return bar_angles, element_bars
+            return None
+        return len(bars), [piece for pieces in bars for piece in pieces]
+
+    by_score = operator.itemgetter(2)
+    base = 180.0 * strongest / _ANGLES
+    first = max(
+        (peaks_at(base + step) for step in range(-_REFINE_DEG, _REFINE_DEG + 1)), key=by_score
+    )
+    first_bars = bars_at(first[0], first[1])
+    if first_bars is None:
+        return [], []
+    coarse = [
+        peaks_at(first[0] + turn) for turn in range(_MIN_TURN_DEG, 181 - _MIN_TURN_DEG, _COARSE_DEG)
+    ]
+    scores = [score for _, _, score in coarse]
+    maxima = [
+        index
+        for index, score in enumerate(scores)
+        if score > 0.0
+        and score >= (scores[index - 1] if index > 0 else 0.0)
+        and score >= (scores[index + 1] if index + 1 < len(scores) else 0.0)
+    ]
+    maxima.sort(key=lambda index: -scores[index])
+    for index in maxima[:_SECOND_TRIES]:
+        rough = coarse[index][0]
+        angle, offsets, _ = max(
+            (peaks_at(rough + step) for step in range(1 - _COARSE_DEG, _COARSE_DEG)),
+            key=by_score,
+        )
+        second_bars = bars_at(angle, offsets)
+        if second_bars is not None and max(first_bars[0], second_bars[0]) >= _MIN_BARS_LONG:
+            return [first[0], angle], first_bars[1] + second_bars[1]
+    return [first[0]], first_bars[1]
+
+
+@dataclass(frozen=True)
+class Window:
+    """A grid of bars: where its glass is and the angle its panes are hatched at."""
+
+    mask: NDArray[np.bool_]
+    """Pixels of the window on the grid (the element or group, holes filled)."""
+    angle: float
+    """Pane hatch angle in degrees (0 = along x, y down), between the bar directions."""
+
+
+_Box = tuple[slice, slice]
+
+
+def _groups(
+    elements: NDArray[np.intp],
+    sizes: NDArray[np.intp],
+    group_px: float,
+    chroma: NDArray[np.float64] | None,
+) -> list[tuple[_Box, NDArray[np.bool_]]]:
+    """Holes of the union of the elements of at least ``group_px`` pixels (walls).
+
+    The image border counts as wall. With ``chroma`` (each element's mean
+    Lab a, b), the elements of a hole that match the chroma of a wall round
+    it within ``_WALL_CHROMA`` are left out: they are the wall's own stone (an
+    arch ring, a sill, a frame) in another light, not the window. What stays
+    is split into its connected pieces.
+    """
+    wall_labels = np.flatnonzero(sizes >= group_px)
+    walls = np.isin(elements, wall_labels)
+    if not walls.any():
+        return []
+    closed = np.pad(walls, 1, constant_values=True)
+    holes = (ndimage.binary_fill_holes(closed) & ~closed)[1:-1, 1:-1]
+    groups, _ = ndimage.label(holes)
+    found: list[tuple[_Box, NDArray[np.bool_]]] = []
+    height, width = elements.shape
+    for label, box in enumerate(ndimage.find_objects(groups), start=1):
+        if box is None:
+            continue
+        # One pixel more on each side, to see the walls round the hole.
+        outer = (
+            slice(max(0, box[0].start - 1), min(height, box[0].stop + 1)),
+            slice(max(0, box[1].start - 1), min(width, box[1].stop + 1)),
+        )
+        hole = groups[outer] == label
+        if chroma is not None:
+            labels = elements[outer]
+            ring = ndimage.binary_dilation(hole) & ~hole
+            round_it = np.unique(labels[ring & np.isin(labels, wall_labels)])
+            inside = np.unique(labels[hole])
+            if round_it.size and inside.size:
+                gaps = np.linalg.norm(
+                    chroma[inside][:, None, :] - chroma[round_it][None, :, :], axis=2
+                ).min(axis=1)
+                hole &= np.isin(labels, inside[gaps >= _WALL_CHROMA])
+        pieces, _ = ndimage.label(ndimage.binary_fill_holes(hole))
+        for piece, piece_box in enumerate(ndimage.find_objects(pieces), start=1):
+            if piece_box is None:
+                continue
+            mask = pieces[piece_box] == piece
+            full = (
+                slice(outer[0].start + piece_box[0].start, outer[0].start + piece_box[0].stop),
+                slice(outer[1].start + piece_box[1].start, outer[1].start + piece_box[1].stop),
+            )
+            found.append((full, mask))
+    return found
+
+
+def _candidates(
+    elements: NDArray[np.intp], grid: float, chroma: NDArray[np.float64] | None
+) -> list[tuple[_Box, NDArray[np.bool_]]]:
+    """Masks a window may fill: groups of elements enclosed by larger ones, then each element.
+
+    Segmentation by colour often cuts a window into several elements (light
+    and dark panes, the bars, a reflection), none of which holds the whole
+    grid. A window is enclosed by its wall, though: the holes of the elements
+    of at least ``_GROUP_MM2`` (each size in turn, see ``_groups``) are tried
+    first, larger sizes first, then the elements themselves (holes filled),
+    each level smallest first. Each mask comes with its bounding box and is
+    cut to it.
+    """
+    smallest = _MIN_ELEMENT_MM2 * grid * grid
+    sizes = np.bincount(elements.ravel())
+    masks: list[tuple[_Box, NDArray[np.bool_]]] = []
+    for group_mm2 in _GROUP_MM2:
+        level = [
+            candidate
+            for candidate in _groups(elements, sizes, group_mm2 * grid * grid, chroma)
+            if candidate[1].sum() >= smallest
+        ]
+        masks += sorted(level, key=lambda candidate: int(candidate[1].sum()))
+    level = [
+        (box, ndimage.binary_fill_holes(elements[box] == label))
+        for label, box in enumerate(ndimage.find_objects(elements + 1))
+        if box is not None and sizes[label] >= smallest
+    ]
+    return masks + sorted(level, key=lambda candidate: int(candidate[1].sum()))
+
+
+def _without_spurs(mask: NDArray[np.bool_], grid: float) -> NDArray[np.bool_]:
+    """Return the largest piece of ``mask`` after an opening of ``_SPUR_MM`` (a pipe, a sill)."""
+    radius = max(1, round(_SPUR_MM * grid))
+    opened = ndimage.binary_opening(
+        np.pad(mask, radius),
+        structure=morphology.disk(radius),  # type: ignore[no-untyped-call]
+    )[radius:-radius, radius:-radius]
+    pieces, count = ndimage.label(opened)
+    if count == 0:
+        return mask
+    return np.asarray(pieces == 1 + int(np.argmax(np.bincount(pieces.ravel())[1:])), dtype=bool)
 
 
 def find_thin_lines(
@@ -244,13 +402,15 @@ def find_thin_lines(
     width: float,
     contrast: float,
     grid: float,
-) -> tuple[list[ThinLine], dict[int, float]]:
-    """Straight bars narrower than ``width`` (grid pixels) inside each element.
+    ab: NDArray[np.float64] | None = None,
+) -> tuple[list[ThinLine], list[Window]]:
+    """Straight bars narrower than ``width`` (grid pixels) inside each window.
 
-    Returns the bars and, for every element that has some, the angle (degrees,
-    0 = along x, y down) its panes are best hatched at: between its two bar
-    directions, or 45 degrees off its only one, so the hatch never runs along
-    a bar and hides it.
+    The windows are searched among the elements and the groups of elements
+    enclosed by larger ones (see ``_candidates``), smallest first. Returns the
+    bars and the windows found, each with the angle its panes are best hatched
+    at: between its two bar directions, so the hatch never runs along a bar
+    and hides it.
 
     Parameters
     ----------
@@ -265,6 +425,11 @@ def find_thin_lines(
         along its line (top-hat units, 0 - 1).
     grid : float
         Grid pixels per millimetre.
+    ab : ndarray, optional
+        Lab chroma (a, b) of a colour photo on the grid, shape (rows, cols,
+        2): elements of a group with the chroma of the wall round them are
+        not taken for the window, and a window grows over neighbouring
+        pixels of its own chroma. None for a grey picture.
     """
     smooth = ndimage.gaussian_filter(grey, 0.1 * grid)
     disk = morphology.disk(max(1, round(width / 2.0)))  # type: ignore[no-untyped-call]
@@ -279,37 +444,99 @@ def find_thin_lines(
             for k in range(_ANGLES)
         ]
     )
+    maps = _Maps(light, dark, response, strong, run, contrast, grid)
+    chroma = None
+    if ab is not None:
+        sizes = np.maximum(np.bincount(elements.ravel()), 1)
+        chroma = np.stack(
+            [np.bincount(elements.ravel(), weights=ab[..., k].ravel()) / sizes for k in (0, 1)],
+            axis=1,
+        )
     found: list[ThinLine] = []
-    pane_angles: dict[int, float] = {}
-    boxes = ndimage.find_objects(elements + 1)
-    sizes = np.bincount(elements.ravel(), minlength=len(boxes))
+    windows: list[Window] = []
     claimed = np.zeros(elements.shape, dtype=bool)
-    # Smallest first: an element's holes are filled (the panes of a window
-    # whose bars are an element of their own), so a wall holding the window
-    # would find the same bars again; the window claims them first.
-    for label in np.argsort(sizes, kind="stable").tolist():
-        box = boxes[label]
-        if box is None:
+    # A window claims its pixels, so the element or group around it (a wall
+    # holding the window, holes filled) does not find the same bars again.
+    for box, candidate in _candidates(elements, grid, chroma):
+        mask = candidate & ~claimed[box]
+        grid_found = _grid_in(box, mask, maps)
+        if grid_found is None:
             continue
-        mask = ndimage.binary_fill_holes(elements[box] == label) & ~claimed[box]
-        if mask.sum() < _MIN_ELEMENT_MM2 * grid * grid:
-            continue
-        counts = strong[:, box[0], box[1]][:, mask].sum(axis=1)
-        if counts.max() < _MIN_RUNS * run:
-            continue
-        rows, cols = np.nonzero(mask)
-        xs = cols.astype(np.float64) + float(box[1].start or 0)
-        ys = rows.astype(np.float64) + float(box[0].start or 0)
-        spread = np.linalg.eigvalsh(np.cov(np.stack([xs, ys])))
-        if spread[1] > _ASPECT**2 * max(float(spread[0]), 1e-9):
-            continue  # a long band (cornice, string course), not a window
-        maps = _Maps(light, dark, response[box][mask])
-        bar_angles, element_bars = _element_grid(xs, ys, maps, int(counts.argmax()), contrast, grid)
-        if len(bar_angles) == 2:
-            found += element_bars
-            pane_angles[label] = pane_angle(bar_angles)
-            claimed[box] |= mask
-    return found, pane_angles
+        area = box
+        if ab is not None:
+            area, mask, grid_found = _grow(box, mask, grid_found, ab, claimed, maps)
+        bar_angles, element_bars = grid_found
+        found += element_bars
+        claimed[area] |= mask
+        window = np.zeros(elements.shape, dtype=bool)
+        window[area] = _without_spurs(mask, grid)
+        windows.append(Window(window, pane_angle(bar_angles)))
+    return found, windows
+
+
+def _grid_in(
+    box: _Box, mask: NDArray[np.bool_], maps: _Maps
+) -> tuple[list[float], list[ThinLine]] | None:
+    """Return the bar directions and bars of the masked area if it is a window, else None."""
+    grid = maps.grid
+    if mask.sum() < _MIN_ELEMENT_MM2 * grid * grid:
+        return None
+    counts = maps.strong[:, box[0], box[1]][:, mask].sum(axis=1)
+    if counts.max() < _MIN_RUNS * maps.run:
+        return None
+    rows, cols = np.nonzero(mask)
+    xs = cols.astype(np.float64) + float(box[1].start or 0)
+    ys = rows.astype(np.float64) + float(box[0].start or 0)
+    spread = np.linalg.eigvalsh(np.cov(np.stack([xs, ys])))
+    if spread[1] > _ASPECT**2 * max(float(spread[0]), 1e-9):
+        return None  # a long band (cornice, string course), not a window
+    bar_angles, bars = _element_grid(xs, ys, maps, maps.response[box][mask], int(counts.argmax()))
+    return (bar_angles, bars) if len(bar_angles) == 2 else None
+
+
+def _grow(
+    box: _Box,
+    mask: NDArray[np.bool_],
+    grid_found: tuple[list[float], list[ThinLine]],
+    ab: NDArray[np.float64],
+    claimed: NDArray[np.bool_],
+    maps: _Maps,
+) -> tuple[_Box, NDArray[np.bool_], tuple[list[float], list[ThinLine]]]:
+    """Grow a window over the glass the segmentation gave to its wall.
+
+    Light panes can match the wall's lightness and end up in the wall's
+    element. Within ``_GROW_MM`` of the window, the pixels (connected to it)
+    whose chroma is nearer the window's than the wall's round it are taken
+    too, and the bars are searched again over the grown area. When that
+    finds no grid (faint bars over light panes) the bars found before stay.
+    """
+    height, width = claimed.shape
+    reach = max(1, round(_GROW_MM * maps.grid))
+    outer = (
+        slice(max(0, int(box[0].start or 0) - reach), min(height, int(box[0].stop) + reach)),
+        slice(max(0, int(box[1].start or 0) - reach), min(width, int(box[1].stop) + reach)),
+    )
+    seed = np.zeros((outer[0].stop - outer[0].start, outer[1].stop - outer[1].start), dtype=bool)
+    seed[
+        box[0].start - outer[0].start : box[0].stop - outer[0].start,
+        box[1].start - outer[1].start : box[1].stop - outer[1].start,
+    ] = mask
+    near = ndimage.binary_dilation(seed, iterations=reach) & ~claimed[outer]
+    ring = ndimage.binary_dilation(seed, iterations=2 * reach) & ~near
+    colours = ab[outer]
+    glass = np.median(colours[seed], axis=0)
+    wall = np.median(colours[ring], axis=0) if ring.any() else None
+    if wall is None or float(np.linalg.norm(glass - wall)) < _WALL_CHROMA:
+        return box, mask, grid_found
+    closer = np.linalg.norm(colours - glass, axis=2) < np.linalg.norm(colours - wall, axis=2)
+    grown = _without_spurs(
+        ndimage.binary_fill_holes(ndimage.binary_propagation(seed, mask=seed | (near & closer))),
+        maps.grid,
+    )
+    if grown.sum() <= seed.sum():
+        return box, mask, grid_found
+    again = _grid_in(outer, grown, maps)
+    return outer, grown, grid_found if again is None else again
 
 
 def _longest_chord(xs: NDArray[np.float64], ys: NDArray[np.float64], angle: float) -> float:
@@ -353,4 +580,4 @@ def carve_mask(
     return np.asarray(distance <= half_width, dtype=bool)
 
 
-__all__ = ["ThinLine", "carve_mask", "find_thin_lines", "pane_angle"]
+__all__ = ["ThinLine", "Window", "carve_mask", "find_thin_lines", "pane_angle"]

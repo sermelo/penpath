@@ -33,13 +33,17 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    what that hatch would cover: the walk is drawn, rasterised at the pen
    width, and topped up until the areas agree, because a looping walk wastes
    ink on crossings and covers less paper than its length promises (#282).
-5. **Window bars** (#278). Thin straight bars inside an element (mullions,
-   glazing bars) are found from their whole length by
-   :mod:`penpath.core.drawing.thin_lines`, only in elements with bars in two
-   directions (``thin``, ``thin_contrast``). Light bars are left as paper and
-   dark ones drawn as a line, with a narrow band round each kept free of
-   hatch, and the element's hatched and busy parts are hatched across the
-   bars at one angle, so the panes read apart from them.
+5. **Windows** (#278). Thin straight bars (mullions, glazing bars) are found
+   from their whole length by :mod:`penpath.core.drawing.thin_lines`, only
+   where there are bars in two directions (``thin``, ``thin_contrast``),
+   inside an element or a group of elements enclosed by a wall (a window the
+   colour cut split into light and dark panes). With the colour photo the
+   wall's own stone is left out of a window and a window grows over glass of
+   its colour that went to the wall. Light bars are left as paper and dark
+   ones drawn as a line, with a narrow band round each kept free of hatch.
+   The parts are cut along each window's outline, the window's hatched and
+   busy parts are hatched across the bars at one angle, so the panes read
+   apart from them, and the outline is drawn as the frame (``frames``).
 6. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
    lines as ``contour`` (``lines``).
 7. **Treatments.** ``treatments`` maps a kind (``hatch``, ``solid``, ``blank``,
@@ -85,7 +89,7 @@ from pydantic import BaseModel, Field, field_validator
 from scipy import ndimage, sparse  # type: ignore[import-untyped]
 from scipy.sparse import csgraph  # type: ignore[import-untyped]
 from shapely import LineString
-from skimage import color, filters, segmentation
+from skimage import color, filters, measure, segmentation
 
 from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.feature_lines import (
@@ -96,7 +100,7 @@ from penpath.core.drawing.feature_lines import (
     xdog_mask,
 )
 from penpath.core.drawing.regions import split_by_mask
-from penpath.core.drawing.thin_lines import ThinLine, carve_mask, find_thin_lines
+from penpath.core.drawing.thin_lines import ThinLine, Window, carve_mask, find_thin_lines
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -149,6 +153,10 @@ _LINE_WEAK = 0.45
 _LINE_JOIN_MM = 1.0
 _SIMPLIFY_MM = 0.05
 _BAR_GAP_MM = 0.7
+_FRAME_SMOOTH_MM = 0.4
+"""Smoothing of a window's outline (its frame line) along its length."""
+_FRAME_MIN_MM = 10.0
+"""Shortest window outline drawn as a frame."""
 """Width of the paper gap left along a thin bar (at least two pen widths)."""
 
 PALETTE_ANGLE_STEP_DEG = 30.0
@@ -234,11 +242,14 @@ class RegionsSettings(BaseModel):
         segmentation merges into the panes (#278). Dark bars are drawn as a
         line, light ones are left as paper, and the parts around them are
         hatched up to a small gap, so the panes read apart from the bars.
-        0 turns this off. Default 1.2.
+        0 turns this off (and the frames). Default 1.2.
     thin_contrast : float
         How much lighter or darker than its surroundings a bar is on average
         along its length (0 - 1, grey top-hat); smaller finds fainter bars and
         more false ones. Default 0.04.
+    frames : bool
+        Draw the outline of each window found with ``thin`` as a line, its
+        frame (#278). Default True.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
         (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
@@ -283,6 +294,7 @@ class RegionsSettings(BaseModel):
     line_min: float = Field(default=3.0, ge=0.0, le=100.0)
     thin: float = Field(default=1.2, ge=0.0, le=5.0)
     thin_contrast: float = Field(default=0.04, gt=0.0, le=1.0)
+    frames: bool = True
     treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
     angle_offset: float = 0.0
@@ -1253,15 +1265,60 @@ def _feature_lines(
     ]
 
 
-def _hatch_panes(described: list[_Part], pane_angles: dict[int, float]) -> None:
-    """Hatch the parts of an element with thin bars across its bars (#278).
+def _chroma(rgb: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Lab (a, b) of the colour photo on the grid, smoothed like the segmentation's input."""
+    smooth = filters.gaussian(  # type: ignore[no-untyped-call]
+        rgb, sigma=_SMOOTH_MM * _GRID, channel_axis=-1
+    )
+    return np.asarray(color.rgb2lab(smooth)[..., 1:], dtype=np.float64)
+
+
+def _split_by_windows(
+    parts: NDArray[np.intp], windows: list[Window]
+) -> tuple[NDArray[np.intp], list[int]]:
+    """Cut the parts along the windows' outlines (#278).
+
+    A light pane can share a part with the wall around it; cut there, the
+    glass is a part of its own and is hatched as a pane. Returns the new part
+    map and, for each new part, the index of its window (-1 outside them).
+    """
+    if not windows:
+        return parts, [-1] * (int(parts.max()) + 1)
+    window_of = np.zeros(parts.shape, dtype=np.intp)
+    for index, window in enumerate(windows):
+        window_of[window.mask] = index + 1
+    combined = parts * (len(windows) + 1) + window_of
+    unique, inverse = np.unique(combined, return_inverse=True)
+    pane_of = [int(code % (len(windows) + 1)) - 1 for code in unique.tolist()]
+    return inverse.reshape(parts.shape).astype(np.intp), pane_of
+
+
+def _frame(window: NDArray[np.bool_]) -> list[NDArray[np.float64]]:
+    """Return the window's outline, its frame, as closed paths in grid (x, y)."""
+    contours = measure.find_contours(  # type: ignore[no-untyped-call]
+        np.pad(window, 1).astype(np.float64), 0.5
+    )
+    frames: list[NDArray[np.float64]] = []
+    for contour in contours:
+        if path_length(contour) < _FRAME_MIN_MM * _GRID:
+            continue
+        # The pixel staircase smoothed round the loop, which stays closed.
+        loop = ndimage.gaussian_filter1d(
+            contour[:-1, ::-1] - 1.0, _FRAME_SMOOTH_MM * _GRID, axis=0, mode="wrap"
+        )
+        frames.append(np.vstack([loop, loop[:1]]))
+    return frames
+
+
+def _hatch_panes(described: list[_Part], pane_angles: list[float | None]) -> None:
+    """Hatch the panes of a window across its bars (#278).
 
     Panes hatched along a bar would hide the gap or line that shows it, and
     the bars' texture would make them scribbled; they get one diagonal angle
-    instead, the same for the whole window.
+    instead, the same for the whole window. ``pane_angles`` has the window's
+    pane angle for each part inside a window, None for the others.
     """
-    for part in described:
-        angle = pane_angles.get(part.element)
+    for part, angle in zip(described, pane_angles, strict=True):
         if angle is None or part.kind not in ("hatch", "scribble"):
             continue
         part.kind = "hatch"
@@ -1323,17 +1380,20 @@ def regions_strokes(
 
     elements, parts = segment(rgb, settings, depth)
     bars: list[ThinLine] = []
-    pane_angles: dict[int, float] = {}
+    windows: list[Window] = []
     carved: NDArray[np.bool_] | None = None
     if settings.thin > 0.0:
-        bars, pane_angles = find_thin_lines(
-            grey, elements, settings.thin * _GRID, settings.thin_contrast, _GRID
+        ab = _chroma(rgb) if settings.colour else None
+        bars, windows = find_thin_lines(
+            grey, elements, settings.thin * _GRID, settings.thin_contrast, _GRID, ab
         )
         if bars:
             carved = carve_mask(bars, grey.shape, max(pen_width_mm, _BAR_GAP_MM / 2.0) * _GRID)
+        parts, pane_of = _split_by_windows(parts, windows)
     described = _describe_parts(grey, tone, (elements, parts), settings, depth)
     assign_angles(described, _adjacency(parts, len(described)), settings.depth_merge)
-    _hatch_panes(described, pane_angles)
+    if windows:
+        _hatch_panes(described, [windows[k].angle if k >= 0 else None for k in pane_of])
 
     rng = np.random.default_rng(settings.seed)
     pen_px = pen_width_mm * _GRID
@@ -1352,6 +1412,8 @@ def regions_strokes(
     )
     paths += treated
     paths += [np.array([bar.start, bar.end]) for bar in bars if not bar.light]
+    if settings.frames:
+        paths += [frame for window in windows for frame in _frame(window.mask)]
     if settings.lines:
         paths += _feature_lines(tone, settings)
 

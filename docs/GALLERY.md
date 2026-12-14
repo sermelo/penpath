@@ -419,17 +419,22 @@ one exception: a large flat part whose own peak runs near-horizontal just
 below `direction` keeps it, so the cathedral's lower wall is hatched along
 its stone courses instead of following its pilasters (#276).
 
-Window bars (#278): the thin bars of a window (mullions, glazing bars) are
-lost by the segmentation, which merges them into the panes. `regions` finds
-them from their whole length inside each element, only where there are bars
-in two directions: light bars are left as paper, dark ones are drawn as a
-line, and the panes are hatched across them. Below, the cathedral's lower
-windows without (`-s thin=0`, left) and with them (default, right). On this
-photo four of the eight windows show their grid; the others are merged with
-the wall by the colour grouping. Walls, cornices, the owl and the cat get no
-bars. About 3 s more on an A4 page.
+Windows (#278): the thin bars of a window (mullions, glazing bars) are lost
+by the segmentation, which merges them into the panes. `regions` finds them
+from their whole length, only where there are bars in two directions: light
+bars are left as paper, dark ones are drawn as a line, the panes are hatched
+across them and the window's outline is drawn as its frame. A window that the
+colour grouping cut into light and dark pieces is found as the hole in its
+wall; with the colour photo the wall's own stone (the arch ring) is left out
+and light panes that went to the wall are taken back by their colour. Below,
+the cathedral's upper windows without (`-s thin=0`, top) and with them
+(default, bottom). On this photo six of the eight windows show their grid
+(all five upper ones and the lower left), all eight with
+`-s thin_contrast=0.025`, which also finds false windows on other photos
+(the flag on the astronaut's suit). The owl, cat, sunflower and astronaut get
+none by default. About 1 s more on an A4 page.
 
-![Cathedral windows in regions: without window bars a dense hatch, with them a grid of panes](images/gallery/regions_thin_cathedral.png)
+![Cathedral upper windows in regions: without window bars scribbled patches, with them a grid of panes with a frame](images/gallery/regions_thin_cathedral.png)
 
 - `-s merge=20`: bigger elements, so more parts share a direction.
 - `-s part_size=15`: fewer, larger parts; `-s part_size=3` keeps small ones.
@@ -437,7 +442,7 @@ bars. About 3 s more on an A4 page.
 - `-s smooth=1.5`: more parts count as calm (bigger calm areas).
 - `-s direction=1.5`: more parts use their own edge direction (fewer free angles).
 - `-s scribble=false`: hatch textured parts too.
-- `-s thin=0`: no window bars; `-s thin_contrast=0.03` finds fainter bars (and more false ones).
+- `-s thin=0`: no window bars or frames; `-s thin_contrast=0.025` finds fainter bars (and more false ones); `-s frames=false`: bars without the frame line.
 - `-s treatments=busy=flow_hatch,smooth=stipple`: hand parts of one kind to another style (#279) —
   busy texture (fur, foliage) drawn with curved `flow_hatch` lines instead of a scribble, calm areas
   (sky, soft backgrounds) dotted with `stipple` instead of calm hatching. Values are
