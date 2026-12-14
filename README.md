@@ -98,6 +98,21 @@ penpath compare photo.jpg -o all_styles.png
 `penpath info pfm flow_hatch` shows one style's settings. The
 [gallery](docs/GALLERY.md) has every source photo and command.
 
+## Keep faces light in any style
+
+`--skin auto` keeps faces light and readable in every tone style (`flow_hatch`,
+`hatch`, `patch_hatch`, `regions`, ...), not only `pen_and_ink`:
+
+```bash
+penpath convert portrait.jpg -o face.svg --pfm flow_hatch --skin auto
+```
+
+Only the darkest `--skin-share` (default `0.15`) of each skin patch gets ink;
+the rest is lifted towards paper, and eyes and mouths are drawn as fine feature
+lines on top. Smaller skin-sized patches than `--skin-island` are ignored. Use
+`--skin path/to/mask.png` to supply your own mask (white = skin), or
+`--skin off` (the default) to leave the photo untouched.
+
 ## Small photos: upscale first
 
 A thumbnail or a photo saved from a chat draws blurred, with stray marks from

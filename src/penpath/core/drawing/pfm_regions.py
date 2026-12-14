@@ -256,6 +256,11 @@ class RegionsSettings(BaseModel):
     frame_width : float
         Width of the frame's solid band in millimetres (0 - 5), drawn in
         pen-width passes (#302); 0 draws the single outline line. Default 1.2.
+    skin : str
+        Skin mask of the same image (white = skin), empty to treat skin like
+        the rest. Parts mostly inside the mask become a calm ``skin`` kind and
+        can be handed to a style with ``treatments=skin=...``. ``penpath
+        convert`` resolves ``skin=auto``.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
         (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
@@ -302,6 +307,7 @@ class RegionsSettings(BaseModel):
     thin_contrast: float = Field(default=0.04, gt=0.0, le=1.0)
     frames: bool = True
     frame_width: float = Field(default=1.2, ge=0.0, le=5.0)
+    skin: str = ""
     treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
     angle_offset: float = 0.0
@@ -321,7 +327,7 @@ class RegionsSettings(BaseModel):
     @field_validator("treatments")
     @classmethod
     def _check_treatments(cls, value: dict[str, str]) -> dict[str, str]:
-        kinds = {"hatch", "solid", "blank", "scribble", "busy", "smooth"}
+        kinds = {"hatch", "solid", "blank", "scribble", "busy", "smooth", "skin"}
         for kind, spec in value.items():
             if kind not in kinds:
                 raise ValueError(
@@ -362,6 +368,9 @@ class _Part:
 
     depth: float = 0.0
     """Mean depth (0 far - 1 near), 0 without a depth map."""
+
+    skin: bool = False
+    """Whether this part lies mostly inside the skin mask."""
 
 
 def load_colour(path: str, size: tuple[int, int]) -> NDArray[np.float64]:
@@ -532,6 +541,7 @@ def _describe_parts(
     labels: tuple[NDArray[np.intp], NDArray[np.intp]],
     settings: RegionsSettings,
     depth: NDArray[np.float64] | None = None,
+    skin: NDArray[np.bool_] | None = None,
 ) -> list[_Part]:
     """Measure each part and choose its kind and (when clear) its own direction."""
     elements, parts = labels
@@ -552,6 +562,7 @@ def _describe_parts(
         mask = parts[box] == index
         area = float(mask.sum()) / (_GRID * _GRID)
         tone = float(darkness[box][mask].mean())
+        is_skin = bool(skin[box][mask].mean() > 0.5) if skin is not None else False
         element = int(np.bincount(elements[box][mask]).argmax())
         edge = float(weight[box][mask].mean()) if mask.any() else 0.0
         angle, strength = peak_direction(bins[box], weight[box], mask)
@@ -563,6 +574,8 @@ def _describe_parts(
         elif settings.scribble and strength < settings.direction and texture_mean > settings.busy:
             kind = "scribble"
         else:
+            kind = "hatch"
+        if is_skin:
             kind = "hatch"
         own: float | None = angle
         peak_angle, peak_strength = element_dirs[element]
@@ -581,6 +594,7 @@ def _describe_parts(
                 edge,
                 peak_angle if peak_strength >= 1.0 else None,
                 depth=float(depth[box][mask].mean()) if depth is not None else 0.0,
+                skin=is_skin,
             )
         )
     _group_smooth(described, _adjacency(parts, len(described)), settings)
@@ -589,7 +603,7 @@ def _describe_parts(
 
 def _is_calm(part: _Part, settings: RegionsSettings) -> bool:
     """Whether a hatched part has little enough edge energy to count as calm."""
-    return (
+    return part.skin or (
         settings.smooth > 0.0
         and part.kind == "hatch"
         and part.edge < settings.smooth * _SMOOTH_EDGE_REF
@@ -1088,7 +1102,9 @@ def _part_strokes(
 
 
 def _treatment_kind(part: _Part) -> str:
-    """Kind a treatment is chosen by: a calm part is ``smooth``, else its kind."""
+    """Kind a treatment is chosen by: a skin part is ``skin``, a calm part ``smooth``."""
+    if part.skin:
+        return "skin"
     if part.smooth_group >= 0:
         return "smooth"
     return "busy" if part.kind == "scribble" else part.kind
@@ -1425,7 +1441,12 @@ def regions_strokes(
         if bars:
             carved = carve_mask(bars, grey.shape, max(pen_width_mm, _BAR_GAP_MM / 2.0) * _GRID)
         parts, pane_of = _split_by_windows(parts, windows)
-    described = _describe_parts(grey, tone, (elements, parts), settings, depth)
+    skin = None
+    if settings.skin:
+        from penpath.core.image.skin import load_skin
+
+        skin = load_skin(settings.skin, size)
+    described = _describe_parts(grey, tone, (elements, parts), settings, depth, skin)
     assign_angles(described, _adjacency(parts, len(described)), settings.depth_merge)
     if windows:
         _hatch_panes(described, [windows[k].angle if k >= 0 else None for k in pane_of])

@@ -264,6 +264,19 @@ class ImageRef(BaseModel):
         Draw the subject's smoothed silhouette (from ``background_subject``)
         with the main pen, as one more region step (default False). Outlines
         shorter than 10 mm are left out.
+    skin : str
+        Skin mask path, or ``auto`` to find skin by colour in ``penpath
+        convert`` (cached); empty (default) leaves skin like the rest. With
+        the skin mask only the darkest ``skin_share`` of each patch is hatched
+        in every tone style. CLI: ``--skin auto`` or a mask file.
+    skin_share : float
+        Share of each skin patch's darkest pixels that stays visible to the
+        drawing style (0 - 1). Default 0.15.
+    skin_island : float
+        Smallest skin patch treated, in square millimetres (>= 0). Default 25.
+    skin_lines : bool
+        Draw eyes, mouths and folds as fine feature lines on top for styles
+        that have no feature-line pass of their own. Default True.
     outline_method : {"canny", "fdog"}
         Edge detector for the key layer and the ``outline`` style
         (:class:`penpath.core.drawing.outline.OutlineSettings.edge_method`).
@@ -296,6 +309,10 @@ class ImageRef(BaseModel):
     background_pfm: str | None = None
     background_gap: float = Field(default=0.0, ge=0.0, le=20.0, allow_inf_nan=False)
     subject_outline: bool = False
+    skin: str = ""
+    skin_share: float = Field(default=0.15, ge=0.0, le=1.0)
+    skin_island: float = Field(default=25.0, ge=0.0)
+    skin_lines: bool = True
 
     @field_validator("path")
     @classmethod

@@ -463,6 +463,24 @@ def _run_conversion(
     reporter.message(f"[green]✓[/green] SVG saved to: {project.output_path}")
 
 
+def _apply_skin_options(
+    project: Project,
+    skin_opt: str | None,
+    skin_share: float | None,
+    skin_island: float | None,
+    skin_lines_flag: bool | None,
+) -> None:
+    """Apply the command line's generic skin options to the project."""
+    if skin_opt is not None:
+        project.image.skin = "" if skin_opt.lower() in {"off", "none"} else skin_opt
+    if skin_share is not None:
+        project.image.skin_share = skin_share
+    if skin_island is not None:
+        project.image.skin_island = skin_island
+    if skin_lines_flag is not None:
+        project.image.skin_lines = skin_lines_flag
+
+
 @click.command(name="convert")
 @click.argument("input_path", type=click.Path(exists=True, path_type=Path))
 @click.argument("output_path", required=False, type=click.Path(path_type=Path))
@@ -758,6 +776,34 @@ def _run_conversion(
     help="Keep the source pixels (do not downscale before drawing)",
 )
 @click.option(
+    "--skin",
+    "skin_opt",
+    default=None,
+    metavar="auto|PATH|off",
+    help=(
+        "Keep faces light and readable: skin mask path, 'auto' to find skin by colour, "
+        "or 'off' (default off). Applies to every tone style"
+    ),
+)
+@click.option(
+    "--skin-share",
+    type=click.FloatRange(0.0, 1.0),
+    default=None,
+    help="Share of each skin patch's darkest pixels kept visible (default 0.15)",
+)
+@click.option(
+    "--skin-island",
+    type=click.FloatRange(min=0.0),
+    default=None,
+    help="Smallest skin patch treated, in square millimetres (default 25)",
+)
+@click.option(
+    "--skin-lines/--no-skin-lines",
+    "skin_lines_flag",
+    default=None,
+    help="Draw fine eyes/mouth feature lines on top of styles without their own (default on)",
+)
+@click.option(
     "--quiet",
     "-q",
     is_flag=True,
@@ -809,6 +855,10 @@ def convert_cmd(
     dpi: int,
     max_resolution_px: int | None,
     no_downscale: bool,
+    skin_opt: str | None,
+    skin_share: float | None,
+    skin_island: float | None,
+    skin_lines_flag: bool | None,
     quiet: bool,
     config_path: Path | None,
 ) -> None:
@@ -918,6 +968,7 @@ def convert_cmd(
         if project.pens:
             raise click.UsageError("--background-pen works with one pen, not with --palette")
         project.background_pen = _resolve_pen(background_pen_opt, config)
+    _apply_skin_options(project, skin_opt, skin_share, skin_island, skin_lines_flag)
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,
