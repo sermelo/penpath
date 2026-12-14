@@ -115,7 +115,12 @@ paper with no star by default; larger skin highlights are ignored. With
 `--palette` the mark uses the pen closest to the light's colour. Without
 `--points` the drawing is unchanged.
 
-![Christmas tree lights drawn as clean star marks](docs/images/gallery/lights_christmas_tree.png)
+| Without `--points` | With `--points mark=star,size=1.0,max=35` |
+|:---:|:---:|
+| ![Christmas tree ornaments with no light marks](docs/images/gallery/lights_tree_before.png) | ![The same crop with clean star marks on the lights and ornaments](docs/images/gallery/lights_tree_after.png) |
+
+(CC0 Christmas tree fixture, cropped to the decorated area and drawn with a lighter
+`hatch` so the marks are easy to see.)
 
 ## Small photos: upscale first
 
