@@ -489,6 +489,14 @@ def _prepare_image(
     )
 
 
+def _has_portrait_skin(image: Image.Image) -> bool:
+    """Whether the working image has enough detected skin to use smoother key edges."""
+    from penpath.core.image.skin import skin_mask
+
+    mask = skin_mask(image)
+    return bool(mask.any() and mask.mean() >= 0.004)
+
+
 def _apply_passes(
     image: Image.Image,
     project: Project,
@@ -541,7 +549,7 @@ def _apply_passes(
     key_lines: list[LineString] = []
     if flags.use_key_layer:
         report.start("Tracing key edges")
-        if flags.use_palette:
+        if flags.use_palette and _has_portrait_skin(working_image):
             key_lines = key_layer_strokes(working_image, project.image.outline_method, smooth=True)
         else:
             key_lines = key_layer_strokes(working_image, project.image.outline_method)
