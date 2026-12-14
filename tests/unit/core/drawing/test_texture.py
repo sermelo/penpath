@@ -150,3 +150,25 @@ def test_texture_map_rgb_uses_class_colours() -> None:
     parts = np.array([[0, 1], [1, 0]])
     rgb = texture_map_rgb(parts, ["flow", "grain"])
     assert tuple(rgb[0, 0]) != tuple(rgb[0, 1])
+
+
+def test_smooth_skin_parts_are_not_given_stipple() -> None:
+    from penpath.core.drawing.pfm_regions import _assign_auto_styles, _Part
+    from penpath.core.image.skin import skin_mask
+
+    image = Image.new("RGB", (200, 200), (40, 90, 50))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((40, 40, 99, 160), fill=(224, 172, 140))
+    rgb = np.asarray(image, dtype=np.float64) / 255.0
+    parts = np.zeros((200, 200), dtype=np.intp)
+    parts[40:161, 40:100] = 1
+    assert skin_mask(image)[100, 70]
+    described = [
+        _Part((slice(0, 200), slice(0, 200)), 500.0, 0.3, 0, None, "hatch"),
+        _Part((slice(40, 161), slice(40, 100)), 500.0, 0.3, 0, None, "hatch"),
+    ]
+    _assign_auto_styles(
+        RegionsSettings(auto_style=True), described, ["smooth", "smooth"], rgb, parts
+    )
+    assert described[0].style == "stipple"
+    assert described[1].style is None

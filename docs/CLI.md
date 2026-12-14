@@ -479,7 +479,11 @@ and a `skin` kind from `--skin` keeps its calm drawing over `auto_style`.
 grain yellow, regular blue, smooth green, detail dark) and a sidecar CSV;
 `debug_csv=PATH` writes per-part features (`coherence`, `broad_coherence`,
 `dispersion`, `fine`, `coarse`, `edge`, `peak`, angle and class) for tuning.
-Default `auto_style=false` leaves output unchanged.
+Smooth skin-coloured parts are not stippled without `--skin`, so faces keep
+their normal calm drawing. Default `auto_style=false` leaves output unchanged.
+`auto_style` costs about 1.4-1.6x plain `regions`: the per-part features are
+small, most of the extra time is drawing the extra treatment styles
+(`flow_hatch`/`stipple`) over the whole image and clipping them to parts.
 
 # Engraving-style cross-hatching; a white background stays paper
 penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s skin=auto

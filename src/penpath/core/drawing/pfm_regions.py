@@ -1407,6 +1407,44 @@ def _hatch_panes(described: list[_Part], pane_angles: list[float | None]) -> Non
         part.angle = angle
 
 
+def _assign_auto_styles(
+    settings: RegionsSettings,
+    described: list[_Part],
+    classes: list[str],
+    rgb: NDArray[np.float64],
+    parts: NDArray[np.intp],
+) -> None:
+    """Set each part's texture and automatic style, skipping skin-coloured faces."""
+    skin_parts = _skin_part_flags(rgb, parts, len(described))
+    for index, (part, texture) in enumerate(zip(described, classes, strict=True)):
+        part.texture = texture
+        style = style_for_texture(texture) if settings.auto_style else None
+        if texture == "smooth" and skin_parts[index]:
+            style = None
+        if part.kind not in {"hatch", "scribble"}:
+            style = None
+        part.style = style
+
+
+def _skin_part_flags(
+    rgb: NDArray[np.float64],
+    parts: NDArray[np.intp],
+    count: int,
+) -> list[bool]:
+    """Whether each part lies mostly inside a colour-detected skin mask."""
+    from PIL import Image as PILImage
+
+    from penpath.core.image.skin import skin_mask
+
+    photo = PILImage.fromarray(np.clip(np.rint(rgb * 255.0), 0, 255).astype(np.uint8))
+    mask = skin_mask(photo)
+    flags: list[bool] = []
+    for index in range(count):
+        part_mask = parts == index
+        flags.append(bool(part_mask.any() and mask[part_mask].mean() > 0.5))
+    return flags
+
+
 def _write_texture_debug(
     settings: RegionsSettings,
     described: list[_Part],
@@ -1515,13 +1553,7 @@ def regions_strokes(
             angles=[part.angle for part in described],
             areas=[part.area for part in described],
         )
-        for part, texture in zip(described, classes, strict=True):
-            part.texture = texture
-            part.style = (
-                style_for_texture(texture)
-                if settings.auto_style and part.kind in {"hatch", "scribble"}
-                else None
-            )
+        _assign_auto_styles(settings, described, classes, rgb, parts)
         _write_texture_debug(settings, described, classes, features, parts, image)
     assign_angles(described, _adjacency(parts, len(described)), settings.depth_merge)
     if windows:
