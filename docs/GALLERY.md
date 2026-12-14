@@ -423,16 +423,22 @@ Windows (#278): the thin bars of a window (mullions, glazing bars) are lost
 by the segmentation, which merges them into the panes. `regions` finds them
 from their whole length, only where there are bars in two directions: light
 bars are left as paper, dark ones are drawn as a line, the panes are hatched
-across them and the window's outline is drawn as its frame. A window that the
+across them and the window's outline is drawn as a solid frame band. A window that the
 colour grouping cut into light and dark pieces is found as the hole in its
 wall; with the colour photo the wall's own stone (the arch ring) is left out
 and light panes that went to the wall are taken back by their colour. Below,
 the cathedral's upper windows without (`-s thin=0`, top) and with them
-(default, bottom). On this photo six of the eight windows show their grid
-(all five upper ones and the lower left), all eight with
-`-s thin_contrast=0.025`, which also finds false windows on other photos
-(the flag on the astronaut's suit). The owl, cat, sunflower and astronaut get
-none by default. About 1 s more on an A4 page.
+(default, bottom). On this photo all eight windows show their grid at
+default settings (#302): a dark window's bars are measured against a
+contrast discounted for the candidate's brightness (the lower windows'
+glass sits at grey 0.22, where their bars' detrended peaks are
+0.028-0.047), growth stops a little past the outermost bars (no more
+leaking over the vent box and railing beside two windows), and a grid
+needs long bars and long unbroken pieces, which keeps pine branches,
+the NASA patch and petal veins out. Lowering `thin_contrast` by hand
+still finds fainter bars and more false windows (the flag on the
+astronaut's suit). The owl, cat, sunflower, astronaut and lake get none
+by default. About 1 s more on an A4 page.
 
 ![Cathedral upper windows in regions: without window bars scribbled patches, with them a grid of panes with a frame](images/gallery/regions_thin_cathedral.png)
 
@@ -442,7 +448,7 @@ none by default. About 1 s more on an A4 page.
 - `-s smooth=1.5`: more parts count as calm (bigger calm areas).
 - `-s direction=1.5`: more parts use their own edge direction (fewer free angles).
 - `-s scribble=false`: hatch textured parts too.
-- `-s thin=0`: no window bars or frames; `-s thin_contrast=0.025` finds fainter bars (and more false ones); `-s frames=false`: bars without the frame line.
+- `-s thin=0`: no window bars or frames; `-s thin_contrast=0.025` finds fainter bars (and more false ones); `-s frames=false`: bars without the solid frame band; `-s frame_width=0`: the old single-line frame.
 - `-s treatments=busy=flow_hatch,smooth=stipple`: hand parts of one kind to another style (#279) —
   busy texture (fur, foliage) drawn with curved `flow_hatch` lines instead of a scribble, calm areas
   (sky, soft backgrounds) dotted with `stipple` instead of calm hatching. Values are

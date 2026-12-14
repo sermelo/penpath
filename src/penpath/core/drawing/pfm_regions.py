@@ -43,7 +43,10 @@ scribbled), not only with how dark it is. This PFM imitates that (#240):
    ones drawn as a line, with a narrow band round each kept free of hatch.
    The parts are cut along each window's outline, the window's hatched and
    busy parts are hatched across the bars at one angle, so the panes read
-   apart from them, and the outline is drawn as the frame (``frames``).
+   apart from them, and the outline is drawn as a solid frame band
+   (``frames``). Bars on dark glass are measured against a contrast
+   discounted for the candidate's brightness, so a dark window's faint
+   bars count the same as a light one's (#302).
 6. **Feature lines** (eyes, mouths, folds) are drawn on top with the same XDoG
    lines as ``contour`` (``lines``).
 7. **Treatments.** ``treatments`` maps a kind (``hatch``, ``solid``, ``blank``,
@@ -88,7 +91,7 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, Field, field_validator
 from scipy import ndimage, sparse  # type: ignore[import-untyped]
 from scipy.sparse import csgraph  # type: ignore[import-untyped]
-from shapely import LineString
+from shapely import LineString, MultiPolygon, Polygon
 from skimage import color, filters, measure, segmentation
 
 from penpath.core.drawing.common import check_scale, darkness_map
@@ -153,11 +156,11 @@ _LINE_WEAK = 0.45
 _LINE_JOIN_MM = 1.0
 _SIMPLIFY_MM = 0.05
 _BAR_GAP_MM = 0.7
+"""Width of the paper gap left along a thin bar (at least two pen widths)."""
 _FRAME_SMOOTH_MM = 0.4
 """Smoothing of a window's outline (its frame line) along its length."""
 _FRAME_MIN_MM = 10.0
 """Shortest window outline drawn as a frame."""
-"""Width of the paper gap left along a thin bar (at least two pen widths)."""
 
 PALETTE_ANGLE_STEP_DEG = 30.0
 """Degrees to rotate each part's hatch angle for each successive palette pen.
@@ -250,6 +253,9 @@ class RegionsSettings(BaseModel):
     frames : bool
         Draw the outline of each window found with ``thin`` as a line, its
         frame (#278). Default True.
+    frame_width : float
+        Width of the frame's solid band in millimetres (0 - 5), drawn in
+        pen-width passes (#302); 0 draws the single outline line. Default 1.2.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
         (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
@@ -295,6 +301,7 @@ class RegionsSettings(BaseModel):
     thin: float = Field(default=1.2, ge=0.0, le=5.0)
     thin_contrast: float = Field(default=0.04, gt=0.0, le=1.0)
     frames: bool = True
+    frame_width: float = Field(default=1.2, ge=0.0, le=5.0)
     treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
     angle_offset: float = 0.0
@@ -1293,8 +1300,24 @@ def _split_by_windows(
     return inverse.reshape(parts.shape).astype(np.intp), pane_of
 
 
-def _frame(window: NDArray[np.bool_]) -> list[NDArray[np.float64]]:
-    """Return the window's outline, its frame, as closed paths in grid (x, y)."""
+def _polygons(geometry: Polygon | MultiPolygon) -> list[Polygon]:
+    """Return the polygons of a shapely geometry (itself, its parts, or none)."""
+    if isinstance(geometry, Polygon):
+        return [] if geometry.is_empty else [geometry]
+    if isinstance(geometry, MultiPolygon):
+        return [part for part in geometry.geoms if not part.is_empty]
+    return []
+
+
+def _frame(
+    window: NDArray[np.bool_], pen_width_mm: float, band_mm: float
+) -> list[NDArray[np.float64]]:
+    """Return the window's outline as a solid frame band, closed paths in grid (x, y).
+
+    The band (``band_mm`` wide) is drawn as the outline plus inner outlines
+    one pen width apart, so it plots solid like the frames in a hand-inked
+    drawing (#302) instead of a single hairline; a band of 0 is one line.
+    """
     contours = measure.find_contours(  # type: ignore[no-untyped-call]
         np.pad(window, 1).astype(np.float64), 0.5
     )
@@ -1307,6 +1330,18 @@ def _frame(window: NDArray[np.bool_]) -> list[NDArray[np.float64]]:
             contour[:-1, ::-1] - 1.0, _FRAME_SMOOTH_MM * _GRID, axis=0, mode="wrap"
         )
         frames.append(np.vstack([loop, loop[:1]]))
+        polygon = Polygon(loop)
+        if not polygon.is_valid:
+            polygon = polygon.buffer(0)
+        bases = _polygons(polygon)
+        distance = pen_width_mm * _GRID
+        while distance < band_mm * _GRID:
+            for base in bases:
+                for part in _polygons(base.buffer(-distance)):
+                    ring = np.asarray(part.exterior.coords, dtype=np.float64)
+                    if path_length(ring) >= _FRAME_MIN_MM * _GRID:
+                        frames.append(ring)
+            distance += pen_width_mm * _GRID
     return frames
 
 
@@ -1413,7 +1448,11 @@ def regions_strokes(
     paths += treated
     paths += [np.array([bar.start, bar.end]) for bar in bars if not bar.light]
     if settings.frames:
-        paths += [frame for window in windows for frame in _frame(window.mask)]
+        paths += [
+            frame
+            for window in windows
+            for frame in _frame(window.mask, pen_width_mm, settings.frame_width)
+        ]
     if settings.lines:
         paths += _feature_lines(tone, settings)
 

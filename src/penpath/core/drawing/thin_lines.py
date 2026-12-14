@@ -70,6 +70,13 @@ _WALL_CHROMA = 8.0
 """Lab chroma (a, b) distance under which an element of a hole is the wall's own stone."""
 _GROW_MM = 6.0
 """How far a window may grow over pixels of its own chroma."""
+_GROW_BAR_MM = 2.0
+"""How far past its outermost bars a window may grow sideways or below (#302).
+
+Above the bars it may reach ``_GROW_MM`` instead: that is up in the picture (toward
+smaller grid y), which assumes an upright photo whose arches point up; on a tilted
+or rotated picture the long reach is on that side whatever it shows.
+"""
 _SPUR_MM = 1.5
 """Radius of the opening that takes thin spurs (a pipe, a gap) off a window's area."""
 _MIN_ELEMENT_MM2 = 80.0
@@ -90,6 +97,14 @@ _RUN_BRIDGE_MM = 1.5
 """Longest gap bridged along a bar."""
 _RUN_MIN_MM = 2.0
 """Shortest piece of bar kept."""
+_DARK_BRIGHTNESS = 0.55
+"""Candidate mean brightness at which ``thin_contrast`` stops being discounted (#302)."""
+_DARK_MIN_FACTOR = 0.45
+"""Smallest discount on the contrast for a dark candidate (#302)."""
+_MIN_BAR_MM = 8.0
+"""Shortest median bar length a direction needs to count as a window (#302)."""
+_PIECE_SPAN = 0.15
+"""Median piece of a bar must span at least this share of the longest chord (#302)."""
 
 
 @dataclass(frozen=True)
@@ -211,6 +226,8 @@ class _Maps:
     run: int
     contrast: float
     grid: float
+    grey: NDArray[np.float64]
+    """Smoothed grey of the picture, for a candidate's mean brightness."""
 
 
 def _element_grid(
@@ -219,6 +236,7 @@ def _element_grid(
     maps: _Maps,
     values: NDArray[np.float64],
     strongest: int,
+    contrast: float,
 ) -> tuple[list[float], list[ThinLine]]:
     """Find the element's two bar directions and their bars (fewer when it is no grid).
 
@@ -232,7 +250,7 @@ def _element_grid(
     one of the two needs ``_MIN_BARS_LONG`` (a badge or a sign with a few
     crossing strokes is no window).
     """
-    contrast, grid = maps.contrast, maps.grid
+    grid = maps.grid
 
     def peaks_at(angle: float) -> tuple[float, list[float], float]:
         offsets, score = _profile_peaks(xs, ys, values, angle % 180.0, contrast, grid)
@@ -247,7 +265,10 @@ def _element_grid(
         chord = _longest_chord(xs, ys, angle)
         if (
             len(bars) < _MIN_BARS
-            or float(np.median([_length(pieces) for pieces in bars])) < _SPAN * chord
+            or float(np.median([_length(pieces) for pieces in bars]))
+            < max(_SPAN * chord, _MIN_BAR_MM * grid)
+            or float(np.median([_length([piece]) for pieces in bars for piece in pieces]))
+            < _PIECE_SPAN * chord
         ):
             return None
         return len(bars), [piece for pieces in bars for piece in pieces]
@@ -444,7 +465,7 @@ def find_thin_lines(
             for k in range(_ANGLES)
         ]
     )
-    maps = _Maps(light, dark, response, strong, run, contrast, grid)
+    maps = _Maps(light, dark, response, strong, run, contrast, grid, smooth)
     chroma = None
     if ab is not None:
         sizes = np.maximum(np.bincount(elements.ravel()), 1)
@@ -490,7 +511,11 @@ def _grid_in(
     spread = np.linalg.eigvalsh(np.cov(np.stack([xs, ys])))
     if spread[1] > _ASPECT**2 * max(float(spread[0]), 1e-9):
         return None  # a long band (cornice, string course), not a window
-    bar_angles, bars = _element_grid(xs, ys, maps, maps.response[box][mask], int(counts.argmax()))
+    brightness = float(maps.grey[box][mask].mean()) if mask.any() else 1.0
+    effective = maps.contrast * min(1.0, max(_DARK_MIN_FACTOR, brightness / _DARK_BRIGHTNESS))
+    bar_angles, bars = _element_grid(
+        xs, ys, maps, maps.response[box][mask], int(counts.argmax()), effective
+    )
     return (bar_angles, bars) if len(bar_angles) == 2 else None
 
 
@@ -529,10 +554,29 @@ def _grow(
     if wall is None or float(np.linalg.norm(glass - wall)) < _WALL_CHROMA:
         return box, mask, grid_found
     closer = np.linalg.norm(colours - glass, axis=2) < np.linalg.norm(colours - wall, axis=2)
-    grown = _without_spurs(
-        ndimage.binary_fill_holes(ndimage.binary_propagation(seed, mask=seed | (near & closer))),
-        maps.grid,
+    filled = ndimage.binary_fill_holes(
+        ndimage.binary_propagation(seed, mask=seed | (near & closer))
     )
+    # A vent box or railing beside the window can share the glass's chroma and
+    # be grown over; the bars found first span the glass, so growth may reach
+    # only a little past them sideways and below (#302). Above the bars it may
+    # reach the full growth distance: the vertical bars stop below the arch,
+    # and clipping there flattened the arch tops. The seed itself is always
+    # kept; the box limits only what grows.
+    bars = grid_found[1]
+    points = [point for bar in bars for point in (bar.start, bar.end)]
+    side = round(_GROW_BAR_MM * maps.grid)
+    reach_box = np.zeros(filled.shape, dtype=bool)
+    top = max(0, int(min(y for _, y in points)) - reach - int(outer[0].start or 0))
+    bottom = min(
+        filled.shape[0], int(max(y for _, y in points)) + side + 1 - int(outer[0].start or 0)
+    )
+    left = max(0, int(min(x for x, _ in points)) - side - int(outer[1].start or 0))
+    right = min(
+        filled.shape[1], int(max(x for x, _ in points)) + side + 1 - int(outer[1].start or 0)
+    )
+    reach_box[top:bottom, left:right] = True
+    grown = _without_spurs(seed | (filled & reach_box), maps.grid)
     if grown.sum() <= seed.sum():
         return box, mask, grid_found
     again = _grid_in(outer, grown, maps)
