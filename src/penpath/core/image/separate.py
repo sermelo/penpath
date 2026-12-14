@@ -64,6 +64,10 @@ _COLOUR_INK_COST = 0.02
 _BLACK_INK_COST = 0.05
 _PAPER_ABSORBANCE = 0.03
 """Colours lighter than this in every channel stay paper."""
+_HUE_MISMATCH_FREE_DEG = 35.0
+"""Hue difference from the target where mixing a colour pen starts to cost ink."""
+_HUE_MISMATCH_PENALTY = 5.0
+"""Cost per unit of coverage from a pen whose hue is far from the target hue."""
 
 
 def _assign_pens(
@@ -211,6 +215,15 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
         / steps
     )
     target_lab = rgb2lab((1.0 - targets)[None])[0]
+    pen_lab = np.stack([rgb2lab(_pen_rgb(pen).reshape(1, 1, 3))[0, 0] for pen in pens])
+    pen_hues = np.degrees(np.arctan2(pen_lab[:, 2], pen_lab[:, 1]))
+    target_chroma = np.hypot(target_lab[:, 1], target_lab[:, 2])
+    target_hues = np.degrees(np.arctan2(target_lab[:, 2], target_lab[:, 1]))
+    chromatic_weight = np.clip((target_chroma - 6.0) / 20.0, 0.0, 1.0)
+    hue_mismatch: dict[int, NDArray[np.float64]] = {}
+    for index in colour:
+        raw = np.abs((target_hues - pen_hues[index] + 180.0) % 360.0 - 180.0)
+        hue_mismatch[index] = np.maximum(raw - _HUE_MISMATCH_FREE_DEG, 0.0) / 180.0
 
     best = np.full(len(unique), np.inf)
     coverage = np.zeros((len(unique), len(pens)))
@@ -225,6 +238,13 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
         predicted = np.clip(1.0 - amounts @ pen_absorbance[columns], 0.0, 1.0)
         ink = np.array([_COLOUR_INK_COST] * len(combo) + [_BLACK_INK_COST] * len(neutral))
         cost = _mix_cost(rgb2lab(predicted[None])[0], target_lab) + amounts @ ink
+        if combo:
+            mismatch = np.stack([hue_mismatch[index] for index in combo], axis=1)
+            cost = cost + (
+                (amounts[:, : len(combo)] * mismatch).sum(axis=1)
+                * chromatic_weight
+                * _HUE_MISMATCH_PENALTY
+            )
         better = cost < best
         best = np.where(better, cost, best)
         coverage[better] = 0.0

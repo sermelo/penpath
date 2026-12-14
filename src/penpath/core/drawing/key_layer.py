@@ -77,7 +77,15 @@ def key_layer_strokes(
 
 
 def _xdog_key_strokes(image: Image.Image, pixels_per_mm: float) -> list[LineString]:
-    """Smooth, joined feature lines for portraits, following eyes and faces."""
+    """Smooth, joined feature lines for portraits, following eyes and faces.
+
+    Traces on a finer grid (at least 8 px/mm, like ``pen_and_ink``) with the
+    guided-smoothed image, XDoG hysteresis, end joining, corner smoothing and
+    the same minimum length as the skin feature-line pass, then maps the
+    strokes back to the working-image pixels. This avoids staircase steps and
+    short jagged cracks from tracing on a coarse working image.
+    """
+    from PIL import Image as PILImage
     from scipy import ndimage  # type: ignore[import-untyped]
 
     from penpath.core.drawing.feature_lines import (
@@ -87,30 +95,41 @@ def _xdog_key_strokes(image: Image.Image, pixels_per_mm: float) -> list[LineStri
         smooth_path,
         xdog_mask,
     )
+    from penpath.core.image.smooth import guided_smooth
 
-    grey = np.asarray(image.convert("L"), dtype=np.float64) / 255.0
+    if image.width < 2 or image.height < 2:
+        return []
+    upscale = max(1.0, 8.0 / pixels_per_mm)
+    width = max(2, round(image.width * upscale))
+    height = max(2, round(image.height * upscale))
+    grid = pixels_per_mm * upscale
+    grey_image = (
+        image.convert("L")
+        if upscale <= 1.0 + 1e-9
+        else image.convert("L").resize((width, height), PILImage.Resampling.BICUBIC)
+    )
+    grey = np.asarray(grey_image, dtype=np.float64) / 255.0
     if grey.max() <= grey.min():
         return []
-    sigma = max(0.8, 0.3 * pixels_per_mm)
-    ink = xdog_mask(grey, sigma, 0.008, 0.45)
+    darkness = 1.0 - grey
+    guided = guided_smooth(darkness, radius=max(1, round(0.6 * grid)), eps=0.004)
+    ink = xdog_mask(1.0 - guided, 0.22 * grid, 0.006, 0.45)
     labels, count = ndimage.label(ink)
     if count:
         sizes = np.bincount(labels.ravel())
-        keep = 1 + np.flatnonzero(sizes[1:] >= max(4.0, 0.5 * pixels_per_mm**2))
+        keep = 1 + np.flatnonzero(sizes[1:] >= max(4.0, 0.6 * grid**2))
         ink = np.isin(labels, keep)
     if not ink.any():
         return []
     paths = [np.asarray(path, dtype=np.float64) for path in skeleton_paths(ink)]
-    paths = join_lines(paths, 1.0 * pixels_per_mm)
-    paths = [smooth_path(path) for path in paths]
+    paths = join_lines(paths, 1.0 * grid)
+    paths = [smooth_path(path, passes=3) for path in paths]
     strokes: list[LineString] = []
     for path in paths:
-        if path_length(path) < 1.2 * pixels_per_mm or len(path) < 2:
+        if path_length(path) < 1.2 * grid or len(path) < 2:
             continue
-        line = LineString(path[:, ::-1])
+        scaled = path / upscale
+        line = LineString(scaled[:, ::-1])
         if line.length > 0.0:
             strokes.append(line)
     return strokes
-
-
-__all__ = ["key_layer_strokes"]

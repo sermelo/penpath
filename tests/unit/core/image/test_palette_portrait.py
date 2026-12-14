@@ -13,6 +13,7 @@ from penpath.cli.main import main
 from penpath.core.drawing.key_layer import key_layer_strokes
 from penpath.core.image.separate import separate_palette
 from penpath.core.image.skin import skin_mask
+from penpath.core.models import Pen
 from penpath.presets.palettes import get_palette
 
 
@@ -113,3 +114,45 @@ def test_soft_background_keeps_colour_layer_with_palette(tmp_path: Path) -> None
     }
     assert counts.get("green", 0) > 0, counts
     assert counts.get("green", 0) > counts.get("brown", 0), counts
+
+
+def test_dark_foliage_mix_uses_green_not_brown() -> None:
+    from penpath.core.models import Pen
+
+    pens = [
+        Pen(name="red", width_mm=0.4, color="#E4002B"),
+        Pen(name="green", width_mm=0.4, color="#00963E"),
+        Pen(name="brown", width_mm=0.4, color="#7A4B23"),
+        Pen(name="darkblue", width_mm=0.4, color="#1E3A8A"),
+        Pen(name="black", width_mm=0.4, color="#000000"),
+    ]
+    for rgb in ((35, 60, 30), (45, 85, 45), (30, 70, 35)):
+        swatch = Image.new("RGB", (30, 30), rgb)
+        channels = {pen.name: np.asarray(layer) for pen, layer in separate_palette(swatch, pens)}
+        assert np.any(channels["green"] < 255), rgb
+        assert np.all(channels["brown"] == 255), (rgb, channels["brown"].min())
+
+
+def test_softened_dark_green_background_has_green_not_brown(tmp_path: Path) -> None:
+    from penpath.core.image.filters import soft_background
+
+    image = Image.new("RGB", (120, 100), (35, 60, 30))
+    ImageDraw.Draw(image).rectangle((0, 0, 30, 99), fill=(235, 235, 235))
+    mask = tmp_path / "mask.png"
+    mask_image = Image.new("L", (120, 100), 0)
+    ImageDraw.Draw(mask_image).rectangle((0, 0, 30, 99), fill=255)
+    mask_image.save(mask)
+    softened = soft_background(
+        image, mask=str(mask), strength=0.6, contrast=0.5, floor=0.1, palette_mode=True
+    )
+    assert np.asarray(softened)[80, 80, 1] > np.asarray(softened)[80, 80, 0]
+    pens = [
+        Pen(name="red", width_mm=0.4, color="#E4002B"),
+        Pen(name="green", width_mm=0.4, color="#00963E"),
+        Pen(name="brown", width_mm=0.4, color="#7A4B23"),
+        Pen(name="darkblue", width_mm=0.4, color="#1E3A8A"),
+        Pen(name="black", width_mm=0.4, color="#000000"),
+    ]
+    channels = {pen.name: np.asarray(layer) for pen, layer in separate_palette(softened, pens)}
+    assert channels["green"][80, 80] < 255
+    assert channels["brown"][80, 80] == 255
