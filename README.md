@@ -98,6 +98,22 @@ penpath compare photo.jpg -o all_styles.png
 `penpath info pfm flow_hatch` shows one style's settings. The
 [gallery](docs/GALLERY.md) has every source photo and command.
 
+## Add text to a drawing
+
+Put a caption on the page in a single-stroke font, ready to plot:
+
+```bash
+penpath convert photo.jpg -o card.svg --text "Feliz Navidad" --text-font scripts --text-size 12 --text-at right,top
+penpath text "2026" -o name.svg --at center,middle --size 18
+```
+
+`--text` is repeatable and is placed on its own `text` layer using the main
+pen's width and colour, or the pen given with `--text-pen`. `--text-at` anchors
+it (`left|center|right,top|middle|bottom`) to the page margin, or with
+`--text-relative-to drawing` to the drawing's ink; `--text-position X,Y` places
+it at an exact point in millimetres. Use a project file `text:` list for lines
+with different fonts or sizes. `penpath text` makes a text-only SVG.
+
 ## Small photos: upscale first
 
 A thumbnail or a photo saved from a chat draws blurred, with stray marks from

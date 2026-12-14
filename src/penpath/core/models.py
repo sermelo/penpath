@@ -419,6 +419,66 @@ def make_pfm_settings(pfm_type: str, settings: BaseModel) -> PFMSettingsUnion:
 PFMSettingsUnion = SketchLinesPFM | SketchSquaresPFM | SpiralPFM | RegisteredPFM
 
 
+class TextItem(BaseModel):
+    """One line of single-stroke text placed on the paper.
+
+    Attributes
+    ----------
+    text : str
+        Text to draw.
+    font : str
+        Hershey font name (``futural``, ``scripts``, ``gothic``, ...).
+    size_mm : float
+        Font height in millimetres (> 0).
+    at : str
+        Anchor ``horizontal,vertical``: horizontal is ``left``/``center`` /
+        ``right``, vertical is ``top``/``middle``/``bottom``.
+    position : tuple[float, float] | None
+        Explicit anchor point ``(x_mm, y_mm)`` on the page; when omitted the
+        anchor is taken from the page margins or the drawing's ink bounds.
+    relative_to : {'page', 'drawing'}
+        What ``at`` refers to when ``position`` is omitted: the drawable page
+        area or the drawing's ink bounding box.
+    scale : float
+        Extra scale factor (> 0). 1.0 keeps ``size_mm``.
+    rotation_deg : float
+        Rotation in degrees clockwise on the page.
+    pen : str
+        Existing pen name to draw the text in, or a pen preset/inline spec.
+        Empty (the default) puts the text on its own ``text`` layer using the
+        main pen's width and colour.
+    """
+
+    text: str = Field(..., min_length=1)
+    font: str = "futural"
+    size_mm: float = Field(default=12.0, gt=0.0)
+    at: str = "right,bottom"
+    position: tuple[float, float] | None = None
+    relative_to: Literal["page", "drawing"] = "page"
+    scale: float = Field(default=1.0, gt=0.0)
+    rotation_deg: float = 0.0
+    pen: str = ""
+
+    @field_validator("font")
+    @classmethod
+    def validate_font(cls, value: str) -> str:
+        """Check the font name against the bundled Hershey fonts."""
+        from penpath.core.text import font_names
+
+        if value not in font_names():
+            raise ValueError(f"unknown text font '{value}'; use one of: {', '.join(font_names())}")
+        return value
+
+    @field_validator("at")
+    @classmethod
+    def validate_at(cls, value: str) -> str:
+        """Check the anchor format."""
+        from penpath.core.text import parse_anchor
+
+        parse_anchor(value)
+        return value
+
+
 class Project(BaseModel):
     """Complete project configuration for penpath.
 
@@ -445,6 +505,9 @@ class Project(BaseModel):
     style : StyleName | None
         Saved look that selected the settings, if any. ``outline`` also runs
         the edge pass; ``None`` keeps the default path.
+    text : list[TextItem]
+        Single-stroke text lines placed on the page. Empty by default, so old
+        projects and drawings without text are unchanged.
     output_path : Path
         Output SVG file path.
     """
@@ -457,6 +520,7 @@ class Project(BaseModel):
     palette_name: str | None = Field(default=None, exclude=True)
     pfm: PFMSettingsUnion
     style: StyleName | None = None
+    text: list[TextItem] = Field(default_factory=list)
     output_path: Path
 
     @field_validator("output_path")
@@ -512,5 +576,6 @@ __all__ = [
     "SketchLinesPFM",
     "SketchSquaresPFM",
     "SpiralPFM",
+    "TextItem",
     "make_pfm_settings",
 ]

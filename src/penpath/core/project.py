@@ -39,8 +39,19 @@ def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
     elif isinstance(value, (int, float)):
         lines.append(f"{prefix}{value}")
     elif isinstance(value, str):
-        # Quote strings that need it
-        if value.startswith("#") or ":" in value or value in ("", "true", "false", "null", "~"):
+        # Quote strings that need it, including numbers that must stay text
+        numeric = False
+        try:
+            float(value)
+            numeric = True
+        except ValueError:
+            pass
+        if (
+            value.startswith("#")
+            or ":" in value
+            or value in ("", "true", "false", "null", "~")
+            or numeric
+        ):
             lines.append(f'{prefix}"{value}"')
         else:
             lines.append(f"{prefix}{value}")
@@ -156,6 +167,12 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
     if pfm:
         lines.append("")
         add_section("Pen Follower Module (PFM) configuration", "pfm", pfm)
+
+    # Text captions
+    text_items = data.get("text")
+    if text_items:
+        lines.append("")
+        add_section("Single-stroke text placed on the page", "text", text_items)
 
     # Output
     output_path = data.get("output_path")

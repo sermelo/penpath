@@ -503,6 +503,44 @@ penpath convert photo.jpg -f grayscale -f posterize --no-vpype -o debug.svg
 
 ---
 
+#### Text captions
+
+`penpath convert` can place single-stroke Hershey text on the page, on its own
+layer. The fonts bundle the printable ASCII glyphs (`futural`, `scripts`,
+`gothic` and others; `penpath text --help` lists the option). Every stroke is a
+plain polyline, so no fills or font files are needed.
+
+| Option | Default | Description |
+|---|---|---|
+| `--text STRING` | — | Add a caption (repeatable). The `--text-*` options below apply to every `--text` in the call. |
+| `--text-font NAME` | `futural` | Hershey font (`futural`, `scripts`, `gothic`, ...). |
+| `--text-size MM` | `12` | Font height in millimetres. |
+| `--text-at H,V` | `right,bottom` | Anchor: `left\|center\|right,top\|middle\|bottom`. |
+| `--text-relative-to [page\|drawing]` | `page` | Anchor to the drawable page margin or the drawing's ink bounding box. |
+| `--text-position X,Y` | — | Explicit anchor point in millimetres instead of `--text-at`. |
+| `--text-pen PEN` | separate `text` layer | Existing pen name, preset or inline pen spec. Text is clipped to the paper margin. |
+
+Text that touches or comes within 1 mm of the drawing's ink prints a warning on
+stderr (it is still written; `--quiet` silences it). In a project file use a
+`text:` list so each line can have its own style:
+
+```yaml
+text:
+  - text: Feliz Navidad
+    font: scripts
+    size_mm: 12
+    at: right,top
+    relative_to: page
+  - text: "2026"
+    font: futural
+    size_mm: 9
+    at: center,bottom
+```
+
+For a text-only SVG use `penpath text STRING -o out.svg` with `--font`,
+`--size`, `--at` (default `center,middle`), `--position X,Y`, `--paper`,
+`--margin` and `--pen`.
+
 ### `penpath depth` — Make a depth map (optional `ml` extra)
 
 ```
