@@ -88,6 +88,11 @@ penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth
 penpath convert photo.jpg -o grid.svg --pfm sketch_squares:crosshatch-grid
 ```
 
+`regions` can also pick each part's style from its texture automatically:
+`-s auto_style=true` gives fur and feathers `flow_hatch`, sand and fine grain
+`stipple`, and keeps straight courses, smooth gradients and small details in
+their own drawing; explicit `treatments` still win.
+
 Not sure which one suits your photo? Draw all of them on one sheet:
 
 ```bash

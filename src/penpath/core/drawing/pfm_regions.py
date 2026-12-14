@@ -84,6 +84,7 @@ import math
 import warnings
 from dataclasses import dataclass
 from itertools import pairwise
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -103,6 +104,7 @@ from penpath.core.drawing.feature_lines import (
     xdog_mask,
 )
 from penpath.core.drawing.regions import split_by_mask
+from penpath.core.drawing.texture import classify_textures, style_for_texture, texture_map_rgb
 from penpath.core.drawing.thin_lines import ThinLine, Window, carve_mask, find_thin_lines
 
 if TYPE_CHECKING:
@@ -256,6 +258,16 @@ class RegionsSettings(BaseModel):
     frame_width : float
         Width of the frame's solid band in millimetres (0 - 5), drawn in
         pen-width passes (#302); 0 draws the single outline line. Default 1.2.
+    auto_style : bool
+        Identify each part's texture and choose its style automatically (#296):
+        flowing oriented texture uses ``flow_hatch``, isotropic fine grain
+        uses ``stipple``, straight regular structure stays in ``hatch`` and
+        calm/smooth or small dark parts keep their normal drawing. Explicit
+        ``treatments`` still win. Default False (output unchanged).
+    debug_map : str
+        Path to write a PNG map of the detected texture class per part (flow
+        red, grain yellow, regular blue, smooth green, detail dark). Empty
+        (the default) writes nothing.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
         (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
@@ -302,6 +314,8 @@ class RegionsSettings(BaseModel):
     thin_contrast: float = Field(default=0.04, gt=0.0, le=1.0)
     frames: bool = True
     frame_width: float = Field(default=1.2, ge=0.0, le=5.0)
+    auto_style: bool = False
+    debug_map: str = ""
     treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
     angle_offset: float = 0.0
@@ -362,6 +376,12 @@ class _Part:
 
     depth: float = 0.0
     """Mean depth (0 far - 1 near), 0 without a depth map."""
+
+    texture: str = ""
+    """Detected texture class (when auto_style or debug_map is on)."""
+
+    style: str | None = None
+    """Automatic treatment style chosen for the part's texture, if any."""
 
 
 def load_colour(path: str, size: tuple[int, int]) -> NDArray[np.float64]:
@@ -1102,6 +1122,17 @@ def _treatment_spec(settings: RegionsSettings, kind: str) -> str | None:
     return settings.treatments.get(alias) if alias else None
 
 
+def _part_treatment_spec(settings: RegionsSettings, part: _Part) -> str | None:
+    """Treatment spec for one part: explicit kind wins, then automatic texture style."""
+    kind = _treatment_kind(part)
+    spec = _treatment_spec(settings, kind)
+    if spec is None and kind == "smooth":
+        spec = _treatment_spec(settings, "hatch")
+    if spec is None and settings.auto_style:
+        spec = part.style
+    return spec
+
+
 def _parse_treatment_spec(spec: str) -> tuple[str, dict[str, object]]:
     """Split ``PFM[:PRESET][@key=value...]`` into the style id and its settings.
 
@@ -1426,6 +1457,25 @@ def regions_strokes(
             carved = carve_mask(bars, grey.shape, max(pen_width_mm, _BAR_GAP_MM / 2.0) * _GRID)
         parts, pane_of = _split_by_windows(parts, windows)
     described = _describe_parts(grey, tone, (elements, parts), settings, depth)
+    if settings.auto_style or settings.debug_map:
+        classes, _features = classify_textures(
+            grey,
+            parts,
+            [part.kind for part in described],
+            angles=[part.angle for part in described],
+            areas=[part.area for part in described],
+        )
+        for part, texture in zip(described, classes, strict=True):
+            part.texture = texture
+            part.style = style_for_texture(texture) if settings.auto_style else None
+        if settings.debug_map:
+            debug_path = Path(settings.debug_map)
+            debug_path.parent.mkdir(parents=True, exist_ok=True)
+            debug_rgb = texture_map_rgb(parts, classes)
+            debug_image = PILImage.fromarray(debug_rgb).resize(
+                (image.width, image.height), PILImage.Resampling.NEAREST
+            )
+            debug_image.save(debug_path)
     assign_angles(described, _adjacency(parts, len(described)), settings.depth_merge)
     if windows:
         _hatch_panes(described, [windows[k].angle if k >= 0 else None for k in pane_of])
@@ -1435,10 +1485,7 @@ def regions_strokes(
     spacing_px = max(2.0 * pen_px, settings.spacing * _GRID)
     paths: list[NDArray[np.float64]] = []
     for index, part in enumerate(described):
-        kind = _treatment_kind(part)
-        if _treatment_spec(settings, kind) is not None:
-            continue
-        if kind == "smooth" and _treatment_spec(settings, "hatch") is not None:
+        if _part_treatment_spec(settings, part) is not None:
             continue
         paths += _part_strokes(index, part, parts, tone, settings, spacing_px, pen_px, rng, carved)
 
@@ -1486,24 +1533,20 @@ def _apply_treatments(
     because the part mask is on the grid. Stipple dots are kept whole, in the
     part their centre falls in.
     """
-    if not settings.treatments:
+    if not settings.treatments and not settings.auto_style:
         return []
     wanted: dict[str, list[int]] = {}
     for index, part in enumerate(described):
-        kind = _treatment_kind(part)
-        if _treatment_spec(settings, kind) is not None:
-            wanted.setdefault(kind, []).append(index)
-        elif kind == "smooth" and _treatment_spec(settings, "hatch") is not None:
-            wanted.setdefault("hatch", []).append(index)
+        spec = _part_treatment_spec(settings, part)
+        if spec is not None:
+            wanted.setdefault(spec, []).append(index)
     if not wanted:
         return []
     results: list[NDArray[np.float64]] = []
-    for kind in sorted(wanted):
-        spec = _treatment_spec(settings, kind)
-        assert spec is not None
+    for spec in sorted(wanted):
         style, _ = _parse_treatment_spec(spec)
         treated = _draw_treatment(spec, image, pixels_per_mm, pen_width_mm, settings)
-        union = np.isin(parts, wanted[kind])
+        union = np.isin(parts, wanted[spec])
         if carved is not None:
             union &= ~carved
         # The style draws in working-image pixels; the part mask is on the
