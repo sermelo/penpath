@@ -9,9 +9,16 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 from PIL import Image
+from scipy import ndimage  # type: ignore[import-untyped]
 
-from penpath.core.drawing.pfm_regions import RegionsSettings, regions_strokes
-from penpath.core.drawing.thin_lines import ThinLine, carve_mask, find_thin_lines, pane_angle
+from penpath.core.drawing.pfm_regions import RegionsSettings, _split_by_windows, regions_strokes
+from penpath.core.drawing.thin_lines import (
+    ThinLine,
+    Window,
+    carve_mask,
+    find_thin_lines,
+    pane_angle,
+)
 
 GRID = 5.0
 WIDTH = 1.2 * GRID
@@ -59,7 +66,7 @@ def _gap(first: float, second: float) -> float:
 
 def test_light_bars_found_in_both_directions() -> None:
     grey, elements, xs, ys = _window()
-    bars, angles = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    bars, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
     vertical = [bar for bar in bars if _gap(_direction(bar), 90.0) < 3.0]
     horizontal = [bar for bar in bars if _gap(_direction(bar), 0.0) < 3.0]
     assert len(vertical) >= len(xs) - 1
@@ -68,8 +75,9 @@ def test_light_bars_found_in_both_directions() -> None:
     found_x = sorted((bar.start[0] + bar.end[0]) / 2.0 for bar in vertical)
     for x in xs:
         assert min(abs(x - fx) for fx in found_x) <= 1.5
-    assert set(angles) == {1}
-    assert _gap(angles[1], 45.0) < 5.0 or _gap(angles[1], 135.0) < 5.0
+    assert len(windows) == 1
+    assert (windows[0].mask == (elements == 1)).mean() > 0.99
+    assert _gap(windows[0].angle, 45.0) < 5.0 or _gap(windows[0].angle, 135.0) < 5.0
 
 
 def test_bars_span_the_window() -> None:
@@ -91,9 +99,9 @@ def test_no_bars_in_texture_without_lines() -> None:
     rng = np.random.default_rng(1)
     grey = np.clip(0.6 + rng.normal(0.0, 0.15, (300, 300)), 0.0, 1.0)
     elements = np.zeros(grey.shape, dtype=np.intp)
-    bars, angles = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    bars, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
     assert bars == []
-    assert angles == {}
+    assert windows == []
 
 
 def test_one_direction_is_not_a_grid() -> None:
@@ -103,9 +111,9 @@ def test_one_direction_is_not_a_grid() -> None:
     grey[top : top + round(60 * GRID), left : left + round(40 * GRID)] = 0.35
     for y in ys:
         grey[round(y - 2) : round(y + 2), left : left + round(40 * GRID)] = 0.9
-    bars, angles = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    bars, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
     assert bars == []
-    assert angles == {}
+    assert windows == []
 
 
 def test_long_band_is_skipped() -> None:
@@ -119,8 +127,87 @@ def test_long_band_is_skipped() -> None:
     grey[99:102, :] = 0.9
     grey[88:91, :] = 0.9
     grey[110:113, :] = 0.9
-    _, angles = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
-    assert 1 not in angles
+    _, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    assert windows == []
+
+
+def _wall_chroma(elements: NDArray[np.intp], glass: NDArray[np.bool_]) -> NDArray[np.float64]:
+    """Lab (a, b): reddish stone everywhere, bluish where ``glass``."""
+    ab = np.zeros((*elements.shape, 2))
+    ab[...] = (12.0, 10.0)
+    ab[glass] = (0.0, -10.0)
+    return ab
+
+
+def _window_box() -> tuple[slice, slice]:
+    top, left = round(10 * GRID), round(10 * GRID)
+    return slice(top, top + round(60 * GRID)), slice(left, left + round(40 * GRID))
+
+
+def test_window_cut_into_elements_is_found_whole() -> None:
+    """Strips of a window too narrow for a grid each are found as the hole in their wall."""
+    grey, elements, _, _ = _window()
+    rows, cols = _window_box()
+    strip = round(13 * GRID)
+    for k in range(3):
+        elements[rows, cols][:, k * strip : (k + 1) * strip] = 1 + k
+    elements[rows, cols][:, 3 * strip :] = 3
+    _, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    assert len(windows) == 1
+    window = np.zeros(grey.shape, dtype=bool)
+    window[rows, cols] = True
+    assert (windows[0].mask == window).mean() > 0.99
+
+
+def test_ring_of_the_walls_chroma_is_left_out() -> None:
+    """An arch ring in the wall's stone, round the glass, is not part of the window."""
+    grey, elements, _, _ = _window()
+    rows, cols = _window_box()
+    glass = np.zeros(grey.shape, dtype=bool)
+    glass[rows, cols] = True
+    ring = ndimage.binary_dilation(glass, iterations=round(4 * GRID)) & ~glass
+    elements[ring] = 2
+    grey[ring] = 0.6
+    _, windows = find_thin_lines(
+        grey, elements, WIDTH, CONTRAST, GRID, _wall_chroma(elements, glass)
+    )
+    assert len(windows) == 1
+    assert not windows[0].mask[ring].any()
+    assert windows[0].mask[glass].mean() > 0.99
+    _, grey_only = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    assert grey_only[0].mask[ring].mean() > 0.9  # without colour the ring cannot be told apart
+
+
+def test_window_grows_over_glass_given_to_the_wall() -> None:
+    """Light panes the segmentation merged into the wall join the window by their chroma."""
+    grey, elements, _, _ = _window()
+    rows, cols = _window_box()
+    glass = np.zeros(grey.shape, dtype=bool)
+    glass[rows, cols] = True
+    right = glass.copy()
+    right[:, : cols.start + round(35 * GRID)] = False  # within the 6 mm a window may grow
+    elements[right] = 0
+    _, before = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    assert not before[0].mask[right].any()
+    _, after = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID, _wall_chroma(elements, glass))
+    assert after[0].mask[right].mean() > 0.95
+    assert not after[0].mask[~ndimage.binary_dilation(glass, iterations=2)].any()
+
+
+def test_a_few_crossing_strokes_are_no_window() -> None:
+    """Three bars each way (a badge, a sign) is too few: a window has a longer run of panes."""
+    grey = np.full((round(60 * GRID), round(60 * GRID)), 0.75)
+    elements = np.zeros(grey.shape, dtype=np.intp)
+    inside = (slice(round(10 * GRID), round(50 * GRID)),) * 2
+    elements[inside] = 1
+    grey[inside] = 0.35
+    for k in (1, 2, 3):
+        at = round((10 + 10 * k) * GRID)
+        grey[inside[0], at - 1 : at + 2] = 0.9
+        grey[at - 1 : at + 2, inside[1]] = 0.9
+    bars, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    assert bars == []
+    assert windows == []
 
 
 def test_small_elements_are_skipped() -> None:
@@ -195,6 +282,41 @@ def test_regions_draws_dark_bars() -> None:
         < 3.0
     ]
     assert len(long_vertical) >= len(xs) - 1
+
+
+def _closed_strokes(strokes: list) -> list:
+    return [
+        stroke
+        for stroke in strokes
+        if stroke.length > 100 * GRID and np.allclose(stroke.coords[0], stroke.coords[-1])
+    ]
+
+
+def test_regions_draws_the_window_frame() -> None:
+    grey, _, _, _ = _window(pane=0.45, bar=0.1)
+    image = _photo(grey)
+    settings = {"colour": "", "seed": 3, "lines": False}
+    frames = _closed_strokes(regions_strokes(image, RegionsSettings(**settings), GRID, 0.3))
+    assert len(frames) == 1
+    xs, ys = np.asarray(frames[0].coords).T
+    rows, cols = _window_box()
+    assert abs(xs.min() - cols.start) < 2.0 and abs(xs.max() - cols.stop) < 2.0
+    assert abs(ys.min() - rows.start) < 2.0 and abs(ys.max() - rows.stop) < 2.0
+    without = regions_strokes(image, RegionsSettings(**settings, frames=False), GRID, 0.3)
+    assert _closed_strokes(without) == []
+
+
+def test_split_by_windows() -> None:
+    parts = np.array([[0, 0, 1, 1], [0, 0, 1, 1]], dtype=np.intp)
+    mask = np.array([[False, True, True, False], [False, True, True, False]])
+    split, pane_of = _split_by_windows(parts, [Window(mask, 30.0)])
+    assert int(split.max()) + 1 == 4
+    assert len({int(v) for v in split[mask]}) == 2
+    assert sorted(pane_of) == [-1, -1, 0, 0]
+    assert all(pane_of[int(v)] == 0 for v in split[mask])
+    same, none = _split_by_windows(parts, [])
+    assert same is parts
+    assert none == [-1, -1]
 
 
 def test_thin_settings_validated() -> None:
