@@ -448,7 +448,7 @@ by default. About 1 s more on an A4 page.
 - `-s smooth=1.5`: more parts count as calm (bigger calm areas).
 - `-s direction=1.5`: more parts use their own edge direction (fewer free angles).
 - `-s scribble=false`: hatch textured parts too.
-- `-s thin=0`: no window bars or frames; `-s thin_contrast=0.025` finds fainter bars (and more false ones); `-s frames=false`: bars without the solid frame band.
+- `-s thin=0`: no window bars or frames; `-s thin_contrast=0.025` finds fainter bars (and more false ones); `-s frames=false`: bars without the solid frame band; `-s frame_width=0`: the old single-line frame.
 - `-s treatments=busy=flow_hatch,smooth=stipple`: hand parts of one kind to another style (#279) —
   busy texture (fur, foliage) drawn with curved `flow_hatch` lines instead of a scribble, calm areas
   (sky, soft backgrounds) dotted with `stipple` instead of calm hatching. Values are

@@ -71,7 +71,7 @@ _WALL_CHROMA = 8.0
 _GROW_MM = 6.0
 """How far a window may grow over pixels of its own chroma."""
 _GROW_BAR_MM = 2.0
-"""How far past its outermost bars a grown window may reach (#302)."""
+"""How far past its outermost bars a grown window may reach sideways or below (#302)."""
 _SPUR_MM = 1.5
 """Radius of the opening that takes thin spurs (a pipe, a gap) off a window's area."""
 _MIN_ELEMENT_MM2 = 80.0
@@ -554,22 +554,24 @@ def _grow(
     )
     # A vent box or railing beside the window can share the glass's chroma and
     # be grown over; the bars found first span the glass, so growth may reach
-    # only a little past them (#302). On the cathedral this cuts the two leaks
-    # (39 and 65 mm2 past the bars) and nothing elsewhere.
+    # only a little past them sideways and below (#302). Above the bars it may
+    # reach the full growth distance: the vertical bars stop below the arch,
+    # and clipping there flattened the arch tops. The seed itself is always
+    # kept; the box limits only what grows.
     bars = grid_found[1]
     points = [point for bar in bars for point in (bar.start, bar.end)]
-    margin = round(_GROW_BAR_MM * maps.grid)
+    side = round(_GROW_BAR_MM * maps.grid)
     reach_box = np.zeros(filled.shape, dtype=bool)
-    top = max(0, int(min(y for _, y in points)) - margin - int(outer[0].start or 0))
+    top = max(0, int(min(y for _, y in points)) - reach - int(outer[0].start or 0))
     bottom = min(
-        filled.shape[0], int(max(y for _, y in points)) + margin + 1 - int(outer[0].start or 0)
+        filled.shape[0], int(max(y for _, y in points)) + side + 1 - int(outer[0].start or 0)
     )
-    left = max(0, int(min(x for x, _ in points)) - margin - int(outer[1].start or 0))
+    left = max(0, int(min(x for x, _ in points)) - side - int(outer[1].start or 0))
     right = min(
-        filled.shape[1], int(max(x for x, _ in points)) + margin + 1 - int(outer[1].start or 0)
+        filled.shape[1], int(max(x for x, _ in points)) + side + 1 - int(outer[1].start or 0)
     )
     reach_box[top:bottom, left:right] = True
-    grown = _without_spurs(filled & reach_box, maps.grid)
+    grown = _without_spurs(seed | (filled & reach_box), maps.grid)
     if grown.sum() <= seed.sum():
         return box, mask, grid_found
     again = _grid_in(outer, grown, maps)

@@ -161,8 +161,6 @@ _FRAME_SMOOTH_MM = 0.4
 """Smoothing of a window's outline (its frame line) along its length."""
 _FRAME_MIN_MM = 10.0
 """Shortest window outline drawn as a frame."""
-_FRAME_BAND_MM = 1.2
-"""Width of a window frame's solid band, drawn in pen-width passes (#302)."""
 
 PALETTE_ANGLE_STEP_DEG = 30.0
 """Degrees to rotate each part's hatch angle for each successive palette pen.
@@ -255,6 +253,9 @@ class RegionsSettings(BaseModel):
     frames : bool
         Draw the outline of each window found with ``thin`` as a line, its
         frame (#278). Default True.
+    frame_width : float
+        Width of the frame's solid band in millimetres (0 - 5), drawn in
+        pen-width passes (#302); 0 draws the single outline line. Default 1.2.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
         (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
@@ -300,6 +301,7 @@ class RegionsSettings(BaseModel):
     thin: float = Field(default=1.2, ge=0.0, le=5.0)
     thin_contrast: float = Field(default=0.04, gt=0.0, le=1.0)
     frames: bool = True
+    frame_width: float = Field(default=1.2, ge=0.0, le=5.0)
     treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
     angle_offset: float = 0.0
@@ -1298,12 +1300,23 @@ def _split_by_windows(
     return inverse.reshape(parts.shape).astype(np.intp), pane_of
 
 
-def _frame(window: NDArray[np.bool_], pen_width_mm: float) -> list[NDArray[np.float64]]:
+def _polygons(geometry: Polygon | MultiPolygon) -> list[Polygon]:
+    """Return the polygons of a shapely geometry (itself, its parts, or none)."""
+    if isinstance(geometry, Polygon):
+        return [] if geometry.is_empty else [geometry]
+    if isinstance(geometry, MultiPolygon):
+        return [part for part in geometry.geoms if not part.is_empty]
+    return []
+
+
+def _frame(
+    window: NDArray[np.bool_], pen_width_mm: float, band_mm: float
+) -> list[NDArray[np.float64]]:
     """Return the window's outline as a solid frame band, closed paths in grid (x, y).
 
-    The band (``_FRAME_BAND_MM`` wide) is drawn as the outline plus inner
-    outlines one pen width apart, so it plots solid like the frames in a
-    hand-inked drawing (#302) instead of a single hairline.
+    The band (``band_mm`` wide) is drawn as the outline plus inner outlines
+    one pen width apart, so it plots solid like the frames in a hand-inked
+    drawing (#302) instead of a single hairline; a band of 0 is one line.
     """
     contours = measure.find_contours(  # type: ignore[no-untyped-call]
         np.pad(window, 1).astype(np.float64), 0.5
@@ -1320,25 +1333,11 @@ def _frame(window: NDArray[np.bool_], pen_width_mm: float) -> list[NDArray[np.fl
         polygon = Polygon(loop)
         if not polygon.is_valid:
             polygon = polygon.buffer(0)
-        bases: list[Polygon]
-        if isinstance(polygon, Polygon):
-            bases = [polygon]
-        elif isinstance(polygon, MultiPolygon):
-            bases = list(polygon.geoms)
-        else:
-            bases = []
+        bases = _polygons(polygon)
         distance = pen_width_mm * _GRID
-        while distance < _FRAME_BAND_MM * _GRID:
+        while distance < band_mm * _GRID:
             for base in bases:
-                shrunk = base.buffer(-distance)
-                parts: list[Polygon]
-                if isinstance(shrunk, Polygon):
-                    parts = [shrunk]
-                elif isinstance(shrunk, MultiPolygon):
-                    parts = list(shrunk.geoms)
-                else:
-                    parts = []
-                for part in parts:
+                for part in _polygons(base.buffer(-distance)):
                     ring = np.asarray(part.exterior.coords, dtype=np.float64)
                     if path_length(ring) >= _FRAME_MIN_MM * _GRID:
                         frames.append(ring)
@@ -1449,7 +1448,11 @@ def regions_strokes(
     paths += treated
     paths += [np.array([bar.start, bar.end]) for bar in bars if not bar.light]
     if settings.frames:
-        paths += [frame for window in windows for frame in _frame(window.mask, pen_width_mm)]
+        paths += [
+            frame
+            for window in windows
+            for frame in _frame(window.mask, pen_width_mm, settings.frame_width)
+        ]
     if settings.lines:
         paths += _feature_lines(tone, settings)
 

@@ -205,18 +205,24 @@ def test_window_grows_over_glass_given_to_the_wall() -> None:
     glass[top:bottom, left:right_edge] = True
     strip = glass.copy()
     strip[:, : left + round(39 * GRID)] = False
+    # Glass above the first horizontal bar (at 7 mm here) given to the wall:
+    # growth may reach 6 mm above the bars, into the arch (#302 review).
+    topstrip = glass.copy()
+    topstrip[top + round(6 * GRID) :, :] = False
     patch = np.zeros(grey.shape, dtype=bool)
     patch[top:bottom, right_edge : right_edge + round(6 * GRID)] = True
     grey[patch] = 0.35
     elements = np.zeros(grey.shape, dtype=np.intp)
-    elements[glass & ~strip] = 1
+    elements[glass & ~strip & ~topstrip] = 1
     ab = np.zeros((*grey.shape, 2))
     ab[...] = (12.0, 10.0)
     ab[glass | patch] = (0.0, -10.0)
     _, before = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
     assert not before[0].mask[strip].any()
+    assert not before[0].mask[topstrip].any()
     _, after = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID, ab)
     assert after[0].mask[strip].mean() > 0.9
+    assert after[0].mask[topstrip].mean() > 0.5
     # Only the sliver within 2 mm past the bars (40-41 mm of the 40-46 mm patch).
     assert after[0].mask[patch].mean() < 0.3
     assert not after[0].mask[~ndimage.binary_dilation(glass | patch, iterations=2)].any()
@@ -353,8 +359,9 @@ def test_frame_is_a_solid_band() -> None:
     """The frame is the outline plus inner outlines one pen width apart (#302)."""
     mask = np.zeros((round(60 * GRID), round(40 * GRID)), dtype=bool)
     mask[round(10 * GRID) : round(50 * GRID), round(10 * GRID) : round(30 * GRID)] = True
-    rings = _frame(mask, 0.3)
+    rings = _frame(mask, 0.3, 1.2)
     assert len(rings) >= 3
+    assert len(_frame(mask, 0.3, 0.0)) == 1  # a zero band is the single outline line
     for ring in rings:
         assert np.allclose(ring[0], ring[-1])
     widths = [ring[:, 0].max() - ring[:, 0].min() for ring in rings]
