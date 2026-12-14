@@ -18,7 +18,9 @@ from penpath.core.drawing.pfm_regions import (
     PALETTE_ANGLE_STEP_DEG,
     RegionsSettings,
     _apply_treatments,
+    _course_angle,
     _covered,
+    _describe_parts,
     _draw_treatment,
     _hatch_paths,
     _parse_treatment_spec,
@@ -89,6 +91,51 @@ def test_levels_must_be_four_increasing_values_in_range(levels: tuple[float, ...
 def test_direction_below_one_is_rejected() -> None:
     with pytest.raises(ValidationError):
         RegionsSettings(direction=0.5)
+
+
+def _course_wall() -> tuple[NDArray[np.float64], NDArray[np.intp]]:
+    """Noisy grey with a lower part banded by courses and cut by pilasters (#276).
+
+    The courses every 12 grid pixels and four darker vertical pilasters vote
+    in the lower part's orientation histogram; the noise (the same in both
+    parts) flattens both histograms, leaving the lower part's horizontal
+    peak clear but below ``direction`` (measured 177.5 degrees at 1.67x).
+    """
+    rng = np.random.default_rng(7)
+    grey = 0.85 + rng.uniform(-0.18, 0.18, (400, 500))
+    lower = 0.75 + rng.uniform(-0.18, 0.18, (200, 500))
+    rows = (np.arange(200) % 12) < 2
+    lower[rows] -= 0.12
+    for x in np.linspace(60, 460, 4).astype(int):
+        lower[:, x : x + 8] -= 0.22
+    grey[200:] = lower
+    parts = np.zeros((400, 500), dtype=np.intp)
+    parts[200:] = 1
+    return np.clip(grey, 0.0, 1.0), parts
+
+
+def test_large_flat_part_keeps_its_horizontal_courses() -> None:
+    """A wall-like part keeps its weak horizontal peak instead of falling back (#276)."""
+    grey, parts = _course_wall()
+    described = _describe_parts(grey, 1.0 - grey, (parts, parts), RegionsSettings(colour=""))
+    assert described[1].kind == "hatch"
+    assert described[1].angle is not None
+    assert _gap(described[1].angle, 0.0) < 10.0
+    # The upper part's peak is weaker still (1.17x): it keeps falling back.
+    assert described[0].angle is None
+
+
+def test_course_angle_guards() -> None:
+    """Only a large, flat, low-texture hatch part keeps a horizontal peak (#276)."""
+    settings = RegionsSettings(colour="")
+    assert _course_angle(10.0, 1.7, 600.0, 0.02, 1.0, "hatch", settings) == 10.0
+    assert _course_angle(172.5, 1.7, 600.0, 0.02, 1.0, "hatch", settings) == 172.5
+    assert _course_angle(10.0, 1.7, 499.0, 0.02, 1.0, "hatch", settings) is None
+    assert _course_angle(10.0, 1.4, 600.0, 0.02, 1.0, "hatch", settings) is None
+    assert _course_angle(10.0, 1.7, 600.0, 0.02, 1.9, "hatch", settings) is None
+    assert _course_angle(10.0, 1.7, 600.0, 0.011, 1.0, "hatch", settings) is None
+    assert _course_angle(10.0, 1.7, 600.0, 0.02, 1.0, "scribble", settings) is None
+    assert _course_angle(45.0, 1.7, 600.0, 0.02, 1.0, "hatch", settings) is None
 
 
 def test_blank_image_draws_nothing() -> None:

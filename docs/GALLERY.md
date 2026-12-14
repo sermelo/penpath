@@ -414,9 +414,10 @@ touching calm parts of similar tone share one direction and one hatch
 phase, so a blurred background or a close-up face reads as a single calm
 surface instead of blotchy patches, while textured parts keep their own
 directions. The cat's face and background hatch one way now; its ears and
-fur are still scribbled. The direction is the part's strongest edges, not
-always the one an artist would pick: the cathedral's lower wall follows its
-vertical pilasters rather than its stone courses.
+fur are still scribbled. The direction is the part's strongest edges, with
+one exception: a large flat part whose own peak runs near-horizontal just
+below `direction` keeps it, so the cathedral's lower wall is hatched along
+its stone courses instead of following its pilasters (#276).
 
 Windows (#278): the thin bars of a window (mullions, glazing bars) are lost
 by the segmentation, which merges them into the panes. `regions` finds them
