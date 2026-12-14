@@ -82,7 +82,7 @@ def test_clip_around_points_removes_the_paper_disc() -> None:
     for part in clipped:
         for x, y in part.coords:
             distance = np.hypot(x - point.x, y - point.y)
-            assert distance >= point.radius_px + 0.35 * 5.0 - 1e-6
+            assert distance >= point.radius_px + 0.15 * 5.0 - 1e-6
 
 
 def test_marks_go_to_closest_palette_pen() -> None:
@@ -129,3 +129,37 @@ def test_convert_points_flag_and_unchanged_without_flag(tmp_path: Path) -> None:
     assert "--points" in bad.output
     root = ET.parse(marked).getroot()
     assert any("layer" in element.get("id", "") for element in root.iter())
+
+
+def test_large_skin_highlight_is_dropped_and_tiny_catchlight_kept() -> None:
+    image = Image.new("RGB", (240, 200), (170, 130, 105))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((30, 80, 38, 88), fill=(255, 240, 220))  # ~0.8 mm radius catchlight
+    draw.ellipse((150, 60, 166, 76), fill=(255, 255, 255))  # ~1.6 mm highlight
+    skin = np.ones((200, 240), dtype=bool)
+    points = detect_points(
+        image, PointSettings(max=10, catchlights=True, catchlight_radius=1.0), 5.0, skin=skin
+    )
+    assert len(points) == 1
+    assert points[0].radius_px / 5.0 <= 1.0
+    assert points[0].in_skin
+    assert point_marks(points, PointSettings(mark="star", catchlights=True), 5.0) == []
+
+
+def test_faint_light_print_is_rejected_by_minimum_contrast() -> None:
+    image = Image.new("RGB", (160, 120), (90, 90, 95))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((70, 50, 82, 62), fill=(130, 130, 135))  # ~0.17 contrast
+    assert detect_points(image, PointSettings(), 5.0) == []
+    found = detect_points(image, PointSettings(contrast=0.1), 5.0)
+    assert len(found) == 1
+
+
+def test_points_are_ranked_by_contrast_times_size_for_max() -> None:
+    image = Image.new("RGB", (260, 200), (30, 30, 35))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((30, 50, 40, 60), fill=(180, 180, 180))
+    draw.ellipse((150, 50, 168, 68), fill=(255, 255, 255))
+    points = detect_points(image, PointSettings(max=1), 5.0)
+    assert len(points) == 1
+    assert points[0].x > 100.0

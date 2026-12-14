@@ -177,16 +177,20 @@ class PointSettings(BaseModel):
         Radius of the clean paper disc and scale of the mark in millimetres.
         Default 1.5.
     max : int
-        Largest number of points kept (strongest first), >= 1. Default 80.
+        Largest number of points kept, >= 1. Points are ranked by
+        contrast x estimated radius (strongest and largest first). Default 80.
     min_radius : float
         Smallest point radius kept, in millimetres. Default 0.5.
     max_radius : float
         Largest point radius kept, in millimetres. Default 2.0.
     contrast : float
-        Minimum local lightness jump (top-hat response, 0 - 1). Default 0.25.
+        Minimum local lightness jump (0 - 1). Default 0.35; higher rejects
+        faint prints and highlights on light clothing.
     catchlights : bool
-        Leave points inside skin as clean paper only (no ring or star).
-        Default True.
+        Leave points inside skin as clean paper only (no ring or star), and
+        drop skin highlights larger than ``catchlight_radius``. Default True.
+    catchlight_radius : float
+        Largest skin highlight radius kept, in millimetres (0.2 - 5). Default 1.0.
     """
 
     mark: Literal["none", "ring", "star"] = "star"
@@ -194,8 +198,9 @@ class PointSettings(BaseModel):
     max: int = Field(default=80, ge=1, le=1000)
     min_radius: float = Field(default=0.5, ge=0.05, le=10.0)
     max_radius: float = Field(default=2.0, ge=0.1, le=20.0)
-    contrast: float = Field(default=0.25, ge=0.0, le=1.0)
+    contrast: float = Field(default=0.35, ge=0.0, le=1.0)
     catchlights: bool = True
+    catchlight_radius: float = Field(default=1.0, gt=0.0, le=5.0)
 
     def model_post_init(self, __context: object) -> None:
         """Require a non-empty radius range."""

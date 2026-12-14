@@ -107,10 +107,15 @@ of being hatched over or left as ragged white holes:
 penpath convert photo.jpg -o lights.svg --pfm flow_hatch --points mark=star,size=1.5,max=80
 ```
 
-Each small bright point gets a clean paper disc (`size` in mm), with a `star`,
-a tiny `ring`, or `none` (just the clean hole). Catchlights in skin stay clean
-paper with no star by default. With `--palette` the mark uses the pen closest
-to the light's colour. Without `--points` the drawing is unchanged.
+Each small bright point gets a clean paper disc capped to its measured size,
+with a `star`, a tiny `ring`, or `none` (just the clean hole). A point must be
+locally brighter than the ring around it on at least 7 of 8 sides, and `max`
+keeps the strongest contrast x size first. Catchlights in skin stay clean
+paper with no star by default; larger skin highlights are ignored. With
+`--palette` the mark uses the pen closest to the light's colour. Without
+`--points` the drawing is unchanged.
+
+![Christmas tree lights drawn as clean star marks](docs/images/gallery/lights_christmas_tree.png)
 
 ## Small photos: upscale first
 

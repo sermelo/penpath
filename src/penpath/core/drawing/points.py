@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy import ndimage  # type: ignore[import-untyped]
 from shapely import GeometryCollection, LineString, Point
 from shapely.geometry import MultiLineString, Polygon
 from shapely.geometry.base import BaseGeometry
@@ -127,10 +128,23 @@ def detect_points(
         contrast = float(inner.mean() - np.median(ring))
         if contrast < settings.contrast or float(inner.max()) < 0.45:
             continue
+        # A real light is darker on every side; a specular highlight on a
+        # gradient or print is not. Sample a ring at eight directions.
+        outer = max(2.0, radius * 2.5)
+        angles = np.arange(8, dtype=np.float64) * (math.pi / 4.0)
+        ring_r = np.clip(cy + outer * np.sin(angles), 0.0, height - 1.0)
+        ring_c = np.clip(cx + outer * np.cos(angles), 0.0, width - 1.0)
+        ring_dirs = ndimage.map_coordinates(lightness, [ring_r, ring_c], order=1, mode="nearest")
+        darker = ring_dirs < float(inner.mean()) - settings.contrast * 0.35
+        if int(darker.sum()) < 7:
+            continue
         rgb_patch = rgb[y0:y1, x0:x1][dist <= inner_r]
         mean_rgb = rgb_patch.mean(axis=0)
         pixel_row = min(height - 1, max(0, round(cy)))
         pixel_col = min(width - 1, max(0, round(cx)))
+        in_skin = bool(skin[pixel_row, pixel_col]) if skin is not None else False
+        if in_skin and settings.catchlights and radius / pixels_per_mm > settings.catchlight_radius:
+            continue
         points.append(
             BrightPoint(
                 x=cx,
@@ -138,7 +152,7 @@ def detect_points(
                 radius_px=radius,
                 contrast=contrast,
                 color_rgb=(float(mean_rgb[0]), float(mean_rgb[1]), float(mean_rgb[2])),
-                in_skin=bool(skin[pixel_row, pixel_col]) if skin is not None else False,
+                in_skin=in_skin,
             )
         )
     points.sort(key=lambda point: point.contrast * point.radius_px, reverse=True)
@@ -198,7 +212,7 @@ def _extract_lines(geometry: BaseGeometry | None) -> list[LineString]:
 def paper_discs(points: Sequence[BrightPoint], pixels_per_mm: float) -> list[Polygon]:
     """Clean-paper discs around points, in working-image pixels."""
     return [
-        Point(point.x, point.y).buffer(point.radius_px + 0.35 * pixels_per_mm) for point in points
+        Point(point.x, point.y).buffer(point.radius_px + 0.15 * pixels_per_mm) for point in points
     ]
 
 
