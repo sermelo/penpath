@@ -24,6 +24,7 @@ PEN = 0.3
 def _features(**overrides: float) -> TextureFeatures:
     defaults = {
         "coherence": 0.6,
+        "broad": 0.5,
         "dispersion": 0.3,
         "fine": 1.0,
         "coarse": 0.05,
@@ -35,8 +36,10 @@ def _features(**overrides: float) -> TextureFeatures:
 
 
 def test_rule_table_separates_textures() -> None:
-    assert classify_part(_features(coherence=0.7, peak=1.3), "hatch") == "flow"
-    assert classify_part(_features(coherence=0.25, fine=2.0), "hatch") == "grain"
+    assert classify_part(_features(coherence=0.7, broad=0.5, peak=1.3), "hatch") == "flow"
+    assert classify_part(_features(coherence=0.25, broad=0.2, fine=2.0), "hatch") == "grain"
+    assert classify_part(_features(coherence=0.55, broad=0.3, fine=1.4), "hatch") == "grain"
+    assert classify_part(_features(coherence=0.55, broad=0.3, fine=0.5), "hatch") == "grain"
     assert classify_part(_features(peak=4.0, dispersion=0.8), "hatch") == "regular"
     assert classify_part(_features(edge=0.002), "hatch") == "smooth"
     assert classify_part(_features(), "solid") == "detail"
@@ -54,7 +57,7 @@ def test_style_mapping_only_overrides_flow_and_grain() -> None:
     assert style_for_texture("flow") == "flow_hatch"
     assert style_for_texture("grain") == "stipple"
     assert style_for_texture("regular") is None
-    assert style_for_texture("smooth") is None
+    assert style_for_texture("smooth") == "stipple"
     assert style_for_texture("detail") is None
     assert set(TEXTURE_CLASSES) == {"flow", "grain", "regular", "smooth", "detail"}
 
@@ -135,6 +138,12 @@ def test_debug_texture_map_writes_coloured_png(tmp_path: Path) -> None:
         array = np.asarray(opened.convert("RGB"))
     assert array.shape[:2] == (120, 120)
     assert len({tuple(colour) for colour in array.reshape(-1, 3).tolist()}) >= 2
+    csv_path = debug.with_suffix(".csv")
+    assert csv_path.is_file()
+    text = csv_path.read_text(encoding="utf-8")
+    assert "broad_coherence" in text.splitlines()[0]
+    assert "texture" in text.splitlines()[0]
+    assert len(text.splitlines()) > 1
 
 
 def test_texture_map_rgb_uses_class_colours() -> None:

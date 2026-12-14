@@ -466,16 +466,20 @@ penpath convert photo.jpg -o regions.svg --pfm regions -s auto_style=true
 penpath convert photo.jpg -o regions.svg --pfm regions \
   -s auto_style=true -s debug_map=textures.png
 
-`auto_style` measures each part's structure-tensor coherence and orientation
-dispersion, fine/coarse gradient energy and orientation-histogram peak:
-flowing oriented texture (fur, feathers, water) is drawn with `flow_hatch`,
-isotropic fine grain (sand, gravel, foliage) with `stipple`, and straight
-regular structure (brick courses, window grids, planks), smooth gradients and
+`auto_style` measures each part's structure-tensor coherence at local and
+broader scales, orientation dispersion, fine/coarse gradient energy and
+orientation-histogram peak: flowing oriented texture that stays coherent at a
+broader scale (fur, feathers, water) is drawn with `flow_hatch`; isotropic fine
+grain (sand, gravel, foliage needles) and smooth calm areas are drawn with
+`stipple`; straight regular structure (brick courses, window grids, planks) and
 small dark detail keep their normal `regions` drawing (straight parts still
-hatch along their courses). Explicit `treatments` always win over `auto_style`.
+hatch along their courses). Explicit `treatments` always win over `auto_style`,
+and a `skin` kind from `--skin` keeps its calm drawing over `auto_style`.
 `debug_map=PATH` writes a PNG colouring each part by detected class (flow red,
-grain yellow, regular blue, smooth green, detail dark). Default
-`auto_style=false` leaves output unchanged.
+grain yellow, regular blue, smooth green, detail dark) and a sidecar CSV;
+`debug_csv=PATH` writes per-part features (`coherence`, `broad_coherence`,
+`dispersion`, `fine`, `coarse`, `edge`, `peak`, angle and class) for tuning.
+Default `auto_style=false` leaves output unchanged.
 
 # Engraving-style cross-hatching; a white background stays paper
 penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s skin=auto

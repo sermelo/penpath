@@ -82,6 +82,7 @@ from __future__ import annotations
 import inspect as _inspect
 import math
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -104,7 +105,12 @@ from penpath.core.drawing.feature_lines import (
     xdog_mask,
 )
 from penpath.core.drawing.regions import split_by_mask
-from penpath.core.drawing.texture import classify_textures, style_for_texture, texture_map_rgb
+from penpath.core.drawing.texture import (
+    classify_textures,
+    style_for_texture,
+    texture_csv_rows,
+    texture_map_rgb,
+)
 from penpath.core.drawing.thin_lines import ThinLine, Window, carve_mask, find_thin_lines
 
 if TYPE_CHECKING:
@@ -268,6 +274,11 @@ class RegionsSettings(BaseModel):
         Path to write a PNG map of the detected texture class per part (flow
         red, grain yellow, regular blue, smooth green, detail dark). Empty
         (the default) writes nothing.
+    debug_csv : str
+        Path to write per-part debug features and chosen texture class as CSV
+        (part, area_mm2, tone, kind, texture, angle_deg, coherence,
+        broad_coherence, dispersion, fine, coarse, edge, peak). When empty and
+        ``debug_map`` is set, a CSV sidecar next to the map is written.
     treatments : dict[str, str]
         Hand parts of one kind to another PFM (#279): each key is a kind
         (``hatch``, ``solid``, ``blank``, ``busy`` or its other name
@@ -316,6 +327,7 @@ class RegionsSettings(BaseModel):
     frame_width: float = Field(default=1.2, ge=0.0, le=5.0)
     auto_style: bool = False
     debug_map: str = ""
+    debug_csv: str = ""
     treatments: dict[str, str] = Field(default_factory=dict)
     seed: int | None = None
     angle_offset: float = 0.0
@@ -1126,6 +1138,10 @@ def _part_treatment_spec(settings: RegionsSettings, part: _Part) -> str | None:
     """Treatment spec for one part: explicit kind wins, then automatic texture style."""
     kind = _treatment_kind(part)
     spec = _treatment_spec(settings, kind)
+    if kind == "skin":
+        # Skin parts keep their calm own drawing unless skin=... is explicit;
+        # auto_style must not turn them into stipple (#296/#304).
+        return spec
     if spec is None and kind == "smooth":
         spec = _treatment_spec(settings, "hatch")
     if spec is None and settings.auto_style:
@@ -1391,6 +1407,40 @@ def _hatch_panes(described: list[_Part], pane_angles: list[float | None]) -> Non
         part.angle = angle
 
 
+def _write_texture_debug(
+    settings: RegionsSettings,
+    described: list[_Part],
+    classes: list[str],
+    features: Sequence[object],
+    parts: NDArray[np.intp],
+    image: Image.Image,
+) -> None:
+    """Write the debug class map PNG and/or per-part CSV."""
+    import csv as _csv
+
+    from PIL import Image as PILImage
+
+    if settings.debug_map:
+        debug_path = Path(settings.debug_map)
+        debug_path.parent.mkdir(parents=True, exist_ok=True)
+        debug_rgb = texture_map_rgb(parts, classes)
+        debug_image = PILImage.fromarray(debug_rgb).resize(
+            (image.width, image.height), PILImage.Resampling.NEAREST
+        )
+        debug_image.save(debug_path)
+    csv_path = settings.debug_csv
+    if not csv_path and settings.debug_map:
+        csv_path = str(Path(settings.debug_map).with_suffix(".csv"))
+    if csv_path:
+        target = Path(csv_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        rows = texture_csv_rows(classes, features, described)  # type: ignore[arg-type]
+        with target.open("w", newline="", encoding="utf-8") as stream:
+            writer = _csv.DictWriter(stream, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+
+
 def regions_strokes(
     image: Image.Image,
     settings: RegionsSettings,
@@ -1457,8 +1507,8 @@ def regions_strokes(
             carved = carve_mask(bars, grey.shape, max(pen_width_mm, _BAR_GAP_MM / 2.0) * _GRID)
         parts, pane_of = _split_by_windows(parts, windows)
     described = _describe_parts(grey, tone, (elements, parts), settings, depth)
-    if settings.auto_style or settings.debug_map:
-        classes, _features = classify_textures(
+    if settings.auto_style or settings.debug_map or settings.debug_csv:
+        classes, features = classify_textures(
             grey,
             parts,
             [part.kind for part in described],
@@ -1467,15 +1517,12 @@ def regions_strokes(
         )
         for part, texture in zip(described, classes, strict=True):
             part.texture = texture
-            part.style = style_for_texture(texture) if settings.auto_style else None
-        if settings.debug_map:
-            debug_path = Path(settings.debug_map)
-            debug_path.parent.mkdir(parents=True, exist_ok=True)
-            debug_rgb = texture_map_rgb(parts, classes)
-            debug_image = PILImage.fromarray(debug_rgb).resize(
-                (image.width, image.height), PILImage.Resampling.NEAREST
+            part.style = (
+                style_for_texture(texture)
+                if settings.auto_style and part.kind in {"hatch", "scribble"}
+                else None
             )
-            debug_image.save(debug_path)
+        _write_texture_debug(settings, described, classes, features, parts, image)
     assign_angles(described, _adjacency(parts, len(described)), settings.depth_merge)
     if windows:
         _hatch_panes(described, [windows[k].angle if k >= 0 else None for k in pane_of])

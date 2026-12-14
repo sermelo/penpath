@@ -32,9 +32,10 @@ TEXTURE_CLASSES = ("flow", "grain", "regular", "smooth", "detail")
 TEXTURE_STYLES: dict[str, str] = {
     "flow": "flow_hatch",
     "grain": "stipple",
+    "smooth": "stipple",
 }
-"""Default style for a detected texture; regular, smooth and detail keep their
-own regions drawing (which already aligns hatch to straight courses)."""
+"""Default style for a detected texture; regular and detail keep their own
+regions drawing (which already aligns hatch to straight courses)."""
 
 TEXTURE_COLORS: dict[str, tuple[int, int, int]] = {
     "flow": (230, 80, 50),
@@ -50,6 +51,7 @@ class TextureFeatures:
     """Measurements of one part's texture."""
 
     coherence: float
+    broad: float
     dispersion: float
     fine: float
     coarse: float
@@ -61,6 +63,7 @@ class TextureFeatures:
 class _Fields:
     blurred: NDArray[np.float64]
     coherence: NDArray[np.float64]
+    broad: NDArray[np.float64]
     angle: NDArray[np.float64]
     weight: NDArray[np.float64]
     fine: NDArray[np.float64]
@@ -78,6 +81,15 @@ def _fields(grey: NDArray[np.float64]) -> _Fields:
     trace = jxx + jyy
     diff = np.hypot(jxx - jyy, 2.0 * jxy)
     coherence = np.where(trace > 1e-12, diff / np.maximum(trace, 1e-12), 0.0)
+    bxx = ndimage.gaussian_filter(gx * gx, 1.5 * _GRID)
+    byy = ndimage.gaussian_filter(gy * gy, 1.5 * _GRID)
+    bxy = ndimage.gaussian_filter(gx * gy, 1.5 * _GRID)
+    btrace = bxx + byy
+    broad = np.where(
+        btrace > 1e-12,
+        np.hypot(bxx - byy, 2.0 * bxy) / np.maximum(btrace, 1e-12),
+        0.0,
+    )
     angle = np.arctan2(gy, gx)
     bins = ((np.degrees(angle) % 180.0) * _BINS / 180.0).astype(np.intp) % _BINS
     fy, fx = np.gradient(ndimage.gaussian_filter(grey, _TEXTURE_BLUR_MM[0] * _GRID))
@@ -85,7 +97,7 @@ def _fields(grey: NDArray[np.float64]) -> _Fields:
     fine = fine / (float(np.median(fine)) + 1e-9)
     cy, cx = np.gradient(ndimage.gaussian_filter(grey, 0.8 * _GRID))
     coarse = np.hypot(cx, cy)
-    return _Fields(blurred, coherence, angle, weight, fine, coarse, bins)
+    return _Fields(blurred, coherence, broad, angle, weight, fine, coarse, bins)
 
 
 def part_features(
@@ -95,8 +107,9 @@ def part_features(
 ) -> TextureFeatures:
     """Measure texture features of one part (mask and box on the grid)."""
     if not mask.any():
-        return TextureFeatures(0.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+        return TextureFeatures(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0)
     coh = float(fields.coherence[box][mask].mean())
+    broad = float(fields.broad[box][mask].mean())
     edge = float(fields.weight[box][mask].mean())
     fine = float(fields.fine[box][mask].mean())
     coarse = float(fields.coarse[box][mask].mean())
@@ -107,7 +120,7 @@ def part_features(
     hist = np.bincount(fields.bins[box][mask], weights=weights, minlength=_BINS)
     hist = ndimage.gaussian_filter1d(hist, 1.0, mode="wrap")
     peak = float(hist.max() / hist.mean()) if hist.mean() > 1e-12 else 1.0
-    return TextureFeatures(coh, dispersion, fine, coarse, edge, peak)
+    return TextureFeatures(coh, broad, dispersion, fine, coarse, edge, peak)
 
 
 def classify_part(
@@ -122,7 +135,7 @@ def classify_part(
     if kind in {"solid", "blank"}:
         return "detail" if kind == "solid" else "smooth"
     if kind == "scribble":
-        return "flow" if features.coherence >= 0.42 else "grain"
+        return "flow" if features.coherence >= 0.42 and features.broad >= 0.38 else "grain"
     if kind == "smooth" or features.edge < edge_ref or features.fine < 0.45:
         return "smooth"
     # A large flat part whose strongest direction is near horizontal keeps its
@@ -137,11 +150,12 @@ def classify_part(
         or (features.coherence >= 0.5 and features.peak >= 2.0 and features.fine < 1.5)
     ):
         return "regular"
-    # Strong local direction that bends across the part: fur, feathers, water.
-    if features.coherence >= 0.42:
+    # Strong local direction that stays coherent at a broader scale and bends
+    # across the part: fur, feathers, water. Short random needles and fine
+    # grain lose coherence at the broader scale and fall through to grain.
+    if features.coherence >= 0.42 and features.broad >= 0.38:
         return "flow"
-    # No clear local direction and strong fine grain: sand, gravel, foliage.
-    if features.fine >= 0.9:
+    if features.fine >= 0.9 or features.broad < 0.38:
         return "grain"
     return "smooth"
 
@@ -163,7 +177,7 @@ def classify_textures(
     for index, box in enumerate(ndimage.find_objects(parts + 1)):
         if index >= count or box is None:
             classes.append("smooth")
-            features.append(TextureFeatures(0.0, 0.0, 0.0, 0.0, 0.0, 1.0))
+            features.append(TextureFeatures(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0))
             continue
         mask = parts[box] == index
         measured = part_features(fields, mask, box)
@@ -203,5 +217,39 @@ __all__ = [
     "classify_textures",
     "part_features",
     "style_for_texture",
+    "texture_csv_rows",
     "texture_map_rgb",
 ]
+
+
+def texture_csv_rows(
+    classes: list[str],
+    features: list[TextureFeatures],
+    described: list[object],
+) -> list[dict[str, object]]:
+    """Rows of per-part debug measurements (one dict per part)."""
+    rows: list[dict[str, object]] = []
+    for index, (texture, measured) in enumerate(zip(classes, features, strict=True)):
+        part = described[index] if index < len(described) else None
+        rows.append(
+            {
+                "part": index,
+                "area_mm2": round(float(getattr(part, "area", 0.0)), 2),
+                "tone": round(float(getattr(part, "tone", 0.0)), 4),
+                "kind": str(getattr(part, "kind", "")),
+                "texture": texture,
+                "angle_deg": (
+                    round(float(angle), 1)
+                    if (angle := getattr(part, "angle", None)) is not None
+                    else ""
+                ),
+                "coherence": round(measured.coherence, 4),
+                "broad_coherence": round(measured.broad, 4),
+                "dispersion": round(measured.dispersion, 4),
+                "fine": round(measured.fine, 4),
+                "coarse": round(measured.coarse, 4),
+                "edge": round(measured.edge, 4),
+                "peak": round(measured.peak, 4),
+            }
+        )
+    return rows
