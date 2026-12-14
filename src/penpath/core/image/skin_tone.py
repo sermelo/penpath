@@ -86,11 +86,22 @@ def lift_skin_image(
     skin: NDArray[np.bool_],
     skin_share: float = 0.15,
     skin_island_px: float = 0.0,
+    edge_ramp_px: float = 0.0,
 ) -> Image.Image:
-    """Apply :func:`lift_skin_darkness` to a PIL image, returning an ``L`` image."""
+    """Apply :func:`lift_skin_darkness` to a PIL image, returning an ``L`` image.
+
+    With ``edge_ramp_px`` > 0 the lifting fades over that Gaussian sigma around
+    the mask edge, so the hatch thins out gradually instead of stopping at a
+    hard cut-out line.
+    """
     grey = np.asarray(image.convert("L"), dtype=np.float64) / 255.0
     darkness = 1.0 - grey
     lifted = lift_skin_darkness(darkness, skin, skin_share, skin_island_px)
+    if edge_ramp_px > 0.0 and skin.any():
+        weight = ndimage.gaussian_filter(skin.astype(np.float64), sigma=edge_ramp_px)
+        weight = np.clip(weight, 0.0, 1.0)
+        target = np.where(skin, lifted, _LIGHT_DARKNESS)
+        lifted = darkness * (1.0 - weight) + target * weight
     return Image.fromarray(np.clip(np.rint((1.0 - lifted) * 255.0), 0, 255).astype(np.uint8))
 
 

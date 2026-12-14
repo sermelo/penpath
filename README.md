@@ -109,9 +109,15 @@ penpath convert face.jpg -o face.svg --pfm flow_hatch --skin auto
 
 Only the darkest `--skin-share` (default `0.15`) of each skin patch gets ink;
 the rest is lifted towards paper, and eyes and mouths are drawn as fine feature
-lines on top. Smaller skin-sized patches than `--skin-island` are ignored. Use
-`--skin path/to/mask.png` to supply your own mask (white = skin), or
-`--skin off` (the default) to leave the photo untouched.
+lines on top (including in `regions`, where skin parts also become a calm
+`skin` kind). The lift fades over a short tone ramp at the mask edge so the
+face does not look pasted on. Smaller skin-sized patches than `--skin-island`
+are ignored. Use `--skin path/to/mask.png` to supply your own mask
+(white = skin), or `--skin off` (the default) to leave the photo untouched.
+
+| Without `--skin` | With `--skin auto` |
+|:---:|:---:|
+| ![flow_hatch portrait before skin handling](docs/images/gallery/skin_face_flow_hatch_before.png) | ![flow_hatch portrait with light skin and feature lines](docs/images/gallery/skin_face_flow_hatch_after.png) |
 
 ## Small photos: upscale first
 

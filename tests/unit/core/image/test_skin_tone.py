@@ -49,3 +49,15 @@ def test_skin_feature_lines_find_eye_and_mouth() -> None:
     lines = skin_feature_lines(image, skin, pixels_per_mm=2.0)
     assert lines
     assert all(line.length > 0 for line in lines)
+
+
+def test_lift_skin_image_edge_ramp_blends_the_mask_boundary() -> None:
+    image = Image.new("L", (80, 80), 80)
+    skin = np.zeros((80, 80), dtype=bool)
+    skin[20:60, 20:60] = True
+    hard = np.asarray(lift_skin_image(image, skin, skin_share=0.15))
+    soft = np.asarray(lift_skin_image(image, skin, skin_share=0.15, edge_ramp_px=2.0))
+    assert soft[40, 40] > 180
+    assert soft[40, 19] > 80  # just outside the mask gets partial lifting
+    assert soft[40, 5] == 80  # far from the edge is unchanged
+    assert int(soft[40, 20]) != int(hard[40, 20])

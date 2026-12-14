@@ -852,7 +852,13 @@ def _generate_lines(
         mask = load_skin(project.image.skin, filtered_by_pen[0].size)
         island_px = project.image.skin_island * pixels_per_mm**2
         filtered_by_pen = [
-            lift_skin_image(img, mask, project.image.skin_share, island_px)
+            lift_skin_image(
+                img,
+                mask,
+                project.image.skin_share,
+                island_px,
+                edge_ramp_px=0.5 * pixels_per_mm,
+            )
             for img in filtered_by_pen
         ]
     if not _uses_regions(project) or not filtered_by_pen:
@@ -1082,7 +1088,7 @@ def draw_project(
     if (
         project.image.skin
         and project.image.skin_lines
-        and project.pfm.pfm_type in {"hatch", "patch_hatch", "flow_hatch"}
+        and project.pfm.pfm_type in {"hatch", "patch_hatch", "flow_hatch", "regions"}
         and lines_by_pen
     ):
         from penpath.core.image.skin import load_skin
