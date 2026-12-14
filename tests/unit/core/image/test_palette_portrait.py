@@ -40,10 +40,25 @@ def test_palette_skin_keeps_brown_and_black_off_the_face() -> None:
         pink = channels["stabilo_88_pink"]
         assert np.all(brown[skin] == 255)
         assert np.all(black[skin] == 255)
+        assert np.all(channels["stabilo_88_red"][skin] == 255)
         assert int(np.count_nonzero(pink[skin] < 255)) < int(skin.sum()) * 0.2
         # The red coat outside the skin still has colour coverage.
         coat = ~skin & (np.arange(image.height)[:, None] > 210)
         assert np.any(channels["stabilo_88_red"][coat] < 255)
+
+
+def test_palette_skin_stays_paper_without_a_light_warm_pen(tmp_path: Path) -> None:
+    from penpath.core.models import Pen
+
+    image = _face()
+    skin = skin_mask(image)
+    pens = [
+        Pen(name="red", width_mm=0.4, color="#E4002B"),
+        Pen(name="brown", width_mm=0.4, color="#7A4B23"),
+        Pen(name="black", width_mm=0.4, color="#000000"),
+    ]
+    channels = {pen.name: np.asarray(layer) for pen, layer in separate_palette(image, pens, "mix")}
+    assert all(np.all(channel[skin] == 255) for channel in channels.values())
 
 
 def test_palette_skin_split_does_not_touch_colour_chart() -> None:
@@ -59,7 +74,7 @@ def test_smooth_key_layer_rounds_polygons() -> None:
     image = Image.new("L", (180, 180), 255)
     ImageDraw.Draw(image).ellipse((40, 40, 140, 140), fill=0)
     sharp = key_layer_strokes(image)
-    smooth = key_layer_strokes(image, smooth=True)
+    smooth = key_layer_strokes(image, smooth=True, pixels_per_mm=5.0)
     assert sharp and smooth
     assert [line.wkt for line in sharp] != [line.wkt for line in smooth]
     assert all(line.is_valid and line.length > 0 for line in smooth)
@@ -81,8 +96,9 @@ def test_soft_background_keeps_colour_layer_with_palette(tmp_path: Path) -> None
         [
             "convert", str(source), str(output), "--pfm", "hatch",
             "--max-resolution", "100", "--no-vpype", "--no-auto-equalize",
-            "--no-auto-orient", "--palette", "green=0.4,#00963E;black=0.4,#000000",
-            "-f", f"soft_background:mask={mask},strength=0.9,blur=2",
+            "--no-auto-orient", "--palette",
+            "green=0.4,#00963E;brown=0.4,#7A4B23;black=0.4,#000000",
+            "-f", f"soft_background:mask={mask},strength=0.6,contrast=0.5,blur=2",
             "--no-background", "--quiet",
         ],
     )  # fmt: skip
@@ -96,3 +112,4 @@ def test_soft_background_keeps_colour_layer_with_palette(tmp_path: Path) -> None
         if group.get(ink + "groupmode") == "layer"
     }
     assert counts.get("green", 0) > 0, counts
+    assert counts.get("green", 0) > counts.get("brown", 0), counts

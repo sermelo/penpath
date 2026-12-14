@@ -213,10 +213,12 @@ Use the built-in Stabilo Point 88 set or list your own pens inline
 [gallery](docs/GALLERY.md#colour) shows the result.
 
 Portraits are handled with care: skin detected by colour is kept mostly as
-paper with only a light warm pen in the shadows (never brown or black
-hatching), the black key layer follows faces with smoothly rounded outlines,
-and `soft_background` lightens each colour layer before separation so a
-softened background keeps its colour instead of becoming black outlines only.
+paper with only a light warm pen (Lab lightness >= 65, such as pink or light
+orange) in the shadows, never brown, bright red or black; if the palette has no
+such pen, skin stays paper. The black key layer uses the smooth XDoG
+feature-line tracer on faces, and `soft_background` blurs and lightens in CIE
+Lab before separation so a softened green tree stays green instead of drifting
+to brown or fading to black outlines only.
 
 ## Check it before you plot
 

@@ -250,7 +250,7 @@ def _warm_pen_index(pens: list[Pen]) -> int | None:
         lab = rgb2lab(rgb.reshape(1, 1, 3))[0, 0]
         lightness, a, b = (float(lab[0]), float(lab[1]), float(lab[2]))
         hue = np.degrees(np.arctan2(b, a)) % 360.0
-        warm = (hue <= 95.0 or hue >= 345.0) and lightness >= 45.0 and a > 5.0
+        warm = (hue <= 95.0 or hue >= 345.0) and 65.0 <= lightness <= 85.0 and a > 5.0
         if warm and (best is None or lightness > best[0]):
             best = (lightness, index)
     return best[1] if best is not None else None
@@ -272,8 +272,6 @@ def _apply_skin_policy(
     if not skin.any() or skin.mean() < _SKIN_MIN_SHARE:
         return coverage
     warm = _warm_pen_index(pens)
-    if warm is None:
-        return coverage
     rgb = np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0
     luma = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
     darkness = 1.0 - luma
@@ -297,7 +295,7 @@ def _apply_skin_policy(
         cut = 1.0 - _SKIN_SHARE
         shadow = ranks >= cut
         out[patch] = 0.0
-        if shadow.any():
+        if shadow.any() and warm is not None:
             shadow_rows = rows[shadow]
             shadow_cols = cols[shadow]
             strength = (ranks[shadow] - cut) / _SKIN_SHARE

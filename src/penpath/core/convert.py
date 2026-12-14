@@ -503,6 +503,7 @@ def _apply_passes(
     pens: list[Pen],
     flags: _PipelineFlags,
     report: Reporter,
+    pixels_per_mm: float | None = None,
 ) -> tuple[Image.Image, list[LineString]]:
     """Equalize, mask, boost saturation and trace key edges before separation."""
     working_image = image
@@ -550,7 +551,12 @@ def _apply_passes(
     if flags.use_key_layer:
         report.start("Tracing key edges")
         if flags.use_palette and _has_portrait_skin(working_image):
-            key_lines = key_layer_strokes(working_image, project.image.outline_method, smooth=True)
+            key_lines = key_layer_strokes(
+                working_image,
+                project.image.outline_method,
+                smooth=True,
+                pixels_per_mm=pixels_per_mm,
+            )
         else:
             key_lines = key_layer_strokes(working_image, project.image.outline_method)
         report.finish()
@@ -593,8 +599,11 @@ def _separate_and_filter(
             if step.enabled and step.name == "soft_background"
         ]
         if early_indices:
-            early = FilterPipeline(steps=[pipeline.steps[index] for index in early_indices])
-            working_image = early.apply(working_image)
+            from penpath.core.image.filters import soft_background
+
+            for index in early_indices:
+                step = pipeline.steps[index]
+                working_image = soft_background(working_image, **step.kwargs, palette_mode=True)
             remaining = [
                 step for index, step in enumerate(pipeline.steps) if index not in early_indices
             ]
@@ -1075,7 +1084,15 @@ def draw_project(
     drawing_pens = _region_pens(project)
     flags = _pipeline_flags(project)
     setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)
-    working_image, key_lines = _apply_passes(setup.working_image, project, pens, flags, report)
+    setup_pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
+    working_image, key_lines = _apply_passes(
+        setup.working_image,
+        project,
+        pens,
+        flags,
+        report,
+        setup_pixels_per_mm,
+    )
     filtered_by_pen = _separate_and_filter(working_image, pens, project, report)
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
     pens, lines_by_pen = _order_pens_and_merge_key(drawing_pens, lines_by_pen, key_lines, flags)
