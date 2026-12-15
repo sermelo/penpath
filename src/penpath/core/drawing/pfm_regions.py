@@ -1569,7 +1569,6 @@ def regions_strokes(
 
         skin = load_skin(settings.skin, size)
     described = _describe_parts(grey, tone, (elements, parts), settings, depth, skin)
-    described = _describe_parts(grey, tone, (elements, parts), settings, depth)
     if settings.auto_style or settings.debug_map or settings.debug_csv:
         classes, features = classify_textures(
             grey,
