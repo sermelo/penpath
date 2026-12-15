@@ -164,11 +164,29 @@ def test_smooth_skin_parts_are_not_given_stipple() -> None:
     parts[40:161, 40:100] = 1
     assert skin_mask(image)[100, 70]
     described = [
-        _Part((slice(0, 200), slice(0, 200)), 500.0, 0.3, 0, None, "hatch"),
+        _Part((slice(0, 200), slice(0, 200)), 500.0, 0.2, 0, None, "hatch"),
         _Part((slice(40, 161), slice(40, 100)), 500.0, 0.3, 0, None, "hatch"),
+        _Part((slice(0, 200), slice(0, 200)), 500.0, 0.6, 0, None, "hatch"),
+        _Part((slice(0, 200), slice(0, 200)), 500.0, 0.7, 0, None, "hatch"),
     ]
     _assign_auto_styles(
-        RegionsSettings(auto_style=True), described, ["smooth", "smooth"], rgb, parts
+        RegionsSettings(auto_style=True),
+        described,
+        ["smooth", "smooth", "smooth", "smooth"],
+        rgb,
+        parts,
     )
     assert described[0].style == "stipple"
     assert described[1].style is None
+    assert described[2].style is None
+    assert described[3].style is None
+
+
+def test_dark_smooth_patch_keeps_plain_regions_ink() -> None:
+    image = Image.new("L", (160, 120), 110)
+    draw = ImageDraw.Draw(image)
+    for y in range(5, 115, 8):
+        draw.line((5, y, 154, y), fill=100, width=2)
+    base = _draw(image, colour="", seed=3)
+    auto = _draw(image, colour="", seed=3, auto_style=True)
+    assert [line.wkt for line in base] == [line.wkt for line in auto]

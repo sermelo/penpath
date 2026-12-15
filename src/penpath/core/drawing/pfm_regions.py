@@ -1421,6 +1421,10 @@ def _assign_auto_styles(
         style = style_for_texture(texture) if settings.auto_style else None
         if texture == "smooth" and skin_parts[index]:
             style = None
+        # Stipple is a light, calm treatment: dark smooth parts keep the
+        # normal regions hatch, so a navy shirt does not turn light grey.
+        if texture == "smooth" and part.tone >= 0.35:
+            style = None
         if part.kind not in {"hatch", "scribble"}:
             style = None
         part.style = style
