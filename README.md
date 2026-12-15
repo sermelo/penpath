@@ -119,8 +119,9 @@ paper with no star by default; larger skin highlights are ignored. With
 |:---:|:---:|
 | ![Bokeh lights as plain contour circles](docs/images/gallery/lights_bokeh_before.png) | ![The same bokeh crop with clean star marks inside the lights](docs/images/gallery/lights_bokeh_after.png) |
 
-(CC0 bokeh photo from Unsplash/Wikimedia Commons, cropped to a cluster of lights
-and drawn with `contour` so the marks stand out.)
+(CC0 bokeh photo by Clem Onojeghuo, [Wikimedia](https://commons.wikimedia.org/wiki/File:Bokeh_the_lights_of_Christmas_(Unsplash).jpg) /
+[Unsplash](https://unsplash.com/photos/FQ5N5gb9Cao), cropped to a cluster of
+lights and drawn with `contour` on a 150x100 mm page so the marks stand out.)
 
 ## Small photos: upscale first
 

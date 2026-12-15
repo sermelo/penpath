@@ -17,4 +17,6 @@ and [tests/fixtures/images/colour/README.md](../../../tests/fixtures/images/colo
 | `cathedral.jpg` | South wall of Speyer Cathedral, arched windows | 900x675 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:South_facade_of_the_Speyer_Cathedral_(9).jpg) | CC0 | Immanuel Giel |
 | `sunflower.jpg` | Sunflower head hanging down, green leaves | 900x628 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sunflower_head_2015_G1.jpg) | Public domain | George Chernilevsky |
 
+| `bokeh_christmas_lights.jpg` | Bokeh Christmas lights, cropped to a cluster for the `--points` gallery before/after | 960x640 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bokeh_the_lights_of_Christmas_(Unsplash).jpg) / [Unsplash](https://unsplash.com/photos/FQ5N5gb9Cao) | CC0 1.0 | Clem Onojeghuo |
+
 CC0 and public-domain works need no attribution; the authors are named anyway.
