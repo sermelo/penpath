@@ -122,6 +122,7 @@ def _skin_key_strokes(
     from scipy import ndimage  # type: ignore[import-untyped]
 
     from penpath.core.drawing.feature_lines import (
+        drop_busy,
         join_lines,
         path_length,
         skeleton_paths,
@@ -146,9 +147,11 @@ def _skin_key_strokes(
     paths = [np.asarray(path, dtype=np.float64) for path in skeleton_paths(ink)]
     paths = join_lines(paths, 1.0 * pixels_per_mm)
     paths = [smooth_path(path, passes=2) for path in paths]
+    paths = [path for path in paths if path_length(path) >= 2.0 * pixels_per_mm]
+    paths = drop_busy(paths, ink, 4.0 * pixels_per_mm, 0.2, 4.0 * pixels_per_mm)
     strokes: list[LineString] = []
     for path in paths:
-        if path_length(path) < 1.5 * pixels_per_mm or len(path) < 2:
+        if len(path) < 2:
             continue
         line = LineString(path[:, ::-1])
         if line.length > 0.0:
