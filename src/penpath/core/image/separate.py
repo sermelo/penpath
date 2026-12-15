@@ -64,6 +64,10 @@ _COLOUR_INK_COST = 0.02
 _BLACK_INK_COST = 0.05
 _PAPER_ABSORBANCE = 0.03
 """Colours lighter than this in every channel stay paper."""
+_HUE_MISMATCH_FREE_DEG = 35.0
+"""Hue difference from the target where mixing a colour pen starts to cost ink."""
+_HUE_MISMATCH_PENALTY = 5.0
+"""Cost per unit of coverage from a pen whose hue is far from the target hue."""
 
 
 def _assign_pens(
@@ -211,6 +215,15 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
         / steps
     )
     target_lab = rgb2lab((1.0 - targets)[None])[0]
+    pen_lab = np.stack([rgb2lab(_pen_rgb(pen).reshape(1, 1, 3))[0, 0] for pen in pens])
+    pen_hues = np.degrees(np.arctan2(pen_lab[:, 2], pen_lab[:, 1]))
+    target_chroma = np.hypot(target_lab[:, 1], target_lab[:, 2])
+    target_hues = np.degrees(np.arctan2(target_lab[:, 2], target_lab[:, 1]))
+    chromatic_weight = np.clip((target_chroma - 6.0) / 20.0, 0.0, 1.0)
+    hue_mismatch: dict[int, NDArray[np.float64]] = {}
+    for index in colour:
+        raw = np.abs((target_hues - pen_hues[index] + 180.0) % 360.0 - 180.0)
+        hue_mismatch[index] = np.maximum(raw - _HUE_MISMATCH_FREE_DEG, 0.0) / 180.0
 
     best = np.full(len(unique), np.inf)
     coverage = np.zeros((len(unique), len(pens)))
@@ -225,6 +238,13 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
         predicted = np.clip(1.0 - amounts @ pen_absorbance[columns], 0.0, 1.0)
         ink = np.array([_COLOUR_INK_COST] * len(combo) + [_BLACK_INK_COST] * len(neutral))
         cost = _mix_cost(rgb2lab(predicted[None])[0], target_lab) + amounts @ ink
+        if combo:
+            mismatch = np.stack([hue_mismatch[index] for index in combo], axis=1)
+            cost = cost + (
+                (amounts[:, : len(combo)] * mismatch).sum(axis=1)
+                * chromatic_weight
+                * _HUE_MISMATCH_PENALTY
+            )
         better = cost < best
         best = np.where(better, cost, best)
         coverage[better] = 0.0
@@ -233,10 +253,84 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
     return coverage[inverse].reshape(height, width, len(pens))
 
 
+_SKIN_SHARE = 0.15
+"""Share of a skin patch that may receive light warm ink in a palette split."""
+_SKIN_MIN_SHARE = 0.004
+"""Smallest image share of skin needed before the palette skin rule applies."""
+
+
+def _warm_pen_index(pens: list[Pen]) -> int | None:
+    """Index of the lightest warm skin-suitable pen, or None when there is none."""
+    best: tuple[float, int] | None = None
+    for index, pen in enumerate(pens):
+        try:
+            rgb = np.asarray(ImageColor.getrgb(pen.color)[:3], dtype=np.float64) / 255.0
+        except ValueError:
+            continue
+        lab = rgb2lab(rgb.reshape(1, 1, 3))[0, 0]
+        lightness, a, b = (float(lab[0]), float(lab[1]), float(lab[2]))
+        hue = np.degrees(np.arctan2(b, a)) % 360.0
+        warm = (hue <= 95.0 or hue >= 345.0) and 65.0 <= lightness <= 85.0 and a > 5.0
+        if warm and (best is None or lightness > best[0]):
+            best = (lightness, index)
+    return best[1] if best is not None else None
+
+
+def _apply_skin_policy(
+    image: Image.Image,
+    coverage: NDArray[np.float64],
+    pens: list[Pen],
+    skin: NDArray[np.bool_] | None = None,
+) -> NDArray[np.float64]:
+    """Keep light skin mostly paper and use only the lightest warm pen in shadow."""
+    from scipy import ndimage  # type: ignore[import-untyped]
+
+    from penpath.core.image.skin import skin_mask
+
+    if len(pens) < 2 or image.width == 0 or image.height == 0:
+        return coverage
+    if skin is None:
+        skin = skin_mask(image)
+    if not skin.any() or skin.mean() < _SKIN_MIN_SHARE:
+        return coverage
+    warm = _warm_pen_index(pens)
+    rgb = np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0
+    luma = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+    darkness = 1.0 - luma
+    labels, count = ndimage.label(skin)
+    out = coverage.copy()
+    for label_index in range(1, count + 1):
+        patch = labels == label_index
+        size = int(patch.sum())
+        if size < 16:
+            continue
+        rows, cols = np.nonzero(patch)
+        box = (int(rows.max()) - int(rows.min()) + 1) * (int(cols.max()) - int(cols.min()) + 1)
+        values = darkness[patch]
+        # A perfectly rectangular, flat swatch (a colour chart patch) is not
+        # a face; leave it to the normal palette split.
+        if box > 0 and size / box > 0.92 and float(values.std()) < 0.01:
+            continue
+        order = np.argsort(values, kind="stable")
+        ranks = np.empty(size, dtype=np.float64)
+        ranks[order] = (np.arange(size, dtype=np.float64) + 0.5) / size
+        cut = 1.0 - _SKIN_SHARE
+        shadow = ranks >= cut
+        out[patch] = 0.0
+        if shadow.any() and warm is not None:
+            shadow_rows = rows[shadow]
+            shadow_cols = cols[shadow]
+            strength = (ranks[shadow] - cut) / _SKIN_SHARE
+            level = 0.22 + 0.30 * np.clip(strength, 0.0, 1.0)
+            out[shadow_rows, shadow_cols, warm] = level
+    return out
+
+
 def separate_palette(
     image: Image.Image,
     pens: list[Pen],
     method: SplitMethod = "mix",
+    skin: NDArray[np.bool_] | None = None,
 ) -> list[tuple[Pen, Image.Image]]:
     """Split a colour image into one full-size greyscale image per pen.
 
@@ -250,6 +344,9 @@ def separate_palette(
         ``mix`` (default): each pen's image is its ink coverage, from mixing at
         most two colour pens plus black per colour. ``nearest``: one pen per
         pixel, see the module docstring.
+    skin : numpy.ndarray | None
+        Optional skin mask (same size) to keep light skin mostly paper. When
+        omitted, it is detected from ``image``.
 
     Returns
     -------
@@ -278,7 +375,7 @@ def separate_palette(
         return [(pens[0], Image.fromarray(luminance))]
 
     if method == "mix":
-        coverage = mix_coverage(image, pens)
+        coverage = _apply_skin_policy(image, mix_coverage(image, pens), pens, skin)
         return [
             (pen, Image.fromarray(np.rint(255.0 * (1.0 - coverage[..., i])).astype(np.uint8)))
             for i, pen in enumerate(pens)
@@ -296,10 +393,15 @@ def separate_palette(
         keep |= sizes[components] >= _MIN_REGION_PIXELS
     nearest = np.where(keep, nearest, -1)
 
+    nearest_channels = np.full((image.height, image.width, len(pens)), 255, dtype=np.uint8)
+    for index in range(len(pens)):
+        nearest_channels[nearest == index, index] = luminance[nearest == index]
+    coverage = 1.0 - nearest_channels.astype(np.float64) / 255.0
+    coverage = _apply_skin_policy(image, coverage, pens, skin)
     separated: list[tuple[Pen, Image.Image]] = []
     for index, pen in enumerate(pens):
-        channel = np.where(nearest == index, luminance, 255).astype(np.uint8)
-        separated.append((pen, Image.fromarray(channel)))
+        array = np.rint(255.0 * (1.0 - coverage[..., index])).astype(np.uint8)
+        separated.append((pen, Image.fromarray(array)))
     return separated
 
 

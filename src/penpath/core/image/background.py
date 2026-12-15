@@ -253,6 +253,7 @@ def mask_background(
     paper_color: str | None = None,
     threshold: float = DEFAULT_BACKGROUND_THRESHOLD,
     method: Literal["global", "local"] = "local",
+    protect: NDArray[np.bool_] | None = None,
 ) -> BackgroundResult:
     """Turn paper-level pixels white and report the colour and masked area.
 
@@ -273,6 +274,9 @@ def mask_background(
         paper field that follows lighting gradients; ``paper_color`` makes the
         field constant. The reported ``paper_color`` is the field median for
         ``local`` (the detected colour when given explicitly).
+    protect : np.ndarray | None, optional
+        Boolean mask of pixels that must never be turned into paper (for
+        example detected skin or saturated foliage in palette mode).
 
     Returns
     -------
@@ -308,6 +312,12 @@ def mask_background(
             else _to_hex(np.median(field.reshape(-1, 3), axis=0))
         )
         mask = _local_background_mask(rgb, field, threshold)
+    if protect is not None:
+        if protect.shape != mask.shape:
+            raise ValueError(
+                f"protect mask shape {protect.shape} does not match image {mask.shape}"
+            )
+        mask &= ~protect
     output = rgb.copy()
     output[mask] = 255
     return BackgroundResult(

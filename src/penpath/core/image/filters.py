@@ -1108,6 +1108,67 @@ def vignette(
     return _on_luminance(image, transform)
 
 
+def _soft_background_lab(
+    image: Image.Image,
+    subject: NDArray[np.float64],
+    background: NDArray[np.float64],
+    strength: float,
+    blur: float,
+    contrast: float,
+    floor: float,
+) -> Image.Image:
+    """Palette-safe soft background: blur/flatten/lighten in Lab, keeping hue."""
+    from scipy import ndimage
+    from skimage import color as skcolour
+
+    rgba_alpha = image.getchannel("A") if image.mode == "RGBA" else None
+    rgb = np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0
+    lab = skcolour.rgb2lab(rgb)
+    lightness = np.asarray(lab[..., 0], dtype=np.float64)
+    if blur > 0.0:
+        weight = ndimage.gaussian_filter(background, blur)
+        spread = ndimage.gaussian_filter(lightness * background, blur)
+        lightness = np.where(weight > 1e-3, spread / np.maximum(weight, 1e-3), lightness)
+    if contrast < 1.0:
+        total = float(background.sum())
+        mean = float((lightness * background).sum()) / total if total > 0.0 else 0.0
+        lightness = mean + contrast * (lightness - mean)
+    # Keep local hue: blur a/b less and do not flatten their contrast toward
+    # the background mean (that turned green foliage into grey/brown). A small
+    # chroma boost compensates the perceived desaturation when lightening.
+    chroma_blur = 0.5 * blur
+    chroma_weight = (
+        ndimage.gaussian_filter(background, chroma_blur) if chroma_blur > 0.0 else background
+    )
+    a_channel = np.asarray(lab[..., 1], dtype=np.float64)
+    b_channel = np.asarray(lab[..., 2], dtype=np.float64)
+    if chroma_blur > 0.0:
+        a_channel = np.where(
+            chroma_weight > 1e-3,
+            ndimage.gaussian_filter(a_channel * background, chroma_blur)
+            / np.maximum(chroma_weight, 1e-3),
+            a_channel,
+        )
+        b_channel = np.where(
+            chroma_weight > 1e-3,
+            ndimage.gaussian_filter(b_channel * background, chroma_blur)
+            / np.maximum(chroma_weight, 1e-3),
+            b_channel,
+        )
+    a_channel *= 1.2
+    b_channel *= 1.2
+    darkness = 1.0 - lightness / 100.0
+    faded = floor + (1.0 - floor) * (1.0 - strength) * darkness
+    faded_lightness = 100.0 * (1.0 - faded)
+    bg_lab = np.stack([faded_lightness, a_channel, b_channel], axis=-1)
+    out_lab = lab * subject[..., None] + bg_lab * background[..., None]
+    out_rgb = skcolour.lab2rgb(out_lab)
+    result = Image.fromarray(np.clip(np.rint(out_rgb * 255.0), 0, 255).astype(np.uint8))
+    if rgba_alpha is not None:
+        result.putalpha(rgba_alpha)
+    return result
+
+
 def soft_background(
     image: Image.Image,
     mask: str = "",
@@ -1116,6 +1177,7 @@ def soft_background(
     blur: float = 3.0,
     contrast: float = 1.0,
     floor: float = 0.0,
+    palette_mode: bool = False,
 ) -> Image.Image:
     """Blur, flatten and lighten the background, keeping the subject sharp (shallow depth of field).
 
@@ -1159,6 +1221,10 @@ def soft_background(
         is: its darkness becomes ``floor + (1 - floor) * d``. A value just
         above the drawing style's blank cut-off (about 0.1 - 0.2) keeps a
         light, sparse texture everywhere behind the subject.
+    palette_mode : bool
+        Lighten and blur in CIE Lab, keeping the hue (a, b) of the background
+        so a coloured background does not drift to a muddy pen when separated
+        across a palette. Default False keeps the normal luminance path.
 
     Returns
     -------
@@ -1195,6 +1261,9 @@ def soft_background(
 
         subject = subject_mask(load_depth(depth, image.size))
     background = 1.0 - subject
+
+    if palette_mode:
+        return _soft_background_lab(image, subject, background, strength, blur, contrast, floor)
 
     def transform(gray: Image.Image) -> Image.Image:
         darkness = 1.0 - np.asarray(gray, dtype=np.float64) / 255.0
