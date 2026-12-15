@@ -165,6 +165,49 @@ class Paper(BaseModel):
         return f"{self.width_mm}x{self.height_mm}mm"
 
 
+class PointSettings(BaseModel):
+    """Settings for small bright point detection and marks.
+
+    Parameters
+    ----------
+    mark : {'none', 'ring', 'star'}
+        Mark drawn at each point. ``none`` only leaves the clean paper disc.
+        Default ``star``.
+    size : float
+        Radius of the clean paper disc and scale of the mark in millimetres.
+        Default 1.5.
+    max : int
+        Largest number of points kept, >= 1. Points are ranked by
+        contrast x estimated radius (strongest and largest first). Default 80.
+    min_radius : float
+        Smallest point radius kept, in millimetres. Default 0.5.
+    max_radius : float
+        Largest point radius kept, in millimetres. Default 2.0.
+    contrast : float
+        Minimum local lightness jump (0 - 1). Default 0.35; higher rejects
+        faint prints and highlights on light clothing.
+    catchlights : bool
+        Leave points inside skin as clean paper only (no ring or star), and
+        drop skin highlights larger than ``catchlight_radius``. Default True.
+    catchlight_radius : float
+        Largest skin highlight radius kept, in millimetres (0.2 - 5). Default 1.0.
+    """
+
+    mark: Literal["none", "ring", "star"] = "star"
+    size: float = Field(default=1.5, gt=0.0, le=20.0)
+    max: int = Field(default=80, ge=1, le=1000)
+    min_radius: float = Field(default=0.5, ge=0.05, le=10.0)
+    max_radius: float = Field(default=2.0, ge=0.1, le=20.0)
+    contrast: float = Field(default=0.35, ge=0.0, le=1.0)
+    catchlights: bool = True
+    catchlight_radius: float = Field(default=1.0, gt=0.0, le=5.0)
+
+    def model_post_init(self, __context: object) -> None:
+        """Require a non-empty radius range."""
+        if self.max_radius < self.min_radius:
+            raise ValueError("max_radius must be at least min_radius")
+
+
 class ImageRef(BaseModel):
     """Reference to an input image with processing settings.
 
@@ -264,6 +307,10 @@ class ImageRef(BaseModel):
         Draw the subject's smoothed silhouette (from ``background_subject``)
         with the main pen, as one more region step (default False). Outlines
         shorter than 10 mm are left out.
+    points : PointSettings | None
+        Small bright points (fairy lights, bokeh, catchlights) drawn as clean
+        paper discs with deliberate marks, off by default. CLI:
+        ``--points mark=star,size=1.5,max=80``.
     skin : str
         Skin mask path, or ``auto`` to find skin by colour in ``penpath
         convert`` (cached); empty (default) leaves skin like the rest. With
@@ -312,6 +359,7 @@ class ImageRef(BaseModel):
     background_pfm: str | None = None
     background_gap: float = Field(default=0.0, ge=0.0, le=20.0, allow_inf_nan=False)
     subject_outline: bool = False
+    points: PointSettings | None = None
     skin: str = ""
     skin_share: float = Field(default=0.15, ge=0.0, le=1.0)
     skin_island: float = Field(default=25.0, ge=0.0)
@@ -608,6 +656,7 @@ __all__ = [
     "Palette",
     "Paper",
     "Pen",
+    "PointSettings",
     "Project",
     "RegisteredPFM",
     "SketchLinesPFM",
