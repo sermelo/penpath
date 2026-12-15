@@ -88,6 +88,18 @@ penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth
 penpath convert photo.jpg -o grid.svg --pfm sketch_squares:crosshatch-grid
 ```
 
+`regions` can also pick each part's style from its texture automatically:
+`-s auto_style=true` gives fur and feathers `flow_hatch`, fine grain and
+smooth areas `stipple`, and keeps straight courses and small details in their
+own drawing; explicit `treatments` still win. `-s debug_csv=parts.csv` writes
+the per-part features and chosen class for tuning, and `-s debug_map=map.png`
+writes a colour map.
+
+| `regions` | `regions -s auto_style=true` |
+|:---:|:---:|
+| ![Owl in plain regions](docs/images/gallery/regions_owl.png) | ![Owl with automatic texture styles](docs/images/gallery/regions_owl_auto_style.png) |
+| ![Cathedral in plain regions](docs/images/gallery/regions_cathedral.png) | ![Cathedral with automatic texture styles](docs/images/gallery/regions_cathedral_auto_style.png) |
+
 Not sure which one suits your photo? Draw all of them on one sheet:
 
 ```bash
