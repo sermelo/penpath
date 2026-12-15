@@ -264,6 +264,22 @@ class ImageRef(BaseModel):
         Draw the subject's smoothed silhouette (from ``background_subject``)
         with the main pen, as one more region step (default False). Outlines
         shorter than 10 mm are left out.
+    skin : str
+        Skin mask path, or ``auto`` to find skin by colour in ``penpath
+        convert`` (cached); empty (default) leaves skin like the rest. With
+        the skin mask only the darkest ``skin_share`` of each patch is hatched
+        in every tone style. CLI: ``--skin auto`` or a mask file.
+    skin_share : float
+        Share of each skin patch's darkest pixels that stays visible to the
+        drawing style (0 - 1). Default 0.15.
+    skin_island : float
+        Smallest skin patch treated, in square millimetres (>= 0). Default 25.
+    skin_ramp : float
+        Width of the tone ramp that fades the skin lift out across the mask
+        edge, in millimetres (>= 0). Default 1.5; 0 gives a hard cut-out.
+    skin_lines : bool
+        Draw eyes, mouths and folds as fine feature lines on top for styles
+        that have no feature-line pass of their own. Default True.
     outline_method : {"canny", "fdog"}
         Edge detector for the key layer and the ``outline`` style
         (:class:`penpath.core.drawing.outline.OutlineSettings.edge_method`).
@@ -296,6 +312,11 @@ class ImageRef(BaseModel):
     background_pfm: str | None = None
     background_gap: float = Field(default=0.0, ge=0.0, le=20.0, allow_inf_nan=False)
     subject_outline: bool = False
+    skin: str = ""
+    skin_share: float = Field(default=0.15, ge=0.0, le=1.0)
+    skin_island: float = Field(default=25.0, ge=0.0)
+    skin_ramp: float = Field(default=1.5, ge=0.0)
+    skin_lines: bool = True
 
     @field_validator("path")
     @classmethod
@@ -419,6 +440,82 @@ def make_pfm_settings(pfm_type: str, settings: BaseModel) -> PFMSettingsUnion:
 PFMSettingsUnion = SketchLinesPFM | SketchSquaresPFM | SpiralPFM | RegisteredPFM
 
 
+class TextItem(BaseModel):
+    """One line of single-stroke text placed on the paper.
+
+    Attributes
+    ----------
+    text : str
+        Text to draw.
+    font : str
+        Hershey font name (``futural``, ``scripts``, ``gothic``, ...).
+    size_mm : float
+        Font height in millimetres (> 0).
+    at : str
+        Anchor ``horizontal,vertical``: horizontal is ``left``/``center`` /
+        ``right``, vertical is ``top``/``middle``/``bottom``.
+    position : tuple[float, float] | None
+        Explicit anchor point ``(x_mm, y_mm)`` on the page; when omitted the
+        anchor is taken from the page margins or the drawing's ink bounds,
+        inset by ``inset_mm`` so text does not touch the plot edge.
+    relative_to : {'page', 'drawing'}
+        What ``at`` refers to when ``position`` is omitted: the drawable page
+        area or the drawing's ink bounding box.
+    scale : float
+        Extra scale factor (> 0). 1.0 keeps ``size_mm``.
+    rotation_deg : float
+        Rotation in degrees clockwise on the page.
+    pen : str
+        Existing pen name to draw the text in, or a pen preset/inline spec.
+        Empty (the default) puts the text on its own ``text`` layer using the
+        main pen's width and colour.
+    knockout_mm : float
+        Clear the drawing's strokes within this distance of the text strokes
+        (>= 0; 0 = off). Useful for a caption over full-bleed hatching.
+    line_index : int
+        Index of this line in a stacked block (0-based). Usually set by the
+        repeated CLI ``--text`` option.
+    line_count : int
+        Number of lines in the stacked block. 1 (default) is a single line.
+    line_spacing : float
+        Line step as a multiple of ``size_mm`` (default 1.2).
+    """
+
+    text: str = Field(..., min_length=1)
+    font: str = "futural"
+    size_mm: float = Field(default=12.0, gt=0.0)
+    at: str = "right,bottom"
+    position: tuple[float, float] | None = None
+    relative_to: Literal["page", "drawing"] = "page"
+    scale: float = Field(default=1.0, gt=0.0)
+    rotation_deg: float = 0.0
+    pen: str = ""
+    inset_mm: float = Field(default=2.0, ge=0.0)
+    knockout_mm: float = Field(default=0.0, ge=0.0)
+    line_index: int = Field(default=0, ge=0)
+    line_count: int = Field(default=1, ge=1)
+    line_spacing: float = Field(default=1.2, gt=0.0)
+
+    @field_validator("font")
+    @classmethod
+    def validate_font(cls, value: str) -> str:
+        """Check the font name against the bundled Hershey fonts."""
+        from penpath.core.text import font_names
+
+        if value not in font_names():
+            raise ValueError(f"unknown text font '{value}'; use one of: {', '.join(font_names())}")
+        return value
+
+    @field_validator("at")
+    @classmethod
+    def validate_at(cls, value: str) -> str:
+        """Check the anchor format."""
+        from penpath.core.text import parse_anchor
+
+        parse_anchor(value)
+        return value
+
+
 class Project(BaseModel):
     """Complete project configuration for penpath.
 
@@ -445,6 +542,9 @@ class Project(BaseModel):
     style : StyleName | None
         Saved look that selected the settings, if any. ``outline`` also runs
         the edge pass; ``None`` keeps the default path.
+    text : list[TextItem]
+        Single-stroke text lines placed on the page. Empty by default, so old
+        projects and drawings without text are unchanged.
     output_path : Path
         Output SVG file path.
     """
@@ -457,6 +557,7 @@ class Project(BaseModel):
     palette_name: str | None = Field(default=None, exclude=True)
     pfm: PFMSettingsUnion
     style: StyleName | None = None
+    text: list[TextItem] = Field(default_factory=list)
     output_path: Path
 
     @field_validator("output_path")
@@ -512,5 +613,6 @@ __all__ = [
     "SketchLinesPFM",
     "SketchSquaresPFM",
     "SpiralPFM",
+    "TextItem",
     "make_pfm_settings",
 ]

@@ -88,6 +88,18 @@ penpath convert photo.jpg -o spiral.svg --pfm spiral_sawtooth
 penpath convert photo.jpg -o grid.svg --pfm sketch_squares:crosshatch-grid
 ```
 
+`regions` can also pick each part's style from its texture automatically:
+`-s auto_style=true` gives fur and feathers `flow_hatch`, fine grain and
+smooth areas `stipple`, and keeps straight courses and small details in their
+own drawing; explicit `treatments` still win. `-s debug_csv=parts.csv` writes
+the per-part features and chosen class for tuning, and `-s debug_map=map.png`
+writes a colour map.
+
+| `regions` | `regions -s auto_style=true` |
+|:---:|:---:|
+| ![Owl in plain regions](docs/images/gallery/regions_owl.png) | ![Owl with automatic texture styles](docs/images/gallery/regions_owl_auto_style.png) |
+| ![Cathedral in plain regions](docs/images/gallery/regions_cathedral.png) | ![Cathedral with automatic texture styles](docs/images/gallery/regions_cathedral_auto_style.png) |
+
 Not sure which one suits your photo? Draw all of them on one sheet:
 
 ```bash
@@ -97,6 +109,47 @@ penpath compare photo.jpg -o all_styles.png
 `penpath info pfms` lists every style and its presets, and
 `penpath info pfm flow_hatch` shows one style's settings. The
 [gallery](docs/GALLERY.md) has every source photo and command.
+
+## Keep faces light in any style
+
+`--skin auto` keeps faces light and readable in every tone style (`flow_hatch`,
+`hatch`, `patch_hatch`, `regions`, ...), not only `pen_and_ink`:
+
+```bash
+penpath convert face.jpg -o face.svg --pfm flow_hatch --skin auto
+```
+
+Only the darkest `--skin-share` (default `0.15`) of each skin patch gets ink;
+the rest is lifted towards paper, and eyes and mouths are drawn as fine feature
+lines on top (including in `regions`, where skin parts also become a calm
+`skin` kind). The lift fades over a short tone ramp at the mask edge so the
+face does not look pasted on. Smaller skin-sized patches than `--skin-island`
+are ignored. Use `--skin path/to/mask.png` to supply your own mask
+(white = skin), or `--skin off` (the default) to leave the photo untouched.
+
+| Without `--skin` (Vermeer portrait crop) | With `--skin auto` |
+|:---:|:---:|
+| ![flow_hatch portrait before skin handling](docs/images/gallery/skin_girl_flow_hatch_before.png) | ![flow_hatch portrait with light skin and feature lines](docs/images/gallery/skin_girl_flow_hatch_after.png) |
+
+## Add text to a drawing
+
+Put a caption on the page in a single-stroke font, ready to plot:
+
+```bash
+penpath convert photo.jpg -o card.svg --text "Feliz Navidad" --text-font scripts --text-size 12 --text-at right,top
+penpath text "2026" -o name.svg --at center,middle --size 18
+```
+
+`--text` is repeatable: repeated lines stack as one block in the anchor's
+direction, and are placed on the main pen's layer by default (no extra pen change in
+G-code), or the pen given with `--text-pen`. `--text-knockout MM` clears
+nearby drawing strokes so a caption sits on clean paper over full-bleed art.
+`--text-at` anchors it (`left|center|right,top|middle|bottom`) to the page
+margin, or with `--text-relative-to drawing` to the drawing's ink;
+`--text-position X,Y` places it at an exact point in millimetres. The final
+bounding box of each line is reported in millimetres. Use a project file
+`text:` list for lines with different fonts or sizes. `penpath text` makes a
+text-only SVG.
 
 ## Small photos: upscale first
 
