@@ -112,11 +112,11 @@ def skin_feature_lines(
     pixels_per_mm: float,
     *,
     line_scale_mm: float = 0.22,
-    line_threshold: float = 0.008,
+    line_threshold: float = 0.01,
     line_weak: float = 0.45,
     line_join_mm: float = 1.0,
-    line_min_mm: float = 1.5,
-    busy: float = 0.0,
+    line_min_mm: float = 2.0,
+    busy: float = 0.2,
 ) -> list[LineString]:
     """Eyes, mouths and folds as smooth feature strokes inside the skin mask.
 
