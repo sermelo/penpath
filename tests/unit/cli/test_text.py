@@ -22,7 +22,7 @@ def _labels(svg: Path) -> list[str]:
     ]
 
 
-def test_convert_text_option_adds_own_layer(tmp_path: Path) -> None:
+def test_convert_text_option_uses_the_main_pen_layer(tmp_path: Path) -> None:
     runner = CliRunner()
     output = tmp_path / "captioned.svg"
     result = runner.invoke(
@@ -45,9 +45,8 @@ def test_convert_text_option_adds_own_layer(tmp_path: Path) -> None:
         ],
     )
     assert result.exit_code == 0, result.output
-    labels = _labels(output)
-    assert labels[-1] == "text"
-    assert "text" in output.read_text(encoding="utf-8")
+    assert _labels(output) == ["fine"]
+    assert "Feliz Navidad" not in output.read_text(encoding="utf-8")
 
 
 def test_text_command_writes_text_only_svg(tmp_path: Path) -> None:
@@ -91,7 +90,7 @@ def test_convert_stacks_repeated_text_lines_and_reports_boxes(tmp_path: Path) ->
     assert result.exit_code == 0, result.output
     assert result.output.count("box: x") == 2
     layers = {name: layer_id for layer_id, name in list_svg_layers(output)}
-    strokes = parse_svg_strokes(output, layer=layers["text"])
+    strokes = parse_svg_strokes(output, layer=layers["fine"])
     ys = [y for stroke in strokes for _, y in stroke.polyline]
     first = [stroke for stroke in strokes if min(y for _, y in stroke.polyline) < 22.0]
     second = [stroke for stroke in strokes if min(y for _, y in stroke.polyline) >= 22.0]
@@ -119,6 +118,8 @@ def test_text_knockout_clears_drawing_near_caption(tmp_path: Path) -> None:
         "18",
         "--text-at",
         "center,middle",
+        "--text-pen",
+        "0.3,#FF0000",
     ]
     assert runner.invoke(main, [*args, str(plain)]).exit_code == 0
     result = runner.invoke(main, [*args, "--text-knockout", "3", str(cleared)])
@@ -126,12 +127,12 @@ def test_text_knockout_clears_drawing_near_caption(tmp_path: Path) -> None:
     assert "Warning: text" not in result.output
     for path in (plain, cleared):
         layers = {name: layer_id for layer_id, name in list_svg_layers(path)}
-        assert "text" in layers
+        assert {"fine", "0.3-#FF0000"} <= set(layers)
     plain_layers = {name: layer_id for layer_id, name in list_svg_layers(plain)}
     cleared_layers = {name: layer_id for layer_id, name in list_svg_layers(cleared)}
     plain_ink = parse_svg_strokes(plain, layer=plain_layers["fine"])
     cleared_ink = parse_svg_strokes(cleared, layer=cleared_layers["fine"])
-    text = parse_svg_strokes(cleared, layer=cleared_layers["text"])
+    text = parse_svg_strokes(cleared, layer=cleared_layers["0.3-#FF0000"])
     assert sum(_length(s) for s in cleared_ink) < sum(_length(s) for s in plain_ink)
     text_lines = [LineString(stroke.polyline) for stroke in text]
     for stroke in cleared_ink:
@@ -144,3 +145,33 @@ def _length(stroke: object) -> float:
     return sum(
         ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 for a, b in itertools.pairwise(points)
     )
+
+
+def test_text_does_not_add_a_pen_change_in_gcode(tmp_path: Path) -> None:
+    runner = CliRunner()
+    svg = tmp_path / "card.svg"
+    result = runner.invoke(
+        main,
+        [
+            "convert",
+            "tests/fixtures/images/reference/circle.png",
+            str(svg),
+            "--max-resolution",
+            "90",
+            "--no-vpype",
+            "--text",
+            "Feliz Navidad",
+            "--text-size",
+            "8",
+            "--text-at",
+            "right,top",
+            "--text-knockout",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    gcode = runner.invoke(main, ["gcode", str(svg), "--profile", "aquila", "--dry-run"])
+    assert gcode.exit_code == 0, gcode.output
+    assert "; layer 1/1" in gcode.stdout
+    assert "; layer 2/2" not in gcode.stdout
+    assert gcode.stdout.count("; pen change") == 1

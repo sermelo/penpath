@@ -1125,10 +1125,9 @@ def _text_pen(item: TextItem, pens: list[Pen]) -> tuple[Pen, int | None]:
     """Return the pen for a text item and its existing index (None if new)."""
     names = [pen.name for pen in pens]
     if not item.pen:
-        if "text" in names:
-            return pens[names.index("text")], names.index("text")
-        base = pens[-1]
-        return base.model_copy(update={"name": "text", "opacity": base.opacity}), None
+        # Default to the main (last drawn) pen's layer: a separate layer with
+        # identical width/colour would force a pointless pen change in G-code.
+        return pens[-1], len(pens) - 1
     if item.pen and item.pen in names:
         return pens[names.index(item.pen)], names.index(item.pen)
     from penpath.core.resolve import resolve_pen

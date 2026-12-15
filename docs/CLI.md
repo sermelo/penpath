@@ -520,7 +520,7 @@ plain polyline, so no fills or font files are needed.
 | `--text-position X,Y` | — | Explicit anchor point in millimetres instead of `--text-at`. |
 | `--text-inset MM` | `2` | Inset from the page margin (or drawing ink) for anchors, so text does not touch the plot edge; 0 uses the edge. Project field: `text[].inset_mm`. |
 | `--text-knockout MM` | `0` | Clear drawing strokes within this distance of the text, so the caption sits on clean paper (0 = off). Project field: `text[].knockout_mm`. |
-| `--text-pen PEN` | separate `text` layer | Existing pen name, preset or inline pen spec. Text is clipped to the paper margin. |
+| `--text-pen PEN` | main pen layer | Existing pen name, preset or inline pen spec. Without it text joins the main (last drawn) pen layer, so G-code does not ask for a redundant pen change; text is clipped to the paper margin. |
 
 Repeated `--text` lines are stacked as one block (`1.2 x` size line spacing) in
 the anchor's vertical direction; all lines without `--text-pen` share the same

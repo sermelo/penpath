@@ -108,8 +108,8 @@ penpath text "2026" -o name.svg --at center,middle --size 18
 ```
 
 `--text` is repeatable: repeated lines stack as one block in the anchor's
-direction, and are placed on their own `text` layer using the main pen's width
-and colour, or the pen given with `--text-pen`. `--text-knockout MM` clears
+direction, and are placed on the main pen's layer by default (no extra pen change in
+G-code), or the pen given with `--text-pen`. `--text-knockout MM` clears
 nearby drawing strokes so a caption sits on clean paper over full-bleed art.
 `--text-at` anchors it (`left|center|right,top|middle|bottom`) to the page
 margin, or with `--text-relative-to drawing` to the drawing's ink;
