@@ -110,6 +110,31 @@ penpath compare photo.jpg -o all_styles.png
 `penpath info pfm flow_hatch` shows one style's settings. The
 [gallery](docs/GALLERY.md) has every source photo and command.
 
+## Lights and catchlights
+
+Fairy lights, bokeh and stars can be drawn as clean, deliberate marks instead
+of being hatched over or left as ragged white holes:
+
+```bash
+penpath convert photo.jpg -o lights.svg --pfm flow_hatch --points mark=star,size=1.5,max=80
+```
+
+Each small bright point gets a clean paper disc capped to its measured size,
+with a `star`, a tiny `ring`, or `none` (just the clean hole). A point must be
+locally brighter than the ring around it on at least 7 of 8 sides, and `max`
+keeps the strongest contrast x size first. Catchlights in skin stay clean
+paper with no star by default; larger skin highlights are ignored. With
+`--palette` the mark uses the pen closest to the light's colour. Without
+`--points` the drawing is unchanged.
+
+| Without `--points` | With `--points mark=star,size=4,max=40` |
+|:---:|:---:|
+| ![Bokeh lights as plain contour circles](docs/images/gallery/lights_bokeh_before.png) | ![The same bokeh crop with clean star marks inside the lights](docs/images/gallery/lights_bokeh_after.png) |
+
+(CC0 bokeh photo by Clem Onojeghuo, [Wikimedia](https://commons.wikimedia.org/wiki/File:Bokeh_the_lights_of_Christmas_(Unsplash).jpg) /
+[Unsplash](https://unsplash.com/photos/FQ5N5gb9Cao), cropped to a cluster of
+lights and drawn with `contour` on a 150x100 mm page so the marks stand out.)
+
 ## Keep faces light in any style
 
 `--skin auto` keeps faces light and readable in every tone style (`flow_hatch`,
