@@ -115,12 +115,12 @@ paper with no star by default; larger skin highlights are ignored. With
 `--palette` the mark uses the pen closest to the light's colour. Without
 `--points` the drawing is unchanged.
 
-| Without `--points` | With `--points mark=star,size=1.0,max=35` |
+| Without `--points` | With `--points mark=star,size=4,max=40` |
 |:---:|:---:|
-| ![Christmas tree ornaments with no light marks](docs/images/gallery/lights_tree_before.png) | ![The same crop with clean star marks on the lights and ornaments](docs/images/gallery/lights_tree_after.png) |
+| ![Bokeh lights as plain contour circles](docs/images/gallery/lights_bokeh_before.png) | ![The same bokeh crop with clean star marks inside the lights](docs/images/gallery/lights_bokeh_after.png) |
 
-(CC0 Christmas tree fixture, cropped to the decorated area and drawn with a lighter
-`hatch` so the marks are easy to see.)
+(CC0 bokeh photo from Unsplash/Wikimedia Commons, cropped to a cluster of lights
+and drawn with `contour` so the marks stand out.)
 
 ## Small photos: upscale first
 
