@@ -19,4 +19,6 @@ and [tests/fixtures/images/colour/README.md](../../../tests/fixtures/images/colo
 | `girl_with_a_pearl_earring.jpg` | Close-up crop source: Johannes Vermeer, *Girl with a Pearl Earring* (c. 1665), Mauritshuis | 960x1137 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg) | Public domain | Johannes Vermeer (painting); Wikimedia Commons scan |
 | `bokeh_christmas_lights.jpg` | Bokeh Christmas lights, cropped to a cluster for the `--points` gallery before/after | 960x640 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bokeh_the_lights_of_Christmas_(Unsplash).jpg) / [Unsplash](https://unsplash.com/photos/FQ5N5gb9Cao) | CC0 1.0 | Clem Onojeghuo |
 
+| `olive_tree.jpg` | Several-centuries-old olive tree at the Esporão estate, Reguengos de Monsaraz; used for the `hue` filter test and gallery | 960x684 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Olive_tree.jpg) | Public domain | João Correia |
+
 CC0 and public-domain works need no attribution; the authors are named anyway.

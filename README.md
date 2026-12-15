@@ -298,6 +298,14 @@ feature-line tracer on faces, and `soft_background` blurs and lightens in CIE
 Lab before separation so a softened green tree stays green instead of drifting
 to brown or fading to black outlines only.
 
+
+Some foliage falls between two pens in hue, for example olive or khaki
+Christmas-tree needles between a green and a brown pen. The `hue` filter
+rotates a soft hue window before separation, so those colours reach the pen
+you mean: `-f hue:from=auto,to=pen:green` finds the dominant colour far from
+the palette pens and turns it toward the green pen, protecting skin and
+leaving pale neutrals alone. Warm lights inside the hue window change too.
+
 ## Check it before you plot
 
 ```bash

@@ -36,6 +36,14 @@ from penpath.core.image.filters import (
     tone_range,
     vignette,
 )
+from penpath.core.image.hue import (
+    auto_hue_from,
+    find_palette_pen,
+    hue,
+    palette_pen_hue,
+    pen_hue_list,
+    pen_lab_hue,
+)
 from penpath.core.image.kernel import kernel
 from penpath.core.image.load import ImageLoadError, UnsupportedFormatError, load_image
 from penpath.core.image.palette_order import is_near_black_pen, order_pens_for_drawing
@@ -81,6 +89,7 @@ __all__ = [
     "adapt_saturation",
     "apply_working_resolution",
     "auto_equalize",
+    "auto_hue_from",
     "background_mask",
     "bilateral",
     "boost_saturation",
@@ -95,11 +104,13 @@ __all__ = [
     "detect_paper_color",
     "equalize",
     "estimate_noise",
+    "find_palette_pen",
     "gamma",
     "gaussian_blur",
     "get_filter",
     "grayscale",
     "guided",
+    "hue",
     "indication",
     "invert",
     "is_near_black_pen",
@@ -112,6 +123,9 @@ __all__ = [
     "mask_background",
     "order_pens_for_drawing",
     "palette_match",
+    "palette_pen_hue",
+    "pen_hue_list",
+    "pen_lab_hue",
     "plan_working_resolution",
     "posterize",
     "remove_background",
