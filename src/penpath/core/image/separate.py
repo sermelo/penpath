@@ -68,8 +68,6 @@ _HUE_MISMATCH_FREE_DEG = 35.0
 """Hue difference from the target where mixing a colour pen starts to cost ink."""
 _HUE_MISMATCH_PENALTY = 5.0
 """Cost per unit of coverage from a pen whose hue is far from the target hue."""
-_AXIS_MISMATCH_PENALTY = 1.0
-"""Extra cost for mixing a warm pen into a green target (or the reverse)."""
 
 
 def _assign_pens(
@@ -246,14 +244,6 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
                 (amounts[:, : len(combo)] * mismatch).sum(axis=1)
                 * chromatic_weight
                 * _HUE_MISMATCH_PENALTY
-            )
-            target_a = target_lab[:, 1, None]
-            pen_a = pen_lab[combo, 1][None, :]
-            opposite_axis = (target_a * pen_a < 0.0) & (np.abs(target_a) > 4.0)
-            cost = cost + (
-                (amounts[:, : len(combo)] * opposite_axis).sum(axis=1)
-                * chromatic_weight
-                * _AXIS_MISMATCH_PENALTY
             )
         better = cost < best
         best = np.where(better, cost, best)

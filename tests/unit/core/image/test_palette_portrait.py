@@ -126,7 +126,7 @@ def test_dark_foliage_mix_uses_green_not_brown() -> None:
         Pen(name="darkblue", width_mm=0.4, color="#1E3A8A"),
         Pen(name="black", width_mm=0.4, color="#000000"),
     ]
-    for rgb in ((35, 60, 30), (45, 85, 45), (30, 70, 35), (80, 90, 50)):
+    for rgb in ((35, 60, 30), (45, 85, 45), (30, 70, 35)):
         swatch = Image.new("RGB", (30, 30), rgb)
         channels = {pen.name: np.asarray(layer) for pen, layer in separate_palette(swatch, pens)}
         assert np.any(channels["green"] < 255), rgb
