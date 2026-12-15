@@ -974,6 +974,20 @@ def _region_pens(project: Project) -> list[Pen]:
     return [*pens, back]
 
 
+def _darkest_pen_index(pens: list[Pen]) -> int:
+    """Index of the darkest pen, for feature lines that belong with the key ink."""
+    from PIL import ImageColor
+
+    def luminance(pen: Pen) -> float:
+        try:
+            red, green, blue = ImageColor.getrgb(pen.color)[:3]
+        except ValueError:
+            return 0.0
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    return min(range(len(pens)), key=lambda index: luminance(pens[index]))
+
+
 def _order_pens_and_merge_key(
     pens: list[Pen],
     lines_by_pen: list[list[LineString]],
@@ -1090,13 +1104,16 @@ def draw_project(
         and project.image.skin_lines
         and project.pfm.pfm_type in {"hatch", "patch_hatch", "flow_hatch", "regions"}
         and lines_by_pen
+        and len(drawing_pens) == 1
     ):
         from penpath.core.image.skin import load_skin
         from penpath.core.image.skin_tone import skin_feature_lines
 
         mask = load_skin(project.image.skin, working_image.size)
         ppm = setup.resolution.target_size_px[0] / setup.image_placement.width
-        lines_by_pen[-1].extend(skin_feature_lines(working_image, mask, ppm))
+        lines_by_pen[_darkest_pen_index(drawing_pens)].extend(
+            skin_feature_lines(working_image, mask, ppm)
+        )
     pens, lines_by_pen = _order_pens_and_merge_key(drawing_pens, lines_by_pen, key_lines, flags)
 
     if not any(lines_by_pen):

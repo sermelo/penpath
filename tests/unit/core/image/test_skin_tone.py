@@ -58,6 +58,6 @@ def test_lift_skin_image_edge_ramp_blends_the_mask_boundary() -> None:
     hard = np.asarray(lift_skin_image(image, skin, skin_share=0.15))
     soft = np.asarray(lift_skin_image(image, skin, skin_share=0.15, edge_ramp_px=2.0))
     assert soft[40, 40] > 180
-    assert soft[40, 19] > 80  # just outside the mask gets partial lifting
-    assert soft[40, 5] == 80  # far from the edge is unchanged
+    assert soft[40, 19] == 80  # outside the mask is never lifted
+    assert soft[40, 5] == 80
     assert int(soft[40, 20]) != int(hard[40, 20])

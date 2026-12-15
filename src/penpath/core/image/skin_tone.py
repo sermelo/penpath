@@ -98,10 +98,11 @@ def lift_skin_image(
     darkness = 1.0 - grey
     lifted = lift_skin_darkness(darkness, skin, skin_share, skin_island_px)
     if edge_ramp_px > 0.0 and skin.any():
-        weight = ndimage.gaussian_filter(skin.astype(np.float64), sigma=edge_ramp_px)
-        weight = np.clip(weight, 0.0, 1.0)
-        target = np.where(skin, lifted, _LIGHT_DARKNESS)
-        lifted = darkness * (1.0 - weight) + target * weight
+        # Ramp inside the mask only: 0 at the mask boundary to 1 after
+        # edge_ramp_px. Pixels outside the mask are left untouched.
+        distance = ndimage.distance_transform_edt(skin)
+        weight = np.clip(distance / max(edge_ramp_px, 1e-6), 0.0, 1.0)
+        lifted = darkness * (1.0 - weight) + lifted * weight
     return Image.fromarray(np.clip(np.rint((1.0 - lifted) * 255.0), 0, 255).astype(np.uint8))
 
 
@@ -111,10 +112,10 @@ def skin_feature_lines(
     pixels_per_mm: float,
     *,
     line_scale_mm: float = 0.22,
-    line_threshold: float = 0.006,
+    line_threshold: float = 0.008,
     line_weak: float = 0.45,
     line_join_mm: float = 1.0,
-    line_min_mm: float = 1.2,
+    line_min_mm: float = 1.5,
     busy: float = 0.0,
 ) -> list[LineString]:
     """Eyes, mouths and folds as smooth feature strokes inside the skin mask.
@@ -125,9 +126,14 @@ def skin_feature_lines(
     """
     if not skin.any() or pixels_per_mm <= 0.0:
         return []
+    from penpath.core.image.smooth import guided_smooth
+
     grey = np.asarray(image.convert("L"), dtype=np.float64) / 255.0
-    sigma = line_scale_mm * pixels_per_mm
-    ink = xdog_mask(grey, sigma, line_threshold, line_weak)
+    darkness = 1.0 - grey
+    guided = guided_smooth(darkness, radius=max(1, round(0.6 * pixels_per_mm)), eps=0.004)
+    light = 1.0 - guided
+    sigma = max(0.8, line_scale_mm * pixels_per_mm)
+    ink = xdog_mask(light, sigma, line_threshold, line_weak)
     ink &= ndimage.binary_dilation(skin, iterations=max(1, round(0.5 * pixels_per_mm)))
     if not ink.any():
         return []
