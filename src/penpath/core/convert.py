@@ -845,7 +845,12 @@ def _generate_lines(
     report.start("Generating lines (PFM)")
     plan = _pfm_plan(project, flags.use_palette)
     pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
-    if project.image.skin and filtered_by_pen and not isinstance(plan.settings, PenAndInkSettings):
+    if (
+        project.image.skin
+        and filtered_by_pen
+        and not flags.use_palette
+        and not isinstance(plan.settings, PenAndInkSettings)
+    ):
         from penpath.core.image.skin import load_skin
         from penpath.core.image.skin_tone import lift_skin_image
 
