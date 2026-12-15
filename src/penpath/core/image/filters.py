@@ -1124,19 +1124,39 @@ def _soft_background_lab(
     rgba_alpha = image.getchannel("A") if image.mode == "RGBA" else None
     rgb = np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0
     lab = skcolour.rgb2lab(rgb)
-    blurred_channels: list[NDArray[np.float64]] = []
-    for channel in range(3):
-        values = np.asarray(lab[..., channel], dtype=np.float64)
-        if blur > 0.0:
-            weight = ndimage.gaussian_filter(background, blur)
-            spread = ndimage.gaussian_filter(values * background, blur)
-            values = np.where(weight > 1e-3, spread / np.maximum(weight, 1e-3), values)
-        if contrast < 1.0:
-            total = float(background.sum())
-            mean = float((values * background).sum()) / total if total > 0.0 else 0.0
-            values = mean + contrast * (values - mean)
-        blurred_channels.append(values)
-    lightness, a_channel, b_channel = blurred_channels
+    lightness = np.asarray(lab[..., 0], dtype=np.float64)
+    if blur > 0.0:
+        weight = ndimage.gaussian_filter(background, blur)
+        spread = ndimage.gaussian_filter(lightness * background, blur)
+        lightness = np.where(weight > 1e-3, spread / np.maximum(weight, 1e-3), lightness)
+    if contrast < 1.0:
+        total = float(background.sum())
+        mean = float((lightness * background).sum()) / total if total > 0.0 else 0.0
+        lightness = mean + contrast * (lightness - mean)
+    # Keep local hue: blur a/b less and do not flatten their contrast toward
+    # the background mean (that turned green foliage into grey/brown). A small
+    # chroma boost compensates the perceived desaturation when lightening.
+    chroma_blur = 0.5 * blur
+    chroma_weight = (
+        ndimage.gaussian_filter(background, chroma_blur) if chroma_blur > 0.0 else background
+    )
+    a_channel = np.asarray(lab[..., 1], dtype=np.float64)
+    b_channel = np.asarray(lab[..., 2], dtype=np.float64)
+    if chroma_blur > 0.0:
+        a_channel = np.where(
+            chroma_weight > 1e-3,
+            ndimage.gaussian_filter(a_channel * background, chroma_blur)
+            / np.maximum(chroma_weight, 1e-3),
+            a_channel,
+        )
+        b_channel = np.where(
+            chroma_weight > 1e-3,
+            ndimage.gaussian_filter(b_channel * background, chroma_blur)
+            / np.maximum(chroma_weight, 1e-3),
+            b_channel,
+        )
+    a_channel *= 1.2
+    b_channel *= 1.2
     darkness = 1.0 - lightness / 100.0
     faded = floor + (1.0 - floor) * (1.0 - strength) * darkness
     faded_lightness = 100.0 * (1.0 - faded)

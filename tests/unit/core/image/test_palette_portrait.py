@@ -156,3 +156,41 @@ def test_softened_dark_green_background_has_green_not_brown(tmp_path: Path) -> N
     channels = {pen.name: np.asarray(layer) for pen, layer in separate_palette(softened, pens)}
     assert channels["green"][80, 80] < 255
     assert channels["brown"][80, 80] == 255
+
+
+def test_real_tree_foliage_keeps_green_pen_after_soft_background(tmp_path: Path) -> None:
+    from penpath.core.image.filters import soft_background
+
+    source = Path(__file__).resolve().parents[3] / "fixtures/images/colour/christmas_tree.jpg"
+    with Image.open(source) as opened:
+        image = opened.convert("RGB").resize((230, 290), Image.Resampling.LANCZOS)
+    mask = tmp_path / "subject.png"
+    mask_image = Image.new("L", image.size, 0)
+    ImageDraw.Draw(mask_image).rectangle((0, 0, 69, image.height), fill=255)
+    mask_image.save(mask)
+    softened = soft_background(
+        image, mask=str(mask), strength=0.6, contrast=0.5, floor=0.1, palette_mode=True
+    )
+    pens = [
+        Pen(name="red", width_mm=0.4, color="#E4002B"),
+        Pen(name="green", width_mm=0.4, color="#00963E"),
+        Pen(name="brown", width_mm=0.4, color="#7A4B23"),
+        Pen(name="darkblue", width_mm=0.4, color="#1E3A8A"),
+        Pen(name="black", width_mm=0.4, color="#000000"),
+    ]
+    channels = {
+        pen.name: 1.0 - np.asarray(layer, dtype=np.float64) / 255.0
+        for pen, layer in separate_palette(softened, pens)
+    }
+    background = np.zeros((softened.height, softened.width), dtype=bool)
+    background[:, 69:] = True
+    original = np.asarray(image)
+    greenish = (
+        background
+        & (original[..., 1] > original[..., 0] + 5)
+        & (original[..., 1] > original[..., 2] + 5)
+    )
+    assert greenish.sum() > 1000
+    green = float(channels["green"][greenish].mean())
+    assert green > float(channels["brown"][greenish].mean())
+    assert green > float(channels["darkblue"][greenish].mean())

@@ -280,6 +280,7 @@ def _apply_skin_policy(
     image: Image.Image,
     coverage: NDArray[np.float64],
     pens: list[Pen],
+    skin: NDArray[np.bool_] | None = None,
 ) -> NDArray[np.float64]:
     """Keep light skin mostly paper and use only the lightest warm pen in shadow."""
     from scipy import ndimage  # type: ignore[import-untyped]
@@ -288,7 +289,8 @@ def _apply_skin_policy(
 
     if len(pens) < 2 or image.width == 0 or image.height == 0:
         return coverage
-    skin = skin_mask(image)
+    if skin is None:
+        skin = skin_mask(image)
     if not skin.any() or skin.mean() < _SKIN_MIN_SHARE:
         return coverage
     warm = _warm_pen_index(pens)
@@ -328,6 +330,7 @@ def separate_palette(
     image: Image.Image,
     pens: list[Pen],
     method: SplitMethod = "mix",
+    skin: NDArray[np.bool_] | None = None,
 ) -> list[tuple[Pen, Image.Image]]:
     """Split a colour image into one full-size greyscale image per pen.
 
@@ -341,6 +344,9 @@ def separate_palette(
         ``mix`` (default): each pen's image is its ink coverage, from mixing at
         most two colour pens plus black per colour. ``nearest``: one pen per
         pixel, see the module docstring.
+    skin : numpy.ndarray | None
+        Optional skin mask (same size) to keep light skin mostly paper. When
+        omitted, it is detected from ``image``.
 
     Returns
     -------
@@ -369,7 +375,7 @@ def separate_palette(
         return [(pens[0], Image.fromarray(luminance))]
 
     if method == "mix":
-        coverage = _apply_skin_policy(image, mix_coverage(image, pens), pens)
+        coverage = _apply_skin_policy(image, mix_coverage(image, pens), pens, skin)
         return [
             (pen, Image.fromarray(np.rint(255.0 * (1.0 - coverage[..., i])).astype(np.uint8)))
             for i, pen in enumerate(pens)
@@ -391,7 +397,7 @@ def separate_palette(
     for index in range(len(pens)):
         nearest_channels[nearest == index, index] = luminance[nearest == index]
     coverage = 1.0 - nearest_channels.astype(np.float64) / 255.0
-    coverage = _apply_skin_policy(image, coverage, pens)
+    coverage = _apply_skin_policy(image, coverage, pens, skin)
     separated: list[tuple[Pen, Image.Image]] = []
     for index, pen in enumerate(pens):
         array = np.rint(255.0 * (1.0 - coverage[..., index])).astype(np.uint8)

@@ -489,12 +489,12 @@ def _prepare_image(
     )
 
 
-def _has_portrait_skin(image: Image.Image) -> bool:
-    """Whether the working image has enough detected skin to use smoother key edges."""
+def _portrait_skin_mask(image: Image.Image) -> NDArray[np.bool_] | None:
+    """Skin mask of the working image when it has enough skin for portrait key edges."""
     from penpath.core.image.skin import skin_mask
 
     mask = skin_mask(image)
-    return bool(mask.any() and mask.mean() >= 0.004)
+    return mask if mask.any() and mask.mean() >= 0.004 else None
 
 
 def _apply_passes(
@@ -504,7 +504,7 @@ def _apply_passes(
     flags: _PipelineFlags,
     report: Reporter,
     pixels_per_mm: float | None = None,
-) -> tuple[Image.Image, list[LineString]]:
+) -> tuple[Image.Image, list[LineString], NDArray[np.bool_] | None]:
     """Equalize, mask, boost saturation and trace key edges before separation."""
     working_image = image
     # Auto levels run once on the whole working image, before separation, so
@@ -512,6 +512,8 @@ def _apply_passes(
     # keep their current meaning.
     if project.image.auto_equalize:
         working_image = auto_equalize(working_image, project.image.auto_levels_clip)
+
+    portrait_skin = _portrait_skin_mask(working_image) if flags.use_palette else None
 
     if flags.use_background:
         report.start("Masking paper background")
@@ -550,17 +552,23 @@ def _apply_passes(
     key_lines: list[LineString] = []
     if flags.use_key_layer:
         report.start("Tracing key edges")
-        if flags.use_palette and _has_portrait_skin(working_image):
+        skin = portrait_skin
+        if skin is not None:
             key_lines = key_layer_strokes(
                 working_image,
                 project.image.outline_method,
                 smooth=True,
                 pixels_per_mm=pixels_per_mm,
+                skin=skin,
+            )
+            report.message(
+                f"Key layer: portrait skin features + outside outline ({len(key_lines)} strokes)"
             )
         else:
             key_lines = key_layer_strokes(working_image, project.image.outline_method)
+            report.message(f"Key layer: outline pass ({len(key_lines)} strokes)")
         report.finish()
-    return working_image, key_lines
+    return working_image, key_lines, portrait_skin
 
 
 COLOUR_TO_GREY_FILTERS = frozenset({"grayscale", "channel_mix"})
@@ -578,7 +586,11 @@ def _split_colour_steps(steps: list[FilterStep]) -> tuple[FilterPipeline, Filter
 
 
 def _separate_and_filter(
-    working_image: Image.Image, pens: list[Pen], project: Project, report: Reporter
+    working_image: Image.Image,
+    pens: list[Pen],
+    project: Project,
+    report: Reporter,
+    skin: NDArray[np.bool_] | None = None,
 ) -> list[Image.Image]:
     """Split channels before filtering so colour is available for pen choice.
 
@@ -608,7 +620,7 @@ def _separate_and_filter(
                 step for index, step in enumerate(pipeline.steps) if index not in early_indices
             ]
             pipeline = FilterPipeline(steps=remaining)
-    pen_images = separate_palette(working_image, pens, project.image.palette_split)
+    pen_images = separate_palette(working_image, pens, project.image.palette_split, skin=skin)
     filtered = [pipeline.apply(img) for _, img in pen_images]
     report.finish()
     return filtered
@@ -1085,7 +1097,7 @@ def draw_project(
     flags = _pipeline_flags(project)
     setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)
     setup_pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
-    working_image, key_lines = _apply_passes(
+    working_image, key_lines, portrait_skin = _apply_passes(
         setup.working_image,
         project,
         pens,
@@ -1093,8 +1105,10 @@ def draw_project(
         report,
         setup_pixels_per_mm,
     )
-    filtered_by_pen = _separate_and_filter(working_image, pens, project, report)
+    filtered_by_pen = _separate_and_filter(working_image, pens, project, report, skin=portrait_skin)
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
+    for pen, lines in zip(drawing_pens, lines_by_pen, strict=True):
+        report.message(f"Layer '{pen.name}': {len(lines)} strokes", markup=False)
     pens, lines_by_pen = _order_pens_and_merge_key(drawing_pens, lines_by_pen, key_lines, flags)
 
     if not any(lines_by_pen):

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
+from numpy.typing import NDArray
 from shapely import LineString
 
 from penpath.core.drawing.outline import outline_strokes
@@ -20,6 +21,7 @@ def key_layer_strokes(
     *,
     smooth: bool = False,
     pixels_per_mm: float | None = None,
+    skin: NDArray[np.bool_] | None = None,
 ) -> list[LineString]:
     """Trace the image's contours for a final black key layer.
 
@@ -42,6 +44,10 @@ def key_layer_strokes(
         Default False keeps the exact outline pass strokes.
     pixels_per_mm : float | None
         Working-image pixels per paper millimetre, needed for ``smooth``.
+    skin : numpy.ndarray | None
+        Optional skin mask. With ``smooth``, face detail comes from the clean
+        skin feature-line pass and the polygon outline pass is kept only
+        outside the mask.
 
     Returns
     -------
@@ -60,6 +66,8 @@ def key_layer_strokes(
     if method != settings.edge_method:
         settings = settings.model_copy(update={"edge_method": method})
     if smooth and pixels_per_mm is not None and pixels_per_mm > 0.0:
+        if skin is not None and skin.any():
+            return _portrait_key_strokes(image, pixels_per_mm, skin)
         return _xdog_key_strokes(image, pixels_per_mm)
     strokes = outline_strokes(image, settings)
     if not smooth:
@@ -76,6 +84,78 @@ def key_layer_strokes(
     return smoothed
 
 
+def _portrait_key_strokes(
+    image: Image.Image, pixels_per_mm: float, skin: NDArray[np.bool_]
+) -> list[LineString]:
+    """Key edges outside the face plus clean skin feature lines inside it.
+
+    The polygon outline tracer distorts faces; inside the skin mask we use the
+    same XDoG hysteresis + joining + smoothing as the ``--skin`` feature-line
+    pass. Outside, ordinary outline strokes are kept, split so they do not run
+    through the face.
+    """
+    settings = STYLE_PRESETS["outline"].outline
+    if settings is None:
+        raise ValueError("The outline saved look has no edge settings")
+    outside: list[LineString] = []
+    for stroke in outline_strokes(image, settings):
+        coords = [tuple(point[:2]) for point in stroke.coords]
+        run: list[tuple[float, float]] = []
+        for x, y in coords:
+            col = min(max(round(x), 0), skin.shape[1] - 1)
+            row = min(max(round(y), 0), skin.shape[0] - 1)
+            if skin[row, col]:
+                if len(run) >= 2:
+                    outside.append(LineString(run))
+                run = []
+            else:
+                run.append((x, y))
+        if len(run) >= 2:
+            outside.append(LineString(run))
+    return [*_skin_key_strokes(image, pixels_per_mm, skin), *outside]
+
+
+def _skin_key_strokes(
+    image: Image.Image, pixels_per_mm: float, skin: NDArray[np.bool_]
+) -> list[LineString]:
+    """Clean eyes/mouths/folds inside the skin mask, as in the --skin pass."""
+    from scipy import ndimage  # type: ignore[import-untyped]
+
+    from penpath.core.drawing.feature_lines import (
+        join_lines,
+        path_length,
+        skeleton_paths,
+        smooth_path,
+        xdog_mask,
+    )
+    from penpath.core.image.smooth import guided_smooth
+
+    grey = np.asarray(image.convert("L"), dtype=np.float64) / 255.0
+    darkness = 1.0 - grey
+    guided = guided_smooth(darkness, radius=max(1, round(0.6 * pixels_per_mm)), eps=0.004)
+    sigma = max(0.8, 0.22 * pixels_per_mm)
+    ink = xdog_mask(1.0 - guided, sigma, 0.008, 0.45)
+    ink &= ndimage.binary_dilation(skin, iterations=max(1, round(0.5 * pixels_per_mm)))
+    labels, count = ndimage.label(ink)
+    if count:
+        sizes = np.bincount(labels.ravel())
+        keep = 1 + np.flatnonzero(sizes[1:] >= max(4.0, 0.6 * pixels_per_mm**2))
+        ink = np.isin(labels, keep)
+    if not ink.any():
+        return []
+    paths = [np.asarray(path, dtype=np.float64) for path in skeleton_paths(ink)]
+    paths = join_lines(paths, 1.0 * pixels_per_mm)
+    paths = [smooth_path(path, passes=2) for path in paths]
+    strokes: list[LineString] = []
+    for path in paths:
+        if path_length(path) < 1.5 * pixels_per_mm or len(path) < 2:
+            continue
+        line = LineString(path[:, ::-1])
+        if line.length > 0.0:
+            strokes.append(line)
+    return strokes
+
+
 def _xdog_key_strokes(image: Image.Image, pixels_per_mm: float) -> list[LineString]:
     """Smooth, joined feature lines for portraits, following eyes and faces.
 
@@ -86,7 +166,7 @@ def _xdog_key_strokes(image: Image.Image, pixels_per_mm: float) -> list[LineStri
     short jagged cracks from tracing on a coarse working image.
     """
     from PIL import Image as PILImage
-    from scipy import ndimage  # type: ignore[import-untyped]
+    from scipy import ndimage
 
     from penpath.core.drawing.feature_lines import (
         join_lines,
