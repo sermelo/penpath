@@ -463,6 +463,76 @@ def _run_conversion(
     reporter.message(f"[green]✓[/green] SVG saved to: {project.output_path}")
 
 
+def _apply_skin_options(
+    project: Project,
+    skin_opt: str | None,
+    skin_share: float | None,
+    skin_island: float | None,
+    skin_ramp: float | None,
+    skin_lines_flag: bool | None,
+) -> None:
+    """Apply the command line's generic skin options to the project."""
+    if skin_opt is not None:
+        project.image.skin = "" if skin_opt.lower() in {"off", "none"} else skin_opt
+    if skin_share is not None:
+        project.image.skin_share = skin_share
+    if skin_island is not None:
+        project.image.skin_island = skin_island
+    if skin_ramp is not None:
+        project.image.skin_ramp = skin_ramp
+    if skin_lines_flag is not None:
+        project.image.skin_lines = skin_lines_flag
+
+
+def _apply_text_options(
+    project: Project,
+    text_strings: tuple[str, ...],
+    *,
+    text_font: str,
+    text_size: float,
+    text_at: str,
+    text_relative_to: Literal["page", "drawing"],
+    text_position: str | None,
+    text_inset: float,
+    text_knockout: float,
+    text_pen: str,
+) -> None:
+    """Append the command line's --text items to the project."""
+    if not text_strings:
+        return
+    from penpath.core.models import TextItem
+
+    position: tuple[float, float] | None = None
+    if text_position is not None:
+        try:
+            left, right = (float(part) for part in text_position.split(",", 1))
+        except ValueError as error:
+            raise click.BadParameter(
+                "text position must be X,Y in millimetres", param_hint="--text-position"
+            ) from error
+        position = (left, right)
+    try:
+        items = [
+            TextItem(
+                text=value,
+                font=text_font,
+                size_mm=text_size,
+                at=text_at,
+                relative_to=text_relative_to,
+                position=position,
+                pen=text_pen,
+                inset_mm=text_inset,
+                knockout_mm=text_knockout,
+                line_index=index,
+                line_count=len(text_strings),
+            )
+            for index, value in enumerate(text_strings)
+        ]
+    except ValueError as error:
+        raise click.BadParameter(str(error), param_hint="--text") from error
+    project.text = [*project.text, *items]
+
+
 @click.command(name="convert")
 @click.argument("input_path", type=click.Path(exists=True, path_type=Path))
 @click.argument("output_path", required=False, type=click.Path(path_type=Path))
@@ -768,6 +838,107 @@ def _run_conversion(
     ),
 )
 @click.option(
+    "--skin",
+    "skin_opt",
+    default=None,
+    metavar="auto|PATH|off",
+    help=(
+        "Keep faces light and readable: skin mask path, 'auto' to find skin by colour, "
+        "or 'off' (default off). Applies to every tone style"
+    ),
+)
+@click.option(
+    "--skin-share",
+    type=click.FloatRange(0.0, 1.0),
+    default=None,
+    help="Share of each skin patch's darkest pixels kept visible (default 0.15)",
+)
+@click.option(
+    "--skin-island",
+    type=click.FloatRange(min=0.0),
+    default=None,
+    help="Smallest skin patch treated, in square millimetres (default 25)",
+)
+@click.option(
+    "--skin-ramp",
+    type=click.FloatRange(min=0.0),
+    default=None,
+    help="Tone ramp width at the skin mask edge in mm (default 1.5; 0 = hard cut-out)",
+)
+@click.option(
+    "--skin-lines/--no-skin-lines",
+    "skin_lines_flag",
+    default=None,
+    help="Draw fine eyes/mouth feature lines on top of styles without their own (default on)",
+)
+@click.option(
+    "--text",
+    "text_strings",
+    multiple=True,
+    help=(
+        "Single-stroke caption placed on the page (repeatable). The --text-* options apply "
+        "to every --text in the call; use a project file for per-line styles"
+    ),
+)
+@click.option(
+    "--text-font",
+    default="futural",
+    show_default=True,
+    help="Hershey single-stroke font for --text (futural, scripts, gothic, ...)",
+)
+@click.option(
+    "--text-size",
+    type=click.FloatRange(min=0.1),
+    default=12.0,
+    show_default=True,
+    help="Font height of --text in millimetres",
+)
+@click.option(
+    "--text-at",
+    default="right,bottom",
+    show_default=True,
+    help="Anchor of --text: horizontal,vertical (left|center|right,top|middle|bottom)",
+)
+@click.option(
+    "--text-relative-to",
+    type=click.Choice(["page", "drawing"]),
+    default="page",
+    show_default=True,
+    help="What --text-at is anchored to: the drawable page or the drawing's ink",
+)
+@click.option(
+    "--text-position",
+    default=None,
+    metavar="X,Y",
+    help="Explicit anchor point in mm for --text, instead of --text-at on the page/drawing",
+)
+@click.option(
+    "--text-inset",
+    type=click.FloatRange(min=0.0),
+    default=2.0,
+    show_default=True,
+    help="Inset in mm from the page margin / drawing ink for --text anchors (0 = edge)",
+)
+@click.option(
+    "--text-knockout",
+    type=click.FloatRange(min=0.0),
+    default=0.0,
+    show_default=True,
+    help=(
+        "Clear drawing strokes within this many mm of the text so the caption sits on clean "
+        "paper (0 = off)"
+    ),
+)
+@click.option(
+    "--text-pen",
+    default="",
+    metavar="PEN",
+    help=(
+        "Pen for --text (existing pen name, preset or WIDTH[,COLOR]); default gives the text "
+        "its own 'text' layer using the main pen's width and colour"
+    ),
+)
+@click.option(
     "--quiet",
     "-q",
     is_flag=True,
@@ -820,6 +991,20 @@ def convert_cmd(
     max_resolution_px: int | None,
     no_downscale: bool,
     points_spec: str | None,
+    skin_opt: str | None,
+    skin_share: float | None,
+    skin_island: float | None,
+    skin_ramp: float | None,
+    skin_lines_flag: bool | None,
+    text_strings: tuple[str, ...],
+    text_font: str,
+    text_size: float,
+    text_at: str,
+    text_relative_to: Literal["page", "drawing"],
+    text_position: str | None,
+    text_inset: float,
+    text_knockout: float,
+    text_pen: str,
     quiet: bool,
     config_path: Path | None,
 ) -> None:
@@ -936,6 +1121,19 @@ def convert_cmd(
             project.image.points = parse_points_spec(points_spec)
         except ValueError as error:
             raise click.BadParameter(str(error), param_hint="--points") from error
+    _apply_skin_options(project, skin_opt, skin_share, skin_island, skin_ramp, skin_lines_flag)
+    _apply_text_options(
+        project,
+        text_strings,
+        text_font=text_font,
+        text_size=text_size,
+        text_at=text_at,
+        text_relative_to=text_relative_to,
+        text_position=text_position,
+        text_inset=text_inset,
+        text_knockout=text_knockout,
+        text_pen=text_pen,
+    )
     _finalize_paper(project, margins, fit_mode, paper_spec)
     _run_conversion(
         input_path,

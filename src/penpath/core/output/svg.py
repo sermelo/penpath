@@ -505,6 +505,7 @@ def export_pen_layers(
     resolution: WorkingResolution | None = None,
     mode: FitMode | None = None,
     clip_rect: ImagePlacement | tuple[float, float, float, float] | None = None,
+    extra_mm_by_pen: Sequence[Sequence[LineString]] | None = None,
 ) -> None:
     """Export one geometry list per pen into that pen's Inkscape layer.
 
@@ -530,6 +531,9 @@ def export_pen_layers(
         Placement mode recorded in the metadata when not ``fit``.
     clip_rect : ImagePlacement | tuple, optional
         Rectangle in paper millimetres that the ink is clipped to, for ``fill``.
+    extra_mm_by_pen : Sequence[Sequence[LineString]] | None, optional
+        Already millimetre-space strokes (for example text placed on the page)
+        appended to each pen's layer after the image geometry is mapped.
 
     Notes
     -----
@@ -544,7 +548,17 @@ def export_pen_layers(
         [line for line in lines if not line.is_empty and len(list(line.coords)) >= 2]
         for lines in geometries_by_pen
     ]
-    if not any(valid_by_pen):
+    extra = (
+        [
+            [line for line in lines if not line.is_empty and len(list(line.coords)) >= 2]
+            for lines in extra_mm_by_pen
+        ]
+        if extra_mm_by_pen is not None
+        else None
+    )
+    if extra is not None and len(extra) != len(pens):
+        raise ValueError("extra_mm_by_pen must have one entry per pen")
+    if not any(valid_by_pen) and not (extra is not None and any(extra)):
         raise ValueError("No valid geometries (need at least 2 points per line)")
 
     placement = _as_placement(image_placement)
@@ -553,6 +567,10 @@ def export_pen_layers(
         _scale_geometries_to_placement(lines, placement, image_size_px, clip)
         for lines in valid_by_pen
     ]
+    if extra is not None:
+        transformed_by_pen = [
+            [*lines, *extra[index]] for index, lines in enumerate(transformed_by_pen)
+        ]
     write_penpath_svg(
         transformed_by_pen, paper, pens, output_path, image_placement, resolution, mode, clip
     )

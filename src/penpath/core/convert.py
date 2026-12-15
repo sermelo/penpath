@@ -10,8 +10,8 @@ same bytes as before this module was extracted.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Literal, Protocol
@@ -64,7 +64,7 @@ from penpath.core.image.resolution import (
 from penpath.core.image.saturation import NO_BOOST_FACTOR, adapt_saturation, boost_saturation
 from penpath.core.image.separate import separate_palette
 from penpath.core.image.tone_levels import apply_tone_levels
-from penpath.core.models import FitMode, Paper, Pen, Project
+from penpath.core.models import FitMode, Paper, Pen, Project, TextItem
 from penpath.core.output.svg import (
     ImagePlacement,
     export_pen_layers,
@@ -154,6 +154,7 @@ class Drawing:
     clip_rect: ImagePlacement | None
     source_size_px: tuple[int, int]
     working_size_px: tuple[int, int]
+    text_strokes_by_pen: list[list[LineString]] = field(default_factory=list)
 
     def to_svg(
         self,
@@ -187,7 +188,8 @@ class Drawing:
             The output path written.
         """
         output_path = Path(path)
-        if not any(self.strokes_by_pen):
+        text_by_pen = self._aligned_text()
+        if not any(self.strokes_by_pen) and not any(text_by_pen):
             write_penpath_svg(
                 [[] for _ in self.pens],
                 self.paper,
@@ -201,7 +203,7 @@ class Drawing:
 
         report = reporter if reporter is not None else _NULL_REPORTER
         report.start("Exporting SVG")
-        if use_vpype:
+        if use_vpype and any(self.strokes_by_pen):
             try:
                 strokes_mm_by_pen = optimize_with_vpype(
                     self.strokes_by_pen,
@@ -214,8 +216,8 @@ class Drawing:
                 )
                 write_penpath_svg(
                     [
-                        [LineString(stroke.polyline) for stroke in strokes]
-                        for strokes in strokes_mm_by_pen
+                        [LineString(stroke.polyline) for stroke in strokes] + list(extra)
+                        for strokes, extra in zip(strokes_mm_by_pen, text_by_pen, strict=True)
                     ],
                     self.paper,
                     self.pens,
@@ -242,6 +244,7 @@ class Drawing:
                     self.resolution,
                     self.fit_mode,
                     self.clip_rect,
+                    extra_mm_by_pen=text_by_pen,
                 )
         else:
             export_pen_layers(
@@ -254,9 +257,18 @@ class Drawing:
                 self.resolution,
                 self.fit_mode,
                 self.clip_rect,
+                extra_mm_by_pen=text_by_pen,
             )
         report.finish()
         return output_path
+
+    def _aligned_text(self) -> list[list[LineString]]:
+        """Text strokes in paper millimetres, one list per pen."""
+        if not self.text_strokes_by_pen:
+            return [[] for _ in self.pens]
+        if len(self.text_strokes_by_pen) != len(self.pens):
+            raise ValueError("text_strokes_by_pen must have one entry per pen")
+        return self.text_strokes_by_pen
 
 
 _CALIBRATED_SETTINGS = (
@@ -624,13 +636,15 @@ def _resolve_auto_depth(project: Project, report: Reporter) -> Project:
 
 
 def _resolve_auto_skin(project: Project, report: Reporter) -> Project:
-    """Replace ``skin=auto`` in the PFM settings by a skin mask of the source image.
+    """Replace ``skin=auto`` (image option or PFM setting) by a cached skin mask.
 
     The mask is found by colour (:func:`penpath.core.image.skin.skin_mask`, no
     model) before the image is turned grey, and cached like the depth map.
     """
     settings = project.pfm.settings
-    if getattr(settings, "skin", None) != AUTO_DEPTH:
+    image_auto = project.image.skin == AUTO_DEPTH
+    pfm_auto = getattr(settings, "skin", None) == AUTO_DEPTH
+    if not image_auto and not pfm_auto:
         return project
     from penpath.core.image.skin import auto_skin_path
 
@@ -638,9 +652,12 @@ def _resolve_auto_skin(project: Project, report: Reporter) -> Project:
     path = str(auto_skin_path(project.image.path, image))
     report.message(f"Skin mask: {path}")
     resolved = project.model_copy(deep=True)
-    resolved.pfm = resolved.pfm.model_copy(
-        update={"settings": settings.model_copy(update={"skin": path})}
-    )
+    if image_auto:
+        resolved.image.skin = path
+    if pfm_auto:
+        resolved.pfm = resolved.pfm.model_copy(
+            update={"settings": settings.model_copy(update={"skin": path})}
+        )
     return resolved
 
 
@@ -727,6 +744,16 @@ def _pfm_plan(project: Project, use_palette: bool) -> _PFMPlan:
     """Select the PFM and apply legacy sketch-lines defaults for a palette."""
     draw, _ = get_pfm(project.pfm.pfm_type)
     settings = project.pfm.to_typed_settings()
+    if project.image.skin and isinstance(settings, PenAndInkSettings) and not settings.skin:
+        settings = settings.model_copy(
+            update={
+                "skin": project.image.skin,
+                "skin_share": project.image.skin_share,
+                "skin_island": project.image.skin_island,
+            }
+        )
+    elif project.image.skin and isinstance(settings, RegionsSettings) and not settings.skin:
+        settings = settings.model_copy(update={"skin": project.image.skin})
     if use_palette and isinstance(settings, SketchLinesSettings):
         legacy = {
             "max_fill": 80.0,
@@ -830,6 +857,27 @@ def _generate_lines(
     report.start("Generating lines (PFM)")
     plan = _pfm_plan(project, flags.use_palette)
     pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
+    if (
+        project.image.skin
+        and filtered_by_pen
+        and not flags.use_palette
+        and not isinstance(plan.settings, PenAndInkSettings)
+    ):
+        from penpath.core.image.skin import load_skin
+        from penpath.core.image.skin_tone import lift_skin_image
+
+        mask = load_skin(project.image.skin, filtered_by_pen[0].size)
+        island_px = project.image.skin_island * pixels_per_mm**2
+        filtered_by_pen = [
+            lift_skin_image(
+                img,
+                mask,
+                project.image.skin_share,
+                island_px,
+                edge_ramp_px=project.image.skin_ramp * pixels_per_mm,
+            )
+            for img in filtered_by_pen
+        ]
     if not _uses_regions(project) or not filtered_by_pen:
         lines_by_pen = [
             _draw_pen(img, index, pens, plan, project, flags.use_palette, pixels_per_mm)
@@ -943,6 +991,20 @@ def _region_pens(project: Project) -> list[Pen]:
     return [*pens, back]
 
 
+def _darkest_pen_index(pens: list[Pen]) -> int:
+    """Index of the darkest pen, for feature lines that belong with the key ink."""
+    from PIL import ImageColor
+
+    def luminance(pen: Pen) -> float:
+        try:
+            red, green, blue = ImageColor.getrgb(pen.color)[:3]
+        except ValueError:
+            return 0.0
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    return min(range(len(pens)), key=lambda index: luminance(pens[index]))
+
+
 def _order_pens_and_merge_key(
     pens: list[Pen],
     lines_by_pen: list[list[LineString]],
@@ -1054,6 +1116,21 @@ def draw_project(
     working_image, key_lines = _apply_passes(setup.working_image, project, pens, flags, report)
     filtered_by_pen = _separate_and_filter(working_image, pens, project, report)
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
+    if (
+        project.image.skin
+        and project.image.skin_lines
+        and project.pfm.pfm_type in {"hatch", "patch_hatch", "flow_hatch", "regions"}
+        and lines_by_pen
+        and len(drawing_pens) == 1
+    ):
+        from penpath.core.image.skin import load_skin
+        from penpath.core.image.skin_tone import skin_feature_lines
+
+        mask = load_skin(project.image.skin, working_image.size)
+        ppm = setup.resolution.target_size_px[0] / setup.image_placement.width
+        lines_by_pen[_darkest_pen_index(drawing_pens)].extend(
+            skin_feature_lines(working_image, mask, ppm)
+        )
     if project.image.points is not None:
         from penpath.core.drawing.points import apply_points
 
@@ -1072,10 +1149,187 @@ def draw_project(
 
     if not any(lines_by_pen):
         report.message("Warning: No lines generated", style="yellow")
-        return _make_drawing(project, setup, pens, [[] for _ in pens])
+        empty: list[list[LineString]] = [[] for _ in pens]
+        pens, empty, text_by_pen = _attach_text(project, pens, empty, setup, report)
+        drawing = _make_drawing(project, setup, pens, empty)
+        drawing.text_strokes_by_pen = text_by_pen
+        return drawing
 
     strokes_by_pen = _optimize_lines(lines_by_pen, project.paper, report)
-    return _make_drawing(project, setup, pens, strokes_by_pen)
+    pens, strokes_by_pen, text_by_pen = _attach_text(project, pens, strokes_by_pen, setup, report)
+    drawing = _make_drawing(project, setup, pens, strokes_by_pen)
+    drawing.text_strokes_by_pen = text_by_pen
+    return drawing
+
+
+def _drawing_bounds_mm(
+    strokes_by_pen: list[list[LineString]], setup: _ImageSetup
+) -> tuple[float, float, float, float] | None:
+    """Ink bounding box in paper millimetres, or None when there is no ink."""
+    placement = setup.image_placement
+    width_px, height_px = setup.working_size_px
+    if width_px <= 0 or height_px <= 0:
+        return None
+    scale_x = placement.width / width_px
+    scale_y = placement.height / height_px
+    xs: list[float] = []
+    ys: list[float] = []
+    for lines in strokes_by_pen:
+        for line in lines:
+            for x, y in line.coords:
+                xs.append(placement.x + x * scale_x)
+                ys.append(placement.y + y * scale_y)
+    if not xs:
+        return None
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _to_mm_lines(strokes_by_pen: list[list[LineString]], setup: _ImageSetup) -> list[LineString]:
+    """Map image-pixel strokes to paper-millimetre lines for overlap checks."""
+    placement = setup.image_placement
+    width_px, height_px = setup.working_size_px
+    if width_px <= 0 or height_px <= 0:
+        return []
+    scale_x = placement.width / width_px
+    scale_y = placement.height / height_px
+    return [
+        LineString([(placement.x + x * scale_x, placement.y + y * scale_y) for x, y in line.coords])
+        for lines in strokes_by_pen
+        for line in lines
+        if len(line.coords) >= 2
+    ]
+
+
+def _text_pen(item: TextItem, pens: list[Pen]) -> tuple[Pen, int | None]:
+    """Return the pen for a text item and its existing index (None if new)."""
+    names = [pen.name for pen in pens]
+    if not item.pen:
+        # Default to the main (last drawn) pen's layer: a separate layer with
+        # identical width/colour would force a pointless pen change in G-code.
+        return pens[-1], len(pens) - 1
+    if item.pen and item.pen in names:
+        return pens[names.index(item.pen)], names.index(item.pen)
+    from penpath.core.resolve import resolve_pen
+
+    try:
+        pen = resolve_pen(item.pen)
+    except ValueError as error:
+        raise ValueError(f"text '{item.text}': {error}") from error
+    if pen.name in names:
+        return pens[names.index(pen.name)], names.index(pen.name)
+    if pen.name in ("inline", "custom") or pen.name.strip() == "":
+        pen = pen.model_copy(update={"name": "text"})
+    # A new pen gets a unique layer name and its own layer.
+    base_name = pen.name or "text"
+    name = base_name
+    suffix = 2
+    while name in names:
+        name = f"{base_name}_{suffix}"
+        suffix += 1
+    return pen.model_copy(update={"name": name}), None
+
+
+def _attach_text(
+    project: Project,
+    pens: list[Pen],
+    strokes_by_pen: list[list[LineString]],
+    setup: _ImageSetup,
+    report: Reporter,
+) -> tuple[list[Pen], list[list[LineString]], list[list[LineString]]]:
+    """Lay out text items onto their pens and warn when they overlap the ink."""
+    if not project.text:
+        return pens, strokes_by_pen, [[] for _ in pens]
+    from penpath.core.text import layout_text_items, text_overlaps_ink
+
+    bounds = _drawing_bounds_mm(strokes_by_pen, setup)
+    ink_mm = _to_mm_lines(strokes_by_pen, setup)
+    placed = layout_text_items(project.text, project.paper, bounds)
+    text_by_pen: list[list[LineString]] = [[] for _ in pens]
+    for entry in placed:
+        if not entry.strokes_mm:
+            continue
+        pen, existing = _text_pen(entry.item, pens)
+        if existing is None:
+            pens = [*pens, pen]
+            strokes_by_pen = [*strokes_by_pen, []]
+            text_by_pen = [*text_by_pen, []]
+            index = len(pens) - 1
+        else:
+            index = existing
+        text_by_pen[index].extend(entry.strokes_mm)
+        xs = [x for line in entry.strokes_mm for x, _ in line.coords]
+        ys = [y for line in entry.strokes_mm for _, y in line.coords]
+        report.message(
+            f"Text '{entry.item.text}' box: x {min(xs):.1f}-{max(xs):.1f} mm, "
+            f"y {min(ys):.1f}-{max(ys):.1f} mm",
+            markup=False,
+        )
+        if entry.item.knockout_mm <= 0.0 and text_overlaps_ink(entry.strokes_mm, ink_mm):
+            report.message(
+                f"Warning: text '{entry.item.text}' overlaps the drawing's ink",
+                style="yellow",
+                markup=False,
+            )
+    knockouts = [entry for entry in placed if entry.strokes_mm and entry.item.knockout_mm > 0.0]
+    if knockouts:
+        strokes_by_pen = _knockout_text(strokes_by_pen, knockouts, setup)
+    return pens, strokes_by_pen, text_by_pen
+
+
+def _line_parts(geometry: object) -> list[LineString]:
+    """Extract non-empty LineString parts from a shapely geometry."""
+    from shapely import GeometryCollection, MultiLineString
+
+    if geometry is None or getattr(geometry, "is_empty", True):
+        return []
+    if isinstance(geometry, LineString):
+        return [geometry] if len(geometry.coords) >= 2 else []
+    if isinstance(geometry, (MultiLineString, GeometryCollection)):
+        found: list[LineString] = []
+        for part in geometry.geoms:
+            found.extend(_line_parts(part))
+        return found
+    return []
+
+
+def _knockout_text(
+    strokes_by_pen: list[list[LineString]],
+    entries: Sequence[object],
+    setup: _ImageSetup,
+) -> list[list[LineString]]:
+    """Clip drawing strokes away from text strokes with a knockout margin."""
+    from shapely.ops import unary_union
+
+    placement = setup.image_placement
+    width_px, height_px = setup.working_size_px
+    if width_px <= 0 or height_px <= 0:
+        return strokes_by_pen
+    scale_x = placement.width / width_px
+    scale_y = placement.height / height_px
+    buffers = []
+    for entry in entries:
+        item = entry.item  # type: ignore[attr-defined]
+        radius_px = item.knockout_mm / max(scale_x, 1e-9)
+        for line in entry.strokes_mm:  # type: ignore[attr-defined]
+            coords = [
+                ((x - placement.x) / scale_x, (y - placement.y) / scale_y) for x, y in line.coords
+            ]
+            if len(coords) >= 2:
+                buffers.append(LineString(coords).buffer(radius_px))
+    if not buffers:
+        return strokes_by_pen
+    blockers = unary_union(buffers)
+    return [
+        [
+            piece
+            for line in lines
+            if not line.is_empty
+            for piece in (
+                [line] if not line.intersects(blockers) else _line_parts(line.difference(blockers))
+            )
+        ]
+        for lines in strokes_by_pen
+    ]
 
 
 __all__ = ["Drawing", "Reporter", "draw_project"]
