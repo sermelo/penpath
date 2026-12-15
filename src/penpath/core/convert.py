@@ -489,6 +489,17 @@ def _prepare_image(
     )
 
 
+def _is_green_pen(pen: Pen) -> bool:
+    """Whether a pen's colour is clearly green (for foliage protection)."""
+    from PIL import ImageColor
+
+    try:
+        red, green, blue = ImageColor.getrgb(pen.color)[:3]
+    except ValueError:
+        return False
+    return green > red * 1.15 and green > blue * 1.05
+
+
 def _portrait_skin_mask(image: Image.Image) -> NDArray[np.bool_] | None:
     """Skin mask of the working image when it has enough skin for portrait key edges."""
     from penpath.core.image.skin import skin_mask
@@ -514,6 +525,23 @@ def _apply_passes(
         working_image = auto_equalize(working_image, project.image.auto_levels_clip)
 
     portrait_skin = _portrait_skin_mask(working_image) if flags.use_palette else None
+    protect: NDArray[np.bool_] | None = None
+    if flags.use_palette:
+        # In palette mode keep skin and green foliage out of the paper mask so
+        # masking cannot punch white holes in faces or a lit tree.
+        from skimage.color import rgb2lab
+
+        rgb = np.asarray(working_image.convert("RGB"), dtype=np.float64) / 255.0
+        lab = rgb2lab(rgb)
+        chroma = np.hypot(lab[..., 1], lab[..., 2])
+        greenish = (chroma >= 12.0) & (lab[..., 1] < -4.0) & (lab[..., 2] > 0.0)
+        protected = np.zeros(lab.shape[:2], dtype=bool)
+        if portrait_skin is not None:
+            protected |= portrait_skin
+        if any(_is_green_pen(pen) for pen in pens):
+            protected |= greenish
+        if protected.any():
+            protect = protected
 
     if flags.use_background:
         report.start("Masking paper background")
@@ -521,6 +549,7 @@ def _apply_passes(
             working_image,
             threshold=project.image.background_threshold,
             method=project.image.background_method,
+            protect=protect,
         )
         working_image = masked.image
         report.finish()

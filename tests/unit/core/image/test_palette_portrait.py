@@ -194,3 +194,33 @@ def test_real_tree_foliage_keeps_green_pen_after_soft_background(tmp_path: Path)
     green = float(channels["green"][greenish].mean())
     assert green > float(channels["brown"][greenish].mean())
     assert green > float(channels["darkblue"][greenish].mean())
+
+
+def test_paper_mask_protect_keeps_lit_skin_off_white() -> None:
+    from skimage.color import rgb2lab
+
+    from penpath.core.image.background import mask_background
+
+    face = Image.new("RGB", (120, 120), (224, 172, 140))
+    unprotected = mask_background(face, method="local")
+    assert np.asarray(unprotected.image).mean() > 250.0
+    rgb = np.asarray(face, dtype=np.float64) / 255.0
+    lab = rgb2lab(rgb)
+    protect = (np.hypot(lab[..., 1], lab[..., 2]) >= 12.0) | skin_mask(face)
+    protected = mask_background(face, method="local", protect=protect)
+    assert np.array_equal(np.asarray(protected.image), np.asarray(face))
+    assert protected.masked_percent == 0.0
+
+
+def test_paper_mask_protect_keeps_dark_foliage_colour() -> None:
+    from skimage.color import rgb2lab
+
+    from penpath.core.image.background import mask_background
+
+    tree = Image.new("RGB", (120, 120), (35, 60, 30))
+    rgb = np.asarray(tree, dtype=np.float64) / 255.0
+    lab = rgb2lab(rgb)
+    protect = np.hypot(lab[..., 1], lab[..., 2]) >= 12.0
+    assert protect.any()
+    protected = mask_background(tree, method="local", protect=protect)
+    assert np.array_equal(np.asarray(protected.image), np.asarray(tree))
