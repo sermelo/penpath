@@ -466,6 +466,30 @@ penpath convert photo.jpg -o flow.svg --pfm flow_hatch -s seed=42
 # Regions with per-kind treatments (#279): busy parts in flow_hatch, calm parts in stipple
 penpath convert photo.jpg -o regions.svg --pfm regions -s "treatments=busy=flow_hatch,smooth=stipple"
 
+# Regions choosing each part's style from its texture automatically (#296)
+penpath convert photo.jpg -o regions.svg --pfm regions -s auto_style=true
+penpath convert photo.jpg -o regions.svg --pfm regions \
+  -s auto_style=true -s debug_map=textures.png
+
+`auto_style` measures each part's structure-tensor coherence at local and
+broader scales, orientation dispersion, fine/coarse gradient energy and
+orientation-histogram peak: flowing oriented texture that stays coherent at a
+broader scale (fur, feathers, water) is drawn with `flow_hatch`; isotropic fine
+grain (sand, gravel, foliage needles) and smooth calm areas are drawn with
+`stipple`; straight regular structure (brick courses, window grids, planks) and
+small dark detail keep their normal `regions` drawing (straight parts still
+hatch along their courses). Explicit `treatments` always win over `auto_style`,
+and a `skin` kind from `--skin` keeps its calm drawing over `auto_style`.
+`debug_map=PATH` writes a PNG colouring each part by detected class (flow red,
+grain yellow, regular blue, smooth green, detail dark) and a sidecar CSV;
+`debug_csv=PATH` writes per-part features (`coherence`, `broad_coherence`,
+`dispersion`, `fine`, `coarse`, `edge`, `peak`, angle and class) for tuning.
+Smooth skin-coloured parts are not stippled without `--skin`, so faces keep
+their normal calm drawing. Default `auto_style=false` leaves output unchanged.
+`auto_style` costs about 1.4-1.6x plain `regions`: the per-part features are
+small, most of the extra time is drawing the extra treatment styles
+(`flow_hatch`/`stipple`) over the whole image and clipping them to parts.
+
 # Engraving-style cross-hatching; a white background stays paper
 penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s skin=auto
 
@@ -507,6 +531,51 @@ penpath convert photo.jpg -f grayscale -f posterize --no-vpype -o debug.svg
 ```
 
 ---
+
+#### Text captions
+
+`penpath convert` can place single-stroke Hershey text on the page, on its own
+layer. The fonts bundle the printable ASCII glyphs (`futural`, `scripts`,
+`gothic` and others; `penpath text --help` lists the option). Every stroke is a
+plain polyline, so no fills or font files are needed.
+
+| Option | Default | Description |
+|---|---|---|
+| `--text STRING` | — | Add a caption (repeatable). The `--text-*` options below apply to every `--text` in the call. |
+| `--text-font NAME` | `futural` | Hershey font (`futural`, `scripts`, `gothic`, ...). |
+| `--text-size MM` | `12` | Font height in millimetres. |
+| `--text-at H,V` | `right,bottom` | Anchor: `left\|center\|right,top\|middle\|bottom`. |
+| `--text-relative-to [page\|drawing]` | `page` | Anchor to the drawable page margin or the drawing's ink bounding box. |
+| `--text-position X,Y` | — | Explicit anchor point in millimetres instead of `--text-at`. |
+| `--text-inset MM` | `2` | Inset from the page margin (or drawing ink) for anchors, so text does not touch the plot edge; 0 uses the edge. Project field: `text[].inset_mm`. |
+| `--text-knockout MM` | `0` | Clear drawing strokes within this distance of the text, so the caption sits on clean paper (0 = off). Project field: `text[].knockout_mm`. |
+| `--text-pen PEN` | main pen layer | Existing pen name, preset or inline pen spec. Without it text joins the main (last drawn) pen layer, so G-code does not ask for a redundant pen change; text is clipped to the paper margin. |
+
+Repeated `--text` lines are stacked as one block (`1.2 x` size line spacing) in
+the anchor's vertical direction; all lines without `--text-pen` share the same
+`text` layer. Each placed line reports its final bounding box in millimetres on
+stderr, e.g. `Text 'Feliz Navidad' box: x 140.0-195.0 mm, y 10.0-18.0 mm`.
+Text that touches or comes within 1 mm of the drawing's ink prints a warning on
+stderr unless `--text-knockout` clears that ink (it is still written; `--quiet`
+silences it). In a project file use a `text:` list so each line can have its own
+style, `knockout_mm`, or `line_index`/`line_count`/`line_spacing` stack:
+
+```yaml
+text:
+  - text: Feliz Navidad
+    font: scripts
+    size_mm: 12
+    at: right,top
+    relative_to: page
+  - text: "2026"
+    font: futural
+    size_mm: 9
+    at: center,bottom
+```
+
+For a text-only SVG use `penpath text STRING -o out.svg` with `--font`,
+`--size`, `--at` (default `center,middle`), `--position X,Y`, `--paper`,
+`--margin` and `--pen`.
 
 ### `penpath depth` — Make a depth map (optional `ml` extra)
 
