@@ -636,13 +636,15 @@ def _resolve_auto_depth(project: Project, report: Reporter) -> Project:
 
 
 def _resolve_auto_skin(project: Project, report: Reporter) -> Project:
-    """Replace ``skin=auto`` in the PFM settings by a skin mask of the source image.
+    """Replace ``skin=auto`` (image option or PFM setting) by a cached skin mask.
 
     The mask is found by colour (:func:`penpath.core.image.skin.skin_mask`, no
     model) before the image is turned grey, and cached like the depth map.
     """
     settings = project.pfm.settings
-    if getattr(settings, "skin", None) != AUTO_DEPTH:
+    image_auto = project.image.skin == AUTO_DEPTH
+    pfm_auto = getattr(settings, "skin", None) == AUTO_DEPTH
+    if not image_auto and not pfm_auto:
         return project
     from penpath.core.image.skin import auto_skin_path
 
@@ -650,9 +652,12 @@ def _resolve_auto_skin(project: Project, report: Reporter) -> Project:
     path = str(auto_skin_path(project.image.path, image))
     report.message(f"Skin mask: {path}")
     resolved = project.model_copy(deep=True)
-    resolved.pfm = resolved.pfm.model_copy(
-        update={"settings": settings.model_copy(update={"skin": path})}
-    )
+    if image_auto:
+        resolved.image.skin = path
+    if pfm_auto:
+        resolved.pfm = resolved.pfm.model_copy(
+            update={"settings": settings.model_copy(update={"skin": path})}
+        )
     return resolved
 
 
@@ -739,6 +744,16 @@ def _pfm_plan(project: Project, use_palette: bool) -> _PFMPlan:
     """Select the PFM and apply legacy sketch-lines defaults for a palette."""
     draw, _ = get_pfm(project.pfm.pfm_type)
     settings = project.pfm.to_typed_settings()
+    if project.image.skin and isinstance(settings, PenAndInkSettings) and not settings.skin:
+        settings = settings.model_copy(
+            update={
+                "skin": project.image.skin,
+                "skin_share": project.image.skin_share,
+                "skin_island": project.image.skin_island,
+            }
+        )
+    elif project.image.skin and isinstance(settings, RegionsSettings) and not settings.skin:
+        settings = settings.model_copy(update={"skin": project.image.skin})
     if use_palette and isinstance(settings, SketchLinesSettings):
         legacy = {
             "max_fill": 80.0,
@@ -842,6 +857,27 @@ def _generate_lines(
     report.start("Generating lines (PFM)")
     plan = _pfm_plan(project, flags.use_palette)
     pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
+    if (
+        project.image.skin
+        and filtered_by_pen
+        and not flags.use_palette
+        and not isinstance(plan.settings, PenAndInkSettings)
+    ):
+        from penpath.core.image.skin import load_skin
+        from penpath.core.image.skin_tone import lift_skin_image
+
+        mask = load_skin(project.image.skin, filtered_by_pen[0].size)
+        island_px = project.image.skin_island * pixels_per_mm**2
+        filtered_by_pen = [
+            lift_skin_image(
+                img,
+                mask,
+                project.image.skin_share,
+                island_px,
+                edge_ramp_px=project.image.skin_ramp * pixels_per_mm,
+            )
+            for img in filtered_by_pen
+        ]
     if not _uses_regions(project) or not filtered_by_pen:
         lines_by_pen = [
             _draw_pen(img, index, pens, plan, project, flags.use_palette, pixels_per_mm)
@@ -955,6 +991,20 @@ def _region_pens(project: Project) -> list[Pen]:
     return [*pens, back]
 
 
+def _darkest_pen_index(pens: list[Pen]) -> int:
+    """Index of the darkest pen, for feature lines that belong with the key ink."""
+    from PIL import ImageColor
+
+    def luminance(pen: Pen) -> float:
+        try:
+            red, green, blue = ImageColor.getrgb(pen.color)[:3]
+        except ValueError:
+            return 0.0
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    return min(range(len(pens)), key=lambda index: luminance(pens[index]))
+
+
 def _order_pens_and_merge_key(
     pens: list[Pen],
     lines_by_pen: list[list[LineString]],
@@ -1066,6 +1116,21 @@ def draw_project(
     working_image, key_lines = _apply_passes(setup.working_image, project, pens, flags, report)
     filtered_by_pen = _separate_and_filter(working_image, pens, project, report)
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
+    if (
+        project.image.skin
+        and project.image.skin_lines
+        and project.pfm.pfm_type in {"hatch", "patch_hatch", "flow_hatch", "regions"}
+        and lines_by_pen
+        and len(drawing_pens) == 1
+    ):
+        from penpath.core.image.skin import load_skin
+        from penpath.core.image.skin_tone import skin_feature_lines
+
+        mask = load_skin(project.image.skin, working_image.size)
+        ppm = setup.resolution.target_size_px[0] / setup.image_placement.width
+        lines_by_pen[_darkest_pen_index(drawing_pens)].extend(
+            skin_feature_lines(working_image, mask, ppm)
+        )
     pens, lines_by_pen = _order_pens_and_merge_key(drawing_pens, lines_by_pen, key_lines, flags)
 
     if not any(lines_by_pen):
