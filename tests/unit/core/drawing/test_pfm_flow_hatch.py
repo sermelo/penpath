@@ -278,3 +278,14 @@ def test_convert_cli_writes_svg(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     text = output.read_text()
     assert "<path" in text or "<polyline" in text
+
+
+def test_sparse_specks_still_get_short_flow_marks() -> None:
+    image = Image.new("L", (200, 200), 255)
+    draw = ImageDraw.Draw(image)
+    for y in range(10, 190, 20):
+        for x in range(10, 190, 20):
+            draw.ellipse((x, y, x + 3, y + 3), fill=40)
+    strokes = flow_hatch_strokes(image, FlowHatchSettings(), pixels_per_mm=2.0, pen_width_mm=0.4)
+    assert strokes
+    assert all(stroke.length > 0 for stroke in strokes)

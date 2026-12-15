@@ -449,21 +449,33 @@ def flow_hatch_strokes(
         fill_sigma_px=settings.fill * pixels_per_mm if settings.fill > 0.0 else None,
         default_angle=math.radians(settings.default_angle),
     )
-    return trace_families(
-        field,
-        count,
-        spacing_mm * pixels_per_mm,
-        settings.family_angles,
-        StreamlineSettings(
-            step_px=max(0.1, settings.step * pixels_per_mm),
-            test_ratio=settings.test_ratio,
-            max_turn=math.radians(min(179.0, settings.max_turn * settings.step)),
-            min_length_px=settings.min_length * pixels_per_mm,
-            max_length_px=settings.max_length * pixels_per_mm,
-        ),
-        rng=random.Random(settings.seed if settings.seed is not None else 0),
-        link_distance_px=settings.link_distance * pixels_per_mm if settings.link_ends else None,
-    )
+
+    def draw(min_length_mm: float) -> list[LineString]:
+        return trace_families(
+            field,
+            count,
+            spacing_mm * pixels_per_mm,
+            settings.family_angles,
+            StreamlineSettings(
+                step_px=max(0.1, settings.step * pixels_per_mm),
+                test_ratio=settings.test_ratio,
+                max_turn=math.radians(min(179.0, settings.max_turn * settings.step)),
+                min_length_px=min_length_mm * pixels_per_mm,
+                max_length_px=settings.max_length * pixels_per_mm,
+            ),
+            rng=random.Random(settings.seed if settings.seed is not None else 0),
+            link_distance_px=settings.link_distance * pixels_per_mm if settings.link_ends else None,
+        )
+
+    strokes = draw(settings.min_length)
+    if strokes:
+        return strokes
+    # A sparse palette channel can be a field of small specks: its long-line
+    # pass finds nothing, but the layer should still leave marks. Retry only
+    # when there is ink, with the same parameters but a shorter minimum.
+    if float(darkness.max()) > _MIN_TONE and settings.min_length > 0.5:
+        return draw(max(0.5, 0.4 * settings.min_length))
+    return strokes
 
 
 __all__ = [
