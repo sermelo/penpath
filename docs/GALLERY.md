@@ -786,6 +786,25 @@ the background removed first the flower stands alone
 how much of the photo each one gets. A single pen can carry its own colour
 too: `--pen "0.4,#E4002B"` ([result](images/pens/pen_colour_plot.png)).
 
+### One pen plus a colour accent
+
+`--colour-pen` keeps the picture in one pen and its style, and moves only the
+part near another pen's colour to that pen: Santa's red hat and suit go to a
+red pen, everything else stays black. The region is found by colour (hue near
+the pen's, deep enough), with skin left out; nothing is redrawn, so the tones
+match across the two pens.
+
+| Photo | Drawing |
+|:-----:|:-------:|
+| ![Santa photo](../tests/fixtures/images/reference/santa.jpg) | ![Santa in flow_hatch: black, with the red hat and suit in a red pen](images/gallery/colour_pen_santa.png) |
+
+```bash
+penpath convert santa.jpg -o santa.svg --pfm flow_hatch --skin auto --colour-pen "0.4,#E4002B" --paper a5
+```
+
+With `--background-pen` too, the subject, the background and the colour
+region each get their own pen.
+
 ## Pens
 
 The default `sketch_lines` drawing with only the pen changed (`--pen fine`,

@@ -53,6 +53,7 @@ penpath convert [OPTIONS] INPUT_PATH [OUTPUT_PATH]
 | `--background-pfm PFM[:PRESET]` | — | — | Draw the background in another style, with its default settings or a preset (e.g. `stipple`, `flow_hatch:single`); the subject keeps the main style. With `--background-density`, the density applies to this style |
 | `--background-gap MM` | — | `0` | Leave this many mm of paper blank between the subject and the background (0 - 20) |
 | `--background-pen PEN` | — | — | Draw the background with this pen (preset or `WIDTH[,COLOR]`) as its own layer, e.g. a lighter colour so the subject stands out; a pen change between the layers. With `--background-density` the density applies to this pen's width. One pen only (not with `--palette`). Project file: `background_pen` |
+| `--colour-pen PEN[@KEY=VALUE,...]` | — | — | Draw the part of the photo near this pen's colour with this pen, as its own layer: e.g. `--pen 0.4,#1E3A8A --colour-pen 0.4,#E4002B` draws red hats in red and the rest in blue. The picture is drawn as usual and the strokes inside the colour region move to this pen, so the style and tones don't change. Repeatable (the first match wins); one main pen only (not with `--palette`); works with `--background-pen` (the colour region wins there too). The region is found in CIE Lab: hue within `width` degrees of the pen's colour (or `hue=DEGREES`; needed for a grey pen), chroma at least `min_chroma` and saturation at least `min_saturation`, skin left out, cleaned into solid patches and patches under `min_area` mm² dropped. Options after `@`: `hue`, `width` (default 25), `min_chroma` (25: coloured, not dark hair or pale walls), `min_saturation` (0.75: Lab C / sqrt(C² + L²), deep colours dark or bright, e.g. a dark red suit), `min_area` (20), `protect=skin\|none` (`skin`), `mask=PATH` (a mask file, white = region, instead of the colour match, e.g. from `penpath cutout --point`). Prints each region's share of the picture. Project file: `colour_pens` (list of `pen` plus the same options; `protect=none` is `protect_skin: false`). |
 | `--points KEY=VALUE,...` | — | off | Draw small bright points (fairy lights, bokeh, catchlights) as clean paper discs with marks. Options: `mark=none\|ring\|star` (default `star`), `size=MM` clean-disc radius and mark scale (default 1.5), `max=INT` (default 80), `min_radius=MM` (0.5), `max_radius=MM` (2.0), `contrast=0..1` (0.35), `catchlights=true\|false` (default true: skin highlights larger than `catchlight_radius=MM` (1.0) are dropped, smaller ones stay clean paper with no mark). Points must be darker on all sides (7 of 8 directions) and are ranked by contrast x size; `max` keeps the strongest first. With `--palette`, marks use the pen closest to the light colour. Project file: `image.points`. |
 | `--skin auto\|PATH\|off` | — | off | Keep skin light and readable in every tone style: find skin by colour (`auto`) or read a mask (white = skin). Each skin patch ranks its tones and keeps only its darkest `--skin-share` visible to the style; smaller patches than `--skin-island` are left alone. With `--palette`, the palette separation's own skin rule handles faces instead of applying the lift to every pen; see `--skin-ramp` for single-pen edges. Project file: `image.skin`. |
 | `--skin-share FLOAT` | — | `0.15` | Share of each skin patch's darkest pixels that stays visible, 0 - 1. Project file: `image.skin_share`. |
@@ -1398,6 +1399,14 @@ pen:
 #   name: grey
 #   width_mm: 0.3
 #   color: "#8a8a8a"
+
+# Optional, with `pen` only: parts of the photo near a pen's colour in that pen and layer
+# colour_pens:
+#   - pen:
+#       name: red
+#       width_mm: 0.4
+#       color: "#E4002B"
+#     min_chroma: 25   # also: hue, width, min_saturation, min_area, protect_skin, mask
 
 # Instead of `pen`, use a built-in palette:
 # palette: stabilo_88

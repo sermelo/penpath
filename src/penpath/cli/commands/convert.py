@@ -9,6 +9,7 @@ from typing import Literal
 
 import click
 from click.core import ParameterSource
+from pydantic import ValidationError
 from rich.console import Console
 
 from penpath.api import convert
@@ -19,7 +20,7 @@ from penpath.core import resolve as _resolve
 from penpath.core.image.background import DEFAULT_BACKGROUND_THRESHOLD
 from penpath.core.image.load import ImageLoadError
 from penpath.core.image.pipeline import FilterPipeline
-from penpath.core.models import Palette, Paper, Pen, PFMSettingsUnion, Project
+from penpath.core.models import ColourPen, Palette, Paper, Pen, PFMSettingsUnion, Project
 from penpath.core.project import ProjectLoadError, load_yaml
 from penpath.core.styles import STYLE_NAMES, StyleName
 from penpath.presets.palettes import list_palettes
@@ -55,6 +56,34 @@ def _resolve_pen(pen_spec: str | None, config: Config) -> Pen:
         return _resolve.resolve_pen(pen_spec, default_pen=config.default_pen, presets=config.pens)
     except _resolve.ResolutionError as e:
         raise _click_error(e) from e
+
+
+def _apply_region_pens(
+    project: Project,
+    background_pen_opt: str | None,
+    colour_pen_opts: tuple[str, ...],
+    config: Config,
+) -> None:
+    """Apply ``--background-pen`` and ``--colour-pen`` (one main pen only)."""
+    if background_pen_opt is not None:
+        if project.pens:
+            raise click.UsageError("--background-pen works with one pen, not with --palette")
+        project.background_pen = _resolve_pen(background_pen_opt, config)
+    if colour_pen_opts:
+        if project.pens:
+            raise click.UsageError("--colour-pen works with one pen, not with --palette")
+        project.colour_pens = [_resolve_colour_pen(spec, config) for spec in colour_pen_opts]
+
+
+def _resolve_colour_pen(spec: str, config: Config) -> ColourPen:
+    """Resolve a ``--colour-pen PEN[@KEY=VALUE,...]`` spec."""
+    from penpath.core.image.colour_region import parse_colour_pen_spec
+
+    try:
+        pen_spec, options = parse_colour_pen_spec(spec)
+        return ColourPen(pen=_resolve_pen(pen_spec, config), **options)  # type: ignore[arg-type]
+    except (ValueError, ValidationError) as error:
+        raise click.BadParameter(str(error), param_hint="--colour-pen") from error
 
 
 def _apply_palette(project: Project, palette: Palette) -> None:
@@ -755,6 +784,18 @@ def _apply_text_options(
     ),
 )
 @click.option(
+    "--colour-pen",
+    "colour_pen_opts",
+    multiple=True,
+    metavar="PEN[@KEY=VALUE,...]",
+    help=(
+        "Draw the part of the photo near this pen's colour with this pen, as its own "
+        "layer, e.g. '0.4,#E4002B' for red hats (repeatable; one main pen only). "
+        "Options after @: hue, width, min_chroma, min_saturation, min_area, protect=skin|none, "
+        "mask=PATH"
+    ),
+)
+@click.option(
     "--subject-outline",
     "subject_outline_opt",
     is_flag=True,
@@ -979,6 +1020,7 @@ def convert_cmd(
     background_pfm_opt: str | None,
     background_gap_opt: float | None,
     background_pen_opt: str | None,
+    colour_pen_opts: tuple[str, ...],
     subject_outline_opt: bool | None,
     remove_background_opt: Literal["people", "any"] | None,
     upscale_opt: Literal["auto", "always"] | None,
@@ -1110,10 +1152,7 @@ def convert_cmd(
         project.image.background_gap = background_gap_opt
     if subject_outline_opt:
         project.image.subject_outline = True
-    if background_pen_opt is not None:
-        if project.pens:
-            raise click.UsageError("--background-pen works with one pen, not with --palette")
-        project.background_pen = _resolve_pen(background_pen_opt, config)
+    _apply_region_pens(project, background_pen_opt, colour_pen_opts, config)
     if points_spec is not None:
         from penpath.core.drawing.points import parse_points_spec
 
