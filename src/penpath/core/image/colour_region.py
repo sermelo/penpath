@@ -121,7 +121,9 @@ def colour_region_mask(
     )
     if exclude is not None:
         if exclude.shape != mask.shape:
-            raise ValueError(f"exclude mask is {exclude.shape[::-1]}, image is {mask.shape[::-1]}")
+            raise ValueError(
+                f"exclude mask shape is {exclude.shape}, expected {mask.shape} (height, width)"
+            )
         mask &= ~exclude
     step = max(1, round(0.4 * pixels_per_mm))
     mask = ndimage.binary_closing(mask, iterations=step)

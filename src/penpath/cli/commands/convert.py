@@ -88,6 +88,15 @@ def _resolve_colour_pen(spec: str, config: Config) -> ColourPen:
 
 def _apply_palette(project: Project, palette: Palette) -> None:
     """Put an ordered palette on a project, replacing any single pen."""
+    if project.background_pen is not None:
+        raise click.UsageError(
+            "--palette cannot be combined with --background-pen / project background_pen "
+            "(one pen only)"
+        )
+    if project.colour_pens:
+        raise click.UsageError(
+            "--palette cannot be combined with --colour-pen / project colour_pens (one pen only)"
+        )
     project.pens = list(palette.pens)
     project.pen = None
     project.palette_name = palette.name if palette.name in list_palettes() else None

@@ -1126,6 +1126,7 @@ def _split_colour_regions(
     lines_by_pen: list[list[LineString]],
     working_image: Image.Image,
     project: Project,
+    layer_pens: list[Pen],
     pixels_per_mm: float,
     report: Reporter,
 ) -> list[list[LineString]]:
@@ -1134,7 +1135,8 @@ def _split_colour_regions(
     ``lines_by_pen`` holds the main pen's layer (and the background pen's, if
     any); one new layer per colour pen is appended, in order. Each region takes
     its strokes from every existing layer; a pixel belongs to the first region
-    that matches it.
+    that matches it. ``layer_pens`` are the colour pens' resolved layers, in
+    the same order (after any duplicate-name suffix).
     """
     from penpath.core.drawing.regions import split_by_mask
     from penpath.core.image.colour_region import colour_region_mask, pen_hue
@@ -1152,7 +1154,7 @@ def _split_colour_regions(
             skin = skin_mask(working_image.convert("RGB"))
     taken = np.zeros((size[1], size[0]), dtype=bool)
     result = [list(lines) for lines in lines_by_pen]
-    for colour in project.colour_pens:
+    for colour, layer_pen in zip(project.colour_pens, layer_pens, strict=True):
         if colour.mask is not None:
             from penpath.core.image.cutout import load_mask
 
@@ -1172,7 +1174,7 @@ def _split_colour_regions(
         region &= ~taken
         taken |= region
         report.message(
-            f"Colour region '{colour.pen.name}': {100.0 * region.mean():.1f} % of the picture",
+            f"Colour region '{layer_pen.name}': {100.0 * region.mean():.1f} % of the picture",
             markup=False,
         )
         moved: list[LineString] = []
@@ -1322,7 +1324,12 @@ def draw_project(
         # Match colours on the photo as loaded, before auto-equalize and the
         # filters: they stretch contrast and can make a ruddy cheek look red.
         lines_by_pen = _split_colour_regions(
-            lines_by_pen, setup.working_image, project, setup_pixels_per_mm, report
+            lines_by_pen,
+            setup.working_image,
+            project,
+            drawing_pens[len(lines_by_pen) :],
+            setup_pixels_per_mm,
+            report,
         )
     for pen, lines in zip(drawing_pens, lines_by_pen, strict=True):
         report.message(f"Layer '{pen.name}': {len(lines)} strokes", markup=False)

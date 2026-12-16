@@ -96,6 +96,11 @@ def test_mask_rejects_bad_settings(kwargs: dict[str, object], message: str) -> N
         colour_region_mask(_scene(), 30.0, **kwargs)  # type: ignore[arg-type]
 
 
+def test_exclude_shape_error_reports_the_mask_shape() -> None:
+    with pytest.raises(ValueError, match=r"exclude mask shape is \(5, 5\), expected \(60, 100\)"):
+        colour_region_mask(_scene(), 30.0, exclude=np.zeros((5, 5), dtype=bool))
+
+
 def test_spec_without_options_is_just_the_pen() -> None:
     assert parse_colour_pen_spec("0.4,#E4002B") == ("0.4,#E4002B", {})
 
