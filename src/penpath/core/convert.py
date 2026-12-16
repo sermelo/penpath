@@ -632,6 +632,7 @@ def _separate_and_filter(
     project: Project,
     report: Reporter,
     skin: NDArray[np.bool_] | None = None,
+    pixels_per_mm: float | None = None,
 ) -> list[Image.Image]:
     """Split channels before filtering so colour is available for pen choice.
 
@@ -641,30 +642,70 @@ def _separate_and_filter(
     """
     report.start("Applying filters")
     pipeline = project.image.filters
+    early_indices = [
+        index
+        for index, step in enumerate(pipeline.steps)
+        if step.enabled
+        and (step.name == "hue" or (len(pens) > 1 and step.name == "soft_background"))
+    ]
+    if early_indices:
+        from penpath.core.image.filters import soft_background
+
+        for index in early_indices:
+            step = pipeline.steps[index]
+            if step.name == "hue":
+                working_image = _apply_hue_step(
+                    working_image, step.kwargs, pens, report, skin, pixels_per_mm
+                )
+            else:
+                working_image = soft_background(working_image, **step.kwargs, palette_mode=True)
+        pipeline = FilterPipeline(
+            steps=[step for index, step in enumerate(pipeline.steps) if index not in early_indices]
+        )
     if len(pens) == 1:
         head, pipeline = _split_colour_steps(pipeline.steps)
         if any(step.enabled for step in head.steps):
             working_image = head.apply(working_image)
-    if len(pens) > 1 and pipeline.steps:
-        early_indices = [
-            index
-            for index, step in enumerate(pipeline.steps)
-            if step.enabled and step.name == "soft_background"
-        ]
-        if early_indices:
-            from penpath.core.image.filters import soft_background
-
-            for index in early_indices:
-                step = pipeline.steps[index]
-                working_image = soft_background(working_image, **step.kwargs, palette_mode=True)
-            remaining = [
-                step for index, step in enumerate(pipeline.steps) if index not in early_indices
-            ]
-            pipeline = FilterPipeline(steps=remaining)
     pen_images = separate_palette(working_image, pens, project.image.palette_split, skin=skin)
     filtered = [pipeline.apply(img) for _, img in pen_images]
     report.finish()
     return filtered
+
+
+def _apply_hue_step(
+    image: Image.Image,
+    step_kwargs: dict[str, object],
+    pens: list[Pen],
+    report: Reporter,
+    skin: NDArray[np.bool_] | None = None,
+    pixels_per_mm: float | None = None,
+) -> Image.Image:
+    """Resolve auto/pen hue targets against the palette and shift the image."""
+    from penpath.core.image.hue import auto_hue_from, hue, palette_pen_hue, pen_hue_list
+
+    kwargs = dict(step_kwargs)
+    if "from" in kwargs:
+        kwargs["from_hue"] = kwargs.pop("from")
+    if "to" in kwargs:
+        kwargs["to_hue"] = kwargs.pop("to")
+    min_chroma = float(kwargs.get("min_chroma", 12.0))  # type: ignore[arg-type]
+    from_value = kwargs.get("from_hue", "auto")
+    if isinstance(from_value, str) and from_value.strip().lower() == "auto":
+        detected = auto_hue_from(image, pen_hue_list(pens), min_chroma=min_chroma, far_deg=30.0)
+        kwargs["from_hue"] = detected
+        report.message(f"Hue shift: from=auto chose {detected:.1f} deg (Lab)")
+    to_value = kwargs.get("to_hue", "auto")
+    if isinstance(to_value, str) and to_value.strip().lower().startswith("pen:"):
+        name = to_value.split(":", 1)[1].strip()
+        target = palette_pen_hue(pens, name)
+        kwargs["to_hue"] = target
+        report.message(f"Hue shift: to=pen:{name} -> {target:.1f} deg (Lab)")
+    if "from_hue" not in kwargs:
+        kwargs["from_hue"] = "auto"
+    if "to_hue" not in kwargs or str(kwargs["to_hue"]).strip().lower() == "auto":
+        raise ValueError("hue needs to=DEGREES or to=pen:NAME")
+    kwargs.pop("skin_mask", None)
+    return hue(image, skin_mask=skin, pixels_per_mm=pixels_per_mm, **kwargs)  # type: ignore[arg-type]
 
 
 AUTO_DEPTH = "auto"
@@ -1196,7 +1237,9 @@ def draw_project(
         report,
         setup_pixels_per_mm,
     )
-    filtered_by_pen = _separate_and_filter(working_image, pens, project, report, skin=portrait_skin)
+    filtered_by_pen = _separate_and_filter(
+        working_image, pens, project, report, skin=portrait_skin, pixels_per_mm=setup_pixels_per_mm
+    )
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
     for pen, lines in zip(drawing_pens, lines_by_pen, strict=True):
         report.message(f"Layer '{pen.name}': {len(lines)} strokes", markup=False)

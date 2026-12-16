@@ -32,6 +32,7 @@ class TestFilterRegistry:
             "gaussian_blur",
             "grayscale",
             "guided",
+            "hue",
             "indication",
             "invert",
             "kernel",
