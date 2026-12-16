@@ -58,4 +58,4 @@ blocks seven used pens (each about 10.36% of the image) and the tree:
 The 2.0% floor is the same acceptance floor as LUC-115; the crop was chosen to
 clear it, not the floor lowered to fit the photo.
 
-| `olive_tree.jpg` | Olive tree at the Esporão estate; checks the `hue` filter shifts olive foliage toward green while leaving skin, reds and neutrals alone | 960x684 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Olive_tree.jpg) | Public domain | João Correia | Copied from Wikimedia Commons (900 px thumbnail), JPEG quality 90 |
+| `olive_tree.jpg` | Olive tree at the Esporão estate; checks the `hue` filter shifts olive foliage toward green while leaving skin, reds and neutrals alone | 960x684 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Olive_tree.jpg) | Public domain | João Correia | Copied from Wikimedia Commons (960 px file), JPEG quality 90 |

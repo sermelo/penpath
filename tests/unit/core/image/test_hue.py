@@ -160,8 +160,9 @@ def test_hue_mask_limits_the_shift(tmp_path: Path) -> None:
     )
     source = np.asarray(image)
     result = np.asarray(out)
-    assert np.abs(result[25, 20].astype(int) - source[25, 20].astype(int)).max() > 5
-    assert np.array_equal(result[25, 80], source[25, 80])
+    # mask white = subject to protect; the shift acts on the rest.
+    assert np.array_equal(result[25, 20], source[25, 20])
+    assert np.abs(result[25, 80].astype(int) - source[25, 80].astype(int)).max() > 5
 
 
 def test_auto_hue_from_picks_olive_cluster_far_from_pens() -> None:
@@ -198,3 +199,38 @@ def test_hue_registered_as_filter_and_pipeline_accepts_from_to() -> None:
     out = pipeline.apply(Image.new("RGB", (40, 40), OLIVE))
     result_lab = _lab(tuple(int(c) for c in np.asarray(out)[20, 20]))
     assert abs((math.degrees(math.atan2(result_lab[2], result_lab[1])) % 360.0) - 146.0) < 8.0
+
+
+def test_hue_mm_margins_scale_with_working_resolution() -> None:
+    image = Image.new("RGB", (120, 120), OLIVE)
+    skin = np.zeros((120, 120), dtype=bool)
+    skin[60, 60] = True
+    by_mm = hue(
+        image,
+        from_hue=105.0,
+        to_hue=146.0,
+        protect="skin",
+        skin_mask=skin,
+        protect_mm=1.0,
+        smooth_mm=0.2,
+        pixels_per_mm=5.0,
+    )
+    by_px = hue(
+        image,
+        from_hue=105.0,
+        to_hue=146.0,
+        protect="skin",
+        skin_mask=skin,
+        protect_px=5.0,
+        smooth_px=1.0,
+    )
+    assert np.array_equal(np.asarray(by_mm), np.asarray(by_px))
+    assert np.array_equal(np.asarray(by_mm)[60, 60], np.asarray(image)[60, 60])
+
+
+def test_hue_auto_and_pen_aliases_need_convert_resolution() -> None:
+    image = Image.new("RGB", (20, 20), OLIVE)
+    with pytest.raises(ValueError, match="resolved by penpath convert"):
+        hue(image, from_hue="auto", to_hue=146.0)
+    with pytest.raises(ValueError, match="resolved by penpath convert"):
+        hue(image, from_hue=105.0, to_hue="pen:green")

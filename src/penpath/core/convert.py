@@ -632,6 +632,7 @@ def _separate_and_filter(
     project: Project,
     report: Reporter,
     skin: NDArray[np.bool_] | None = None,
+    pixels_per_mm: float | None = None,
 ) -> list[Image.Image]:
     """Split channels before filtering so colour is available for pen choice.
 
@@ -653,7 +654,9 @@ def _separate_and_filter(
         for index in early_indices:
             step = pipeline.steps[index]
             if step.name == "hue":
-                working_image = _apply_hue_step(working_image, step.kwargs, pens, report, skin)
+                working_image = _apply_hue_step(
+                    working_image, step.kwargs, pens, report, skin, pixels_per_mm
+                )
             else:
                 working_image = soft_background(working_image, **step.kwargs, palette_mode=True)
         pipeline = FilterPipeline(
@@ -675,6 +678,7 @@ def _apply_hue_step(
     pens: list[Pen],
     report: Reporter,
     skin: NDArray[np.bool_] | None = None,
+    pixels_per_mm: float | None = None,
 ) -> Image.Image:
     """Resolve auto/pen hue targets against the palette and shift the image."""
     from penpath.core.image.hue import auto_hue_from, hue, palette_pen_hue, pen_hue_list
@@ -701,7 +705,7 @@ def _apply_hue_step(
     if "to_hue" not in kwargs or str(kwargs["to_hue"]).strip().lower() == "auto":
         raise ValueError("hue needs to=DEGREES or to=pen:NAME")
     kwargs.pop("skin_mask", None)
-    return hue(image, skin_mask=skin, **kwargs)  # type: ignore[arg-type]
+    return hue(image, skin_mask=skin, pixels_per_mm=pixels_per_mm, **kwargs)  # type: ignore[arg-type]
 
 
 AUTO_DEPTH = "auto"
@@ -1233,7 +1237,9 @@ def draw_project(
         report,
         setup_pixels_per_mm,
     )
-    filtered_by_pen = _separate_and_filter(working_image, pens, project, report, skin=portrait_skin)
+    filtered_by_pen = _separate_and_filter(
+        working_image, pens, project, report, skin=portrait_skin, pixels_per_mm=setup_pixels_per_mm
+    )
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
     for pen, lines in zip(drawing_pens, lines_by_pen, strict=True):
         report.message(f"Layer '{pen.name}': {len(lines)} strokes", markup=False)

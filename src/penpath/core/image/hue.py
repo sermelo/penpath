@@ -46,6 +46,17 @@ def _parse_angle(value: object, name: str) -> float:
     if isinstance(value, (int, float)):
         return float(value) % 360.0
     text = str(value).strip()
+    lowered = text.lower()
+    if lowered == "auto":
+        raise ValueError(
+            f"hue {name}=auto is resolved by penpath convert; "
+            f"pass {name}=DEGREES or resolve it first"
+        )
+    if lowered.startswith("pen:"):
+        raise ValueError(
+            f"hue {name}=pen:NAME is resolved by penpath convert; "
+            f"pass {name}=DEGREES or resolve it first"
+        )
     try:
         return float(text) % 360.0
     except ValueError as error:
@@ -163,9 +174,12 @@ def _resolve_hue_settings(
     chroma: float,
     min_chroma: float,
     protect: str,
-    protect_px: int,
-    smooth_px: float,
-) -> tuple[float, float, bool, int, float]:
+    protect_mm: float,
+    smooth_mm: float,
+    protect_px: float | None,
+    smooth_px: float | None,
+    pixels_per_mm: float | None,
+) -> tuple[float, float, bool, float, float]:
     if "from" in aliases:
         from_hue = aliases.pop("from")
     if "to" in aliases:
@@ -181,8 +195,19 @@ def _resolve_hue_settings(
         raise ValueError(f"hue chroma must be positive, got {chroma}")
     if min_chroma < 0.0:
         raise ValueError(f"hue min_chroma must be non-negative, got {min_chroma}")
-    if protect_px < 0 or smooth_px < 0.0:
-        raise ValueError("hue protect_px and smooth_px must be non-negative")
+    if protect_mm < 0.0 or smooth_mm < 0.0:
+        raise ValueError("hue protect_mm and smooth_mm must be non-negative")
+    if protect_px is not None and protect_px < 0.0:
+        raise ValueError("hue protect_px must be non-negative")
+    if smooth_px is not None and smooth_px < 0.0:
+        raise ValueError("hue smooth_px must be non-negative")
+    if pixels_per_mm is not None and pixels_per_mm <= 0.0:
+        raise ValueError(f"hue pixels_per_mm must be positive, got {pixels_per_mm}")
+    scale = 1.0 if pixels_per_mm is None else pixels_per_mm
+    resolved_protect = (
+        float(max(0, math.ceil(protect_mm * scale))) if protect_px is None else protect_px
+    )
+    resolved_smooth = smooth_mm * scale if smooth_px is None else smooth_px
     protect_value = str(protect).strip().lower()
     if protect_value in {"none", "off", "false", "0", ""}:
         protect_skin = False
@@ -190,7 +215,7 @@ def _resolve_hue_settings(
         protect_skin = True
     else:
         raise ValueError(f"hue protect must be 'skin' or 'none', got {protect!r}")
-    return from_deg, to_deg, protect_skin, protect_px, smooth_px
+    return from_deg, to_deg, protect_skin, resolved_protect, resolved_smooth
 
 
 def hue(
@@ -203,8 +228,11 @@ def hue(
     min_chroma: float = _DEFAULT_MIN_CHROMA,
     protect: str = "skin",
     mask: str = "",
-    protect_px: int = 15,
-    smooth_px: float = 3.0,
+    protect_mm: float = 1.0,
+    smooth_mm: float = 0.2,
+    protect_px: float | None = None,
+    smooth_px: float | None = None,
+    pixels_per_mm: float | None = None,
     skin_mask: NDArray[np.bool_] | None = None,
     **aliases: object,
 ) -> Image.Image:
@@ -227,12 +255,23 @@ def hue(
     protect : {'skin', 'none'}
         Keep skin (and a margin around it) unchanged. Default ``skin``.
     mask : str
-        Optional mask path (white = allowed to shift), or ``people``/``any``
-        resolved by ``penpath convert``; empty means the whole image.
-    protect_px : int
-        Dilation of the skin protection mask in pixels (>= 0). Default 15.
-    smooth_px : float
-        Gaussian sigma smoothing the shift weight in pixels (>= 0). Default 3.
+        Optional subject mask: a path (white = subject) or ``people``/``any``
+        resolved by ``penpath convert``. The subject is protected and the
+        shift acts on the rest, as with ``soft_background``; empty means the
+        whole image.
+    protect_mm : float
+        Dilation of the skin protection mask in millimetres (>= 0). Default 1.
+    smooth_mm : float
+        Gaussian sigma smoothing the shift weight in millimetres (>= 0).
+        Default 0.2.
+    protect_px, smooth_px : float | None
+        Explicit pixel overrides for the two margins above (for callers that
+        do not have a physical scale). Default None.
+    pixels_per_mm : float | None
+        Working-image pixels per paper millimetre, used to turn ``protect_mm``
+        and ``smooth_mm`` into pixels. ``penpath convert`` supplies the working
+        scale; direct callers without it get 1 px/mm unless they pass explicit
+        pixel margins.
     skin_mask : numpy.ndarray | None
         Optional precomputed skin mask, passed by ``penpath convert`` so the
         protection uses the un-masked photo.
@@ -256,8 +295,11 @@ def hue(
         chroma=chroma,
         min_chroma=min_chroma,
         protect=protect,
+        protect_mm=protect_mm,
+        smooth_mm=smooth_mm,
         protect_px=protect_px,
         smooth_px=smooth_px,
+        pixels_per_mm=pixels_per_mm,
     )
 
     has_alpha = image.mode in {"RGBA", "LA"}
@@ -287,12 +329,12 @@ def hue(
                 > 127
             )
         if skin.any() and protect_px > 0:
-            skin = ndimage.binary_dilation(skin, iterations=protect_px)
+            skin = ndimage.binary_dilation(skin, iterations=max(1, round(protect_px)))
         weight = np.where(skin, 0.0, weight)
     if mask:
         from penpath.core.image.cutout import load_mask
 
-        weight *= load_mask(mask, image.size)
+        weight *= 1.0 - load_mask(mask, image.size)
     if smooth_px > 0.0:
         weight = ndimage.gaussian_filter(weight, sigma=smooth_px)
 
