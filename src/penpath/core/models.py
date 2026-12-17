@@ -488,6 +488,46 @@ def make_pfm_settings(pfm_type: str, settings: BaseModel) -> PFMSettingsUnion:
 PFMSettingsUnion = SketchLinesPFM | SketchSquaresPFM | SpiralPFM | RegisteredPFM
 
 
+class ColourPen(BaseModel):
+    """A pen for the part of the photo near its own colour (``colour_pens``).
+
+    The picture is drawn as usual; the strokes inside the colour region are
+    moved to this pen's layer, so e.g. the red hats in a portrait are drawn
+    with a red pen and the rest stays in the main pen.
+
+    Attributes
+    ----------
+    pen : Pen
+        The pen for the region.
+    hue : float | None
+        CIE Lab hue in degrees to match; ``None`` uses the pen's own colour.
+    width : float
+        Half-width of the hue window in degrees, in ``(0, 180]``. Default 25.
+    min_chroma : float
+        Lab chroma a pixel needs to count (default 25: coloured objects, not
+        dark hair or walls).
+    min_saturation : float
+        Lab saturation ``C / sqrt(C^2 + L^2)`` a pixel needs (default 0.75:
+        deep colours, dark or bright).
+    min_area : float
+        Patches smaller than this many square millimetres are dropped
+        (default 20).
+    protect_skin : bool
+        Keep skin out of the region (default True).
+    mask : str | None
+        A mask file (white = region) used instead of the colour match.
+    """
+
+    pen: Pen
+    hue: float | None = Field(default=None, ge=0.0, lt=360.0)
+    width: float = Field(default=25.0, gt=0.0, le=180.0)
+    min_chroma: float = Field(default=25.0, ge=0.0)
+    min_saturation: float = Field(default=0.75, ge=0.0, le=1.0)
+    min_area: float = Field(default=20.0, ge=0.0)
+    protect_skin: bool = True
+    mask: str | None = None
+
+
 class TextItem(BaseModel):
     """One line of single-stroke text placed on the paper.
 
@@ -581,6 +621,9 @@ class Project(BaseModel):
         Pen for the background region (#255), drawn as its own layer, e.g. a
         lighter colour so the subject stands out. Needs a single ``pen``, not
         ``pens``; the subject comes from ``image.background_subject``.
+    colour_pens : list[ColourPen]
+        Pens for parts of the photo by colour (e.g. red hats in a red pen),
+        each its own layer, matched in order. Needs a single ``pen``.
     palette_name : str | None
         Name of the built-in palette ``pens`` came from, when there is one.
         Excluded from dumps; the project file writes it as ``palette:``.
@@ -602,6 +645,7 @@ class Project(BaseModel):
     pen: Pen | None = None
     pens: list[Pen] = Field(default_factory=list)
     background_pen: Pen | None = None
+    colour_pens: list[ColourPen] = Field(default_factory=list)
     palette_name: str | None = Field(default=None, exclude=True)
     pfm: PFMSettingsUnion
     style: StyleName | None = None
@@ -625,6 +669,8 @@ class Project(BaseModel):
             raise ValueError("Project requires either 'pen' or 'pens'")
         if self.background_pen is not None and self.pens:
             raise ValueError("'background_pen' works with a single 'pen', not with 'pens'")
+        if self.colour_pens and self.pens:
+            raise ValueError("'colour_pens' work with a single 'pen', not with 'pens'")
         return self
 
     @property

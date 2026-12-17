@@ -306,6 +306,19 @@ you mean: `-f hue:from=auto,to=pen:green` finds the dominant colour far from
 the palette pens and turns it toward the green pen, protecting skin and
 leaving pale neutrals alone. Warm lights inside the hue window change too.
 
+To keep one pen and its style but draw one coloured thing in another pen, use
+`--colour-pen`: the part of the photo near that pen's colour (deep colours,
+skin left out) moves to it as its own layer. Santa's red hat and suit in red,
+the rest in black ([result](docs/images/gallery/colour_pen_santa.png)):
+
+```bash
+penpath convert photo.jpg -o accent.svg --pfm flow_hatch --colour-pen "0.4,#E4002B"
+```
+
+Add `--background-pen` for a third pen on the background. Options after `@`
+tune the match (`hue`, `width`, `min_chroma`, `min_saturation`, `min_area`,
+`protect=none`), or `mask=PATH` takes the region from a mask file instead.
+
 ## Check it before you plot
 
 ```bash

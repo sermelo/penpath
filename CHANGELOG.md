@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `--background-pen`, `--skin auto` feature lines (eyes, mouth) are drawn again, in the main pen's layer; before, they were left out whenever the drawing had more than one layer.
 - An empty list setting can be given on the command line: `-s shape_levels=` sets no levels instead of failing with "could not convert string to float".
 - Project files keep empty text settings (such as `relief`'s and `pen_and_ink`'s `depth`): they were written as a bare key, read back as null and refused on load.
 - With one pen, `channel_mix` and `grayscale:method=...` at the start of `-f` now see the colour photo. Before, a single-pen drawing was split to plain luminance before the filters ran, so these colour-to-grey steps had no effect (#238). Drawings without them are unchanged.
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--colour-pen PEN[@KEY=VALUE,...]` (project `colour_pens`): keep one pen and its style, and draw the part of the photo near another pen's colour with that pen as its own layer, e.g. red hats in red and the rest in blue. The region is found in CIE Lab (hue window, chroma and saturation floors, skin left out, small and skin-enclosed patches dropped) or read from `mask=PATH`; strokes are moved, not redrawn, so tones match across pens. Works with `--background-pen`. Library: `penpath.core.image.colour_region`.
 - Windows in `regions` (#278): a window the colour segmentation cut into several pieces is found as the hole in its wall (groups of elements enclosed by larger ones are searched before single elements); with the colour photo the wall's own stone (an arch ring, a sill) is left out of a window by its chroma and a window grows over the light panes the segmentation gave to the wall. The window's outline is drawn as its frame (new setting `frames`, default on), and the parts are cut along it so all its glass is hatched as panes. The second bar direction is now the first of the best four profiles whose bars pass (a checkerboard of light and dark panes made the diagonal win), at least 60 degrees from the first, and a grid needs 4 bars in one direction. Cathedral at A4: 6 of 8 windows (was 4, partly), all 8 with `-s thin_contrast=0.025`; no windows on the owl, cat, sunflower or astronaut.
 - `penpath erase`: paint objects out of a photo before drawing it (#250). Point at them (`--point`, `--exclude`, `--box`, `--part`, as in `cutout`) or give a `--mask` image; `--grow` (default 0.8 % of the long side) widens the region so no rim of the object is left, `--save-mask` writes the region. LaMa (big-LaMa weights, Apache-2.0, the OpenCV model zoo's 93 MB ONNX file, about 8 s on 4 cores) fills a square cut round the region, and only the erased pixels change. Library: `penpath.core.image.inpaint.erase`.
 - Local models no longer print onnxruntime's load warnings (unused initialisers in some exports).

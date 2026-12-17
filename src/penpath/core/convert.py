@@ -1094,30 +1094,95 @@ def _subject_outline(subject: NDArray[np.bool_], pixels_per_mm: float) -> list[L
 
 
 def _region_pens(project: Project) -> list[Pen]:
-    """Return the drawing's pens: the project's, plus ``background_pen`` as its own layer."""
+    """Return the drawing's pens, plus the region pens as their own layers.
+
+    ``background_pen`` and each of ``colour_pens`` follow the main pen; a
+    name already used gets a ``_background`` / ``_colour`` suffix.
+    """
     pens = project.palette
     back = project.background_pen
-    if back is None:
+    extra = ([] if back is None else [(back, "background")]) + [
+        (colour.pen, "colour") for colour in project.colour_pens
+    ]
+    if not extra:
         return pens
     if len(pens) != 1:
-        raise ValueError("background_pen works with one pen, not with a palette")
-    if back.name == pens[0].name:
-        back = back.model_copy(update={"name": f"{back.name}_background"})
-    return [*pens, back]
+        raise ValueError("background_pen and colour_pens work with one pen, not with a palette")
+    result = list(pens)
+    for pen, role in extra:
+        names = {existing.name for existing in result}
+        renamed = pen
+        if pen.name in names:
+            base = f"{pen.name}_{role}"
+            name, number = base, 2
+            while name in names:
+                name, number = f"{base}{number}", number + 1
+            renamed = pen.model_copy(update={"name": name})
+        result.append(renamed)
+    return result
 
 
-def _darkest_pen_index(pens: list[Pen]) -> int:
-    """Index of the darkest pen, for feature lines that belong with the key ink."""
-    from PIL import ImageColor
+def _split_colour_regions(
+    lines_by_pen: list[list[LineString]],
+    working_image: Image.Image,
+    project: Project,
+    layer_pens: list[Pen],
+    pixels_per_mm: float,
+    report: Reporter,
+) -> list[list[LineString]]:
+    """Move the strokes inside each ``colour_pens`` region to that pen's layer.
 
-    def luminance(pen: Pen) -> float:
-        try:
-            red, green, blue = ImageColor.getrgb(pen.color)[:3]
-        except ValueError:
-            return 0.0
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    ``lines_by_pen`` holds the main pen's layer (and the background pen's, if
+    any); one new layer per colour pen is appended, in order. Each region takes
+    its strokes from every existing layer; a pixel belongs to the first region
+    that matches it. ``layer_pens`` are the colour pens' resolved layers, in
+    the same order (after any duplicate-name suffix).
+    """
+    from penpath.core.drawing.regions import split_by_mask
+    from penpath.core.image.colour_region import colour_region_mask, pen_hue
 
-    return min(range(len(pens)), key=lambda index: luminance(pens[index]))
+    size = working_image.size
+    skin: NDArray[np.bool_] | None = None
+    if any(colour.protect_skin and colour.mask is None for colour in project.colour_pens):
+        if project.image.skin:
+            from penpath.core.image.skin import load_skin
+
+            skin = load_skin(project.image.skin, size)
+        else:
+            from penpath.core.image.skin import skin_mask
+
+            skin = skin_mask(working_image.convert("RGB"))
+    taken = np.zeros((size[1], size[0]), dtype=bool)
+    result = [list(lines) for lines in lines_by_pen]
+    for colour, layer_pen in zip(project.colour_pens, layer_pens, strict=True):
+        if colour.mask is not None:
+            from penpath.core.image.cutout import load_mask
+
+            region = load_mask(colour.mask, size) >= 0.5
+        else:
+            hue = colour.hue if colour.hue is not None else pen_hue(colour.pen)
+            region = colour_region_mask(
+                working_image,
+                hue,
+                width=colour.width,
+                min_chroma=colour.min_chroma,
+                min_saturation=colour.min_saturation,
+                pixels_per_mm=pixels_per_mm,
+                min_area_mm2=colour.min_area,
+                exclude=skin if colour.protect_skin else None,
+            )
+        region &= ~taken
+        taken |= region
+        report.message(
+            f"Colour region '{layer_pen.name}': {100.0 * region.mean():.1f} % of the picture",
+            markup=False,
+        )
+        moved: list[LineString] = []
+        for index, lines in enumerate(result):
+            moved += split_by_mask(lines, region, keep_subject=True)
+            result[index] = split_by_mask(lines, region, keep_subject=False)
+        result.append(moved)
+    return result
 
 
 def _order_pens_and_merge_key(
@@ -1241,23 +1306,33 @@ def draw_project(
         working_image, pens, project, report, skin=portrait_skin, pixels_per_mm=setup_pixels_per_mm
     )
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
-    for pen, lines in zip(drawing_pens, lines_by_pen, strict=True):
-        report.message(f"Layer '{pen.name}': {len(lines)} strokes", markup=False)
     if (
         project.image.skin
         and project.image.skin_lines
         and project.pfm.pfm_type in {"hatch", "patch_hatch", "flow_hatch", "regions"}
         and lines_by_pen
-        and len(drawing_pens) == 1
+        and len(pens) == 1
     ):
         from penpath.core.image.skin import load_skin
         from penpath.core.image.skin_tone import skin_feature_lines
 
         mask = load_skin(project.image.skin, working_image.size)
-        ppm = setup.resolution.target_size_px[0] / setup.image_placement.width
-        lines_by_pen[_darkest_pen_index(drawing_pens)].extend(
-            skin_feature_lines(working_image, mask, ppm)
+        # The faces belong to the main pen's layer (the first), also when a
+        # background pen draws the rest.
+        lines_by_pen[0].extend(skin_feature_lines(working_image, mask, setup_pixels_per_mm))
+    if project.colour_pens:
+        # Match colours on the photo as loaded, before auto-equalize and the
+        # filters: they stretch contrast and can make a ruddy cheek look red.
+        lines_by_pen = _split_colour_regions(
+            lines_by_pen,
+            setup.working_image,
+            project,
+            drawing_pens[len(lines_by_pen) :],
+            setup_pixels_per_mm,
+            report,
         )
+    for pen, lines in zip(drawing_pens, lines_by_pen, strict=True):
+        report.message(f"Layer '{pen.name}': {len(lines)} strokes", markup=False)
     if project.image.points is not None:
         from penpath.core.drawing.points import apply_points
 
