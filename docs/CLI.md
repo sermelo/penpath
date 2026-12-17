@@ -221,7 +221,11 @@ Working resolution: 475x358 px (source 4080x3072 px, scale 0.116)
 `--palette-split mix` (the default) mixes colours like printed inks: for each
 colour penpath finds the best mix of at most two colour pens plus black and
 how much of each (per-channel absorbance, least squares; mixes ranked by CIE
-Lab distance with hue weighted double, plus a small ink cost). Each pen
+Lab distance with hue weighted double, plus a small ink cost; colour pens far
+from the colour's hue cost more, and so does a colour pen with only a thin
+share, under 30 %, which would be lost among the black lines: muted greens
+such as sage leaves take a readable share of a green pen rather than a trace
+of it under black). Each pen
 receives a full-size greyscale image whose darkness is that pen's coverage, so
 the pens' hatching overlaps and blends. `--palette-split nearest` (the 0.2
 behaviour) gives each pixel one pen: a pixel with meaningful chroma goes to the

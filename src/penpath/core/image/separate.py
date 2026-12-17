@@ -62,6 +62,10 @@ HUE_WEIGHT = 2.0
 """Weight of hue against lightness and chroma when ranking mixes."""
 _COLOUR_INK_COST = 0.02
 _BLACK_INK_COST = 0.05
+_THIN_COVERAGE = 0.3
+"""Colour-pen coverage below which a pen's lines are too sparse to read in a plot."""
+_THIN_PENALTY = 0.5
+"""Cost per unit of coverage a used colour pen falls short of :data:`_THIN_COVERAGE`."""
 _PAPER_ABSORBANCE = 0.03
 """Colours lighter than this in every channel stay paper."""
 _HUE_MISMATCH_FREE_DEG = 35.0
@@ -239,6 +243,13 @@ def mix_coverage(image: Image.Image, pens: list[Pen]) -> NDArray[np.float64]:
         ink = np.array([_COLOUR_INK_COST] * len(combo) + [_BLACK_INK_COST] * len(neutral))
         cost = _mix_cost(rgb2lab(predicted[None])[0], target_lab) + amounts @ ink
         if combo:
+            # Several mixes often match a muted colour equally well; a colour
+            # pen with only a thin share is lost among the black lines (or
+            # under the lightest hatch level), so prefer the mix whose colour
+            # pens each get enough coverage to read in the plot.
+            used = amounts[:, : len(combo)]
+            short = np.where(used > 1e-3, np.maximum(_THIN_COVERAGE - used, 0.0), 0.0)
+            cost = cost + short.sum(axis=1) * chromatic_weight * _THIN_PENALTY
             mismatch = np.stack([hue_mismatch[index] for index in combo], axis=1)
             cost = cost + (
                 (amounts[:, : len(combo)] * mismatch).sum(axis=1)

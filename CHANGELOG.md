@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--palette` keeps muted greens green (#306 follow-up): sage and olive leaves were split into black plus thin shares of yellow and green, too thin for the lightest hatch level, so the green pens drew nothing and the leaves came out grey-black (sunflower: green pens 19 % of the line in 0.2.0, 0 % after #306). A colour pen with less than 30 % coverage in a colour now costs extra, so the mix with a readable share wins (the sunflower's bracts in light green, black 49 % -> 35 %). #306's rules stay: no brown, orange or red on green foliage, skin unchanged.
 - The `aquila` and `marlin_pen` pen changes no longer leave an ink blot at the touch spot: the pen that just plotted used to be lowered to the touch height and rest on the paper for the whole pause while you swapped it. Each change now pauses first with the head lifted (take the old pen out), then lowers and pauses again to set the new pen. One extra knob press per pen (also for the first pen).
 
 ### Changed
