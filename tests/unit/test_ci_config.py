@@ -236,6 +236,48 @@ def test_required_ci_job_names_are_unchanged() -> None:
     } <= names
 
 
+def test_windows_and_macos_jobs_run_unit_and_integration() -> None:
+    """A non-Linux matrix runs the same non-slow unit and integration tests."""
+    job = _ci_jobs()["test-windows-macos"]
+
+    assert job["runs-on"] == "${{ matrix.os }}"
+    assert job["strategy"]["matrix"]["os"] == ["windows-latest", "macos-latest"]
+
+    unit = _run_command(job, "Run unit tests")
+    assert _pytest_targets(unit) == ["tests/unit"]
+    assert "-m 'not slow'" in unit
+
+    integration = _run_command(job, "Run integration tests")
+    assert _pytest_targets(integration) == ["tests/integration"]
+    assert "-m 'not slow'" in integration
+    assert "--ignore=tests/integration/test_sketch_lines_gate.py" in integration
+    assert "--ignore=tests/integration/test_gate_measures.py" in integration
+
+
+def test_windows_and_macos_jobs_smoke_test_the_cli() -> None:
+    """The non-Linux jobs run a real convert + gcode through the console script."""
+    job = _ci_jobs()["test-windows-macos"]
+    smoke = _run_command(job, "Smoke test (convert + gcode)")
+    assert "penpath convert" in smoke
+    assert "penpath gcode" in smoke
+
+
+def test_platform_specific_jobs_keep_lint_and_slow_gates_on_linux() -> None:
+    """Only the test matrix leaves Linux; lint, mypy, slow and build stay there."""
+    jobs = _ci_jobs()
+    for name in (
+        "lint",
+        "typecheck",
+        "test",
+        "test-older-python",
+        "integration-gate",
+        "integration-rest",
+        "slow-gates",
+        "build",
+    ):
+        assert jobs[name]["runs-on"] == "ubuntu-latest", name
+
+
 def test_slow_quality_gates_run_only_on_main_push() -> None:
     """The main-only job selects slow tests; PR jobs select none of them."""
     jobs = _ci_jobs()
