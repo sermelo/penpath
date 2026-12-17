@@ -27,7 +27,9 @@ _CASES = (
 
 
 def _convert(image: Path, output: Path, options: str) -> Result:
-    argv = shlex.split(f"convert {image} -o {output} {_BASE} {options}")
+    # Keep the paths as argv tokens: POSIX shlex.split would eat the
+    # backslashes of a Windows path such as D:\a\penpath\... .
+    argv = ["convert", str(image), "-o", str(output), *shlex.split(_BASE), *shlex.split(options)]
     return CliRunner().invoke(main, argv)
 
 
