@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import platformdirs
 import pytest
 
 from penpath.core.profiles import (
@@ -196,14 +197,18 @@ def test_get_user_profiles_path_honours_xdg_config_home(
     assert get_user_profiles_path() == config_home / "penpath" / "profiles.yaml"
 
 
-def test_get_user_profiles_path_uses_default_home(
+def test_get_user_profiles_path_uses_platform_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Without XDG_CONFIG_HOME the path is ~/.config/penpath/profiles.yaml."""
+    """Without XDG_CONFIG_HOME the path is the platform's user config dir."""
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData" / "Roaming"))
 
-    assert get_user_profiles_path() == tmp_path / ".config" / "penpath" / "profiles.yaml"
+    assert (
+        get_user_profiles_path()
+        == Path(platformdirs.user_config_dir("penpath", appauthor=False)) / "profiles.yaml"
+    )
 
 
 def test_list_profiles_defaults_to_user_file(

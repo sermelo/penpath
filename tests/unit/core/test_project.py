@@ -489,7 +489,9 @@ class TestErrorHandling:
         # Skip if we can't create readonly dirs
         import os
 
-        if os.geteuid() == 0:
+        if os.name == "nt":
+            pytest.skip("POSIX readonly directory semantics do not apply on Windows")
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
             pytest.skip("Running as root, cannot test readonly directories")
 
         img_path = tmp_path / "input.png"

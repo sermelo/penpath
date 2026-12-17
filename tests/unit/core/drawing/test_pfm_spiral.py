@@ -47,7 +47,9 @@ def _landscape_image(width: int = 160, height: int = 100) -> Image.Image:
 
 
 def _signature(lines: list[LineString]) -> str:
-    return repr([tuple(line.coords) for line in lines])
+    # Round to a fixed precision so the signature is stable across OSes/CPUs,
+    # where the float64 spiral coordinates differ in their last few bits.
+    return repr([tuple((round(x, 6), round(y, 6)) for x, y in line.coords) for line in lines])
 
 
 class TestSpiralSettings:
@@ -244,7 +246,7 @@ class TestSpiralStrokes:
         )
         lines = spiral_strokes(_landscape_image(), old_defaults)
         signature = hashlib.sha256(_signature(lines).encode()).hexdigest()
-        assert signature == ("218fa5caa83379c3dd017ca4448e0e915fa9668eca50e5ee064a9ea0d0ded297")
+        assert signature == ("f5d8859df7d62df372eeec9fb0186b4deaa62247fe54639e5507d908d22f9035")
 
     def test_circle_is_round_on_a_landscape_image(self):
         image = _landscape_image()
