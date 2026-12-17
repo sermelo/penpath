@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Project files quote every value YAML would otherwise read back differently (#325): `yes`/`on`/`off` (booleans), dates such as `2026-12-17`, `0x1f` and `12:30` (numbers), values starting with `-`, `[`, `*`, `&`, `!`, `|`, `>`, `%`, `@`, `` ` `` or `#`, and values with newlines, tabs or leading/trailing spaces now load back as the same text. `inf`/`nan` settings keep their number type. Plain values stay unquoted, so the file stays easy to edit by hand.
+- `penpath config edit` accepts arguments in `VISUAL`/`EDITOR` (#325): `EDITOR="code --wait"` runs `code` with `--wait` instead of failing with "Editor 'code --wait' not found", and a quoted editor path with spaces works on Windows as well.
 
 ## [0.3.0] - 2026-12-17
 

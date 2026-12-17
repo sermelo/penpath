@@ -1,5 +1,6 @@
 """End-to-end tests for penpath CLI."""
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
+from penpath.cli.commands.config_cmd import _editor_argv
 from penpath.cli.main import main
 
 
@@ -148,25 +150,116 @@ default_paper = "a3"
         """VISUAL wins over EDITOR; the platform default is the last resort."""
         config_path = temp_config_dir / "config.toml"
         config_path.write_text("default_pen = 'fine'")
-        calls: list[str] = []
+        calls: list[list[str]] = []
 
         def fake_run(cmd: list[str], **kwargs: object) -> None:
-            calls.append(cmd[0])
+            calls.append(cmd)
 
         monkeypatch.setattr(subprocess, "run", fake_run)
 
         monkeypatch.setenv("VISUAL", "myvisual")
         monkeypatch.setenv("EDITOR", "myeditor")
         runner.invoke(main, ["config", "edit", "--path", str(config_path)])
-        assert calls[-1] == "myvisual"
+        assert calls[-1] == ["myvisual", str(config_path)]
 
         monkeypatch.delenv("VISUAL")
         runner.invoke(main, ["config", "edit", "--path", str(config_path)])
-        assert calls[-1] == "myeditor"
+        assert calls[-1] == ["myeditor", str(config_path)]
 
         monkeypatch.delenv("EDITOR")
         runner.invoke(main, ["config", "edit", "--path", str(config_path)])
-        assert calls[-1] in ("vi", "notepad")
+        assert calls[-1][0] in ("vi", "notepad")
+        assert calls[-1][1:] == [str(config_path)]
+
+    def test_config_edit_splits_editor_arguments(
+        self, runner: CliRunner, temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """EDITOR="code --wait" runs code with --wait, not a program of that name (#325)."""
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        calls: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: object) -> None:
+            calls.append(cmd)
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.delenv("VISUAL", raising=False)
+        monkeypatch.setenv("EDITOR", "code --wait")
+
+        result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+
+        assert result.exit_code == 0
+        assert calls[-1] == ["code", "--wait", str(config_path)]
+
+    def test_config_edit_quoted_editor_name(
+        self, runner: CliRunner, temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A quoted program name with a space stays one argument."""
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        calls: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: object) -> None:
+            calls.append(cmd)
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.delenv("VISUAL", raising=False)
+        monkeypatch.setenv("EDITOR", '"my editor" --wait')
+
+        result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+
+        assert result.exit_code == 0
+        assert calls[-1] == ["my editor", "--wait", str(config_path)]
+
+    def test_config_edit_windows_keeps_quoted_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """On Windows the quoted program path is one argument, backslashes intact."""
+        monkeypatch.setattr(os, "name", "nt")
+        editor = r'"C:\Program Files\Notepad++\notepad++.exe" -n'
+
+        assert _editor_argv(editor) == [r"C:\Program Files\Notepad++\notepad++.exe", "-n"]
+
+    def test_editor_argv_on_posix(self) -> None:
+        assert _editor_argv("code --wait") == ["code", "--wait"]
+        assert _editor_argv('"my editor" --wait') == ["my editor", "--wait"]
+        assert _editor_argv("   ") == []
+
+    def test_config_edit_passes_arguments_to_a_real_editor(
+        self,
+        runner: CliRunner,
+        temp_config_dir: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """End to end: the arguments and the config path reach the editor."""
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        script = tmp_path / "editor.py"
+        recorded = tmp_path / "argv.txt"
+        script.write_text(
+            "import sys\n"
+            "from pathlib import Path\n"
+            "Path(sys.argv[1]).write_text(repr(sys.argv[2:]))\n"
+        )
+        monkeypatch.delenv("VISUAL", raising=False)
+        monkeypatch.setenv("EDITOR", f'"{sys.executable}" "{script}" "{recorded}"')
+
+        result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+
+        assert result.exit_code == 0
+        assert recorded.read_text() == repr([str(config_path)])
+
+    def test_config_edit_rejects_an_empty_editor(
+        self, runner: CliRunner, temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        monkeypatch.delenv("VISUAL", raising=False)
+        monkeypatch.setenv("EDITOR", "   ")
+
+        result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+
+        assert result.exit_code != 0
+        assert "VISUAL/EDITOR is empty" in result.output
 
 
 class TestConvertCommand:

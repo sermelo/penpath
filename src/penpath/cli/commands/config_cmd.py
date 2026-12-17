@@ -1,10 +1,26 @@
 """Config command group for penpath."""
 
+import os
+import shlex
+import subprocess
 from pathlib import Path
 
 import click
 
 from penpath.cli.config import Config, get_config_path, load_config, save_config
+
+
+def _editor_argv(editor: str) -> list[str]:
+    """Split a ``VISUAL``/``EDITOR`` value into the command and its arguments.
+
+    ``EDITOR="code --wait"`` must run ``code`` with ``--wait``. On Windows the
+    quotes around a path with spaces are kept by the non-POSIX split, so one
+    matching pair is stripped here instead of being passed to the program.
+    """
+    if os.name != "nt":
+        return shlex.split(editor)
+    argv = shlex.split(editor, posix=False)
+    return [part[1:-1] if len(part) > 1 and part[0] == part[-1] == '"' else part for part in argv]
 
 
 @click.group(name="config")
@@ -54,9 +70,6 @@ def config_init(force: bool, path: str | None) -> None:
 @click.option("--path", type=click.Path(path_type=str), help="Path to config file")
 def config_edit(path: str | None) -> None:
     """Open the configuration file in the default editor."""
-    import os
-    import subprocess
-
     config_path = Path(path) if path else get_config_path()
 
     if not config_path.exists():
@@ -69,14 +82,21 @@ def config_edit(path: str | None) -> None:
         or os.environ.get("EDITOR")
         or ("notepad" if os.name == "nt" else "vi")
     )
+    argv = _editor_argv(editor)
+    if not argv:
+        click.echo(
+            "VISUAL/EDITOR is empty. Set it to an editor command, such as 'code --wait'.",
+            err=True,
+        )
+        raise click.Abort
     try:
-        subprocess.run([editor, str(config_path)], check=True)
+        subprocess.run([*argv, str(config_path)], check=True)
     except subprocess.CalledProcessError as e:
         click.echo(f"Editor exited with code {e.returncode}", err=True)
         raise click.Abort from e
     except FileNotFoundError:
         click.echo(
-            f"Editor '{editor}' not found. Set the VISUAL or EDITOR environment variable.",
+            f"Editor '{argv[0]}' not found. Set the VISUAL or EDITOR environment variable.",
             err=True,
         )
         raise click.Abort from None
