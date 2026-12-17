@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.skipif(
-    os.name == "nt", reason="scripts/nightly.sh is a bash runner for Linux/macOS"
+    sys.platform != "linux", reason="nightly runner is a Linux-only bash script"
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -103,9 +104,7 @@ def test_runner_stops_when_time_binary_is_missing(
 
     result = _run_runner(tmp_path)
 
-    # The exact code is shell/OS-specific (127 on Linux, 1 on macOS bash);
-    # what matters is that the runner stops before the conversion and suite.
-    assert result.returncode != 0
+    assert result.returncode == 127
     assert str(bad_time) in result.stderr
     assert "wall time" not in result.stdout
     assert len(stubbed_tools.read_text(encoding="utf-8").splitlines()) == 2
