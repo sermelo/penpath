@@ -51,7 +51,7 @@ def _documented_commands() -> list[str]:
 # shlex output, so prose edits and trailing comments do not create drift. Any
 # other new ``penpath`` command is run and must exit 0.
 _SKIPPED: dict[str, str] = {
-    "penpath evaluate photo.jpg plot.svg --json | jq {likeness, masked_likeness}": (
+    "penpath evaluate photo.jpg photo_plot.svg --json | jq {likeness, masked_likeness}": (
         "jq is an external tool"
     ),
     "penpath depth face.jpg -o face_depth.png --tiles": "downloads the 99 MB depth model",
