@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
+import sysconfig
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,11 +37,12 @@ SVG_UNITS_PER_MM = SVG_DPI / MM_PER_INCH
 
 
 def resolve_vpype_path(vpype_path: str = "vpype") -> str:
-    r"""Resolve the vpype executable, falling back to next to the interpreter.
+    r"""Resolve the vpype executable, falling back to the interpreter's scripts dir.
 
     When ``vpype_path`` is the default ``"vpype"``, return the first match on
-    ``PATH``; otherwise look next to ``sys.executable`` (``Scripts\vpype.exe``
-    on Windows, ``bin/vpype`` elsewhere) so an unactivated virtualenv still
+    ``PATH``; otherwise look next to the interpreter with
+    :func:`sysconfig.get_path`, which is venv-aware everywhere (``.venv/bin`` on
+    POSIX, ``.venv\Scripts`` on Windows), so an unactivated virtualenv still
     finds it. A non-default path is returned unchanged.
 
     Parameters
@@ -59,9 +60,11 @@ def resolve_vpype_path(vpype_path: str = "vpype") -> str:
     found = shutil.which("vpype")
     if found:
         return found
-    scripts = "Scripts" if os.name == "nt" else "bin"
     executable = "vpype.exe" if os.name == "nt" else "vpype"
-    return str(Path(sys.executable).resolve().parent / scripts / executable)
+    scripts = sysconfig.get_path("scripts")
+    if not scripts:
+        return executable
+    return str(Path(scripts) / executable)
 
 
 def vpype_available(vpype_path: str = "vpype") -> bool:
