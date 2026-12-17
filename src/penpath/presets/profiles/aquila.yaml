@@ -69,6 +69,11 @@ pen_change:
     - {raw: "; ---- pen {pen_index}: {pen} ----"}
     - {z: up, feed: z}
     - {xy: touch, feed: travel}
+    # The previous pen is still in the clamp here: keep it lifted until it is out, or it
+    # rests on the paper at the touch spot and leaves a blot while you swap.
+    - {raw: "M300 S1000 P300"}
+    - {message: "Pen {pen_index}: take old pen out, knob"}
+    - {pause: "Pen {pen_index}: {pen}. Take the old pen out of the clamp (none for the first pen), press knob"}
     - {z: touch, feed: z}
     - {raw: "M300 S1000 P300"}
     - {message: "Pen {pen_index}: {pen}, touch, knob"}

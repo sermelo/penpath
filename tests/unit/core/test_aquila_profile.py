@@ -92,12 +92,19 @@ def test_aquila_start_block_matches_reference() -> None:
 
 
 def test_aquila_pen_change_matches_reference() -> None:
-    """The first pen change is the reference's Plot.pen body, with filled names."""
+    """The first pen change is the reference's Plot.pen body, with filled names.
+
+    The pen stays lifted (no touch descent) until a first pause has the old pen taken out.
+    """
     lines = _gcode_lines()
-    assert lines[20:31] == [
+    assert lines[20:34] == [
         "; ---- pen 1: stabilo_88_black ----",
         "G1 Z12.500 F600",
         "G1 X212.700 Y40.600 F6000",
+        "M300 S1000 P300",
+        "M117 Pen 1: take old pen out, knob",
+        "M0 Pen 1: stabilo_88_black. Take the old pen out of the clamp "
+        "(none for the first pen), press knob",
         "G1 Z10.000 F600",
         "M300 S1000 P300",
         "M117 Pen 1: stabilo_88_black, touch, knob",
@@ -148,7 +155,8 @@ def test_aquila_three_pens_pause_three_times_without_m25() -> None:
     commands = {line.split(" ", 1)[0] for line in text.splitlines()}
 
     assert text.count("; pen change") == 3
-    assert sum(line.startswith("M0") for line in text.splitlines()) == 3
+    pauses = sum(line.startswith("M0 ") for line in text.splitlines())
+    assert pauses == 6  # per pen: old out, new in
     assert "M25" not in commands
 
 

@@ -95,6 +95,18 @@ def _machine_line(line: str) -> str:
     return match.group(1) if match else _normalize(line)
 
 
+def _without_removal_pause(block: list[str]) -> list[str]:
+    """Drop penpath's "take the old pen out" step: everything between the travel and the touch.
+
+    The reference lowers to the touch height with the previous pen still in the clamp, so
+    that pen rests on the paper while you swap. Penpath pauses first, lifted; this is the
+    only block it adds.
+    """
+    touch = next(i for i, line in enumerate(block) if line.startswith("G1 Z10"))
+    travel = next(i for i, line in enumerate(block) if line.startswith("G1 X"))
+    return block[: travel + 1] + block[touch:]
+
+
 def _pen_blocks(lines: list[str]) -> list[list[str]]:
     """Return each pen's change block with operator text removed, in order.
 
@@ -133,15 +145,18 @@ def test_aquila_reference_pen_changes_match_in_order(
 ) -> None:
     """Both scripts pause at the touch spot for pen 1 and then pen 2."""
     reference, produced = outputs
-    assert _pen_blocks(produced) == _pen_blocks(reference)
+    assert [_without_removal_pause(block) for block in _pen_blocks(produced)] == _pen_blocks(
+        reference
+    )
     assert len(_pen_blocks(produced)) == 2
-    assert sum(line.startswith("M0 ") for line in produced) == 2
+    # one "take the old pen out" pause and one "fit the new pen" pause per pen
+    assert sum(line.startswith("M0 ") for line in produced) == 4
 
 
 def test_aquila_only_pen_change_operator_text_differs_from_reference(
     outputs: tuple[list[str], list[str]],
 ) -> None:
-    """The M0 sentence is the only pen-change text penpath changed from the reference."""
+    """Apart from the added "old pen out" pause, only the M0 sentence differs from the reference."""
     reference, produced = outputs
 
     def operator_lines(text_lines: list[str]) -> list[str]:
@@ -154,11 +169,15 @@ def test_aquila_only_pen_change_operator_text_differs_from_reference(
 
     ref_messages = operator_lines(reference)
     pen_messages = operator_lines(produced)
+    removal = [line for line in pen_messages if "take old pen out" in line]
+    assert len(removal) == 2
     assert [line for line in ref_messages if line.startswith("M117 ")] == [
-        line for line in pen_messages if line.startswith("M117 ")
+        line for line in pen_messages if line.startswith("M117 ") and line not in removal
     ]
     ref_pauses = [line for line in ref_messages if line.startswith("M0 ")]
-    pen_pauses = [line for line in pen_messages if line.startswith("M0 ")]
+    pen_pauses = [
+        line for line in pen_messages if line.startswith("M0 ") and "Take the old pen" not in line
+    ]
     assert len(ref_pauses) == len(pen_pauses) == 2
     assert pen_pauses == [
         line.replace(REFERENCE_INSTRUCTION, AQUILA_INSTRUCTION) for line in ref_pauses

@@ -21,6 +21,9 @@ G1 Z12.500 F600
 ; ---- pen 1: stabilo_88_black ----
 G1 Z12.500 F600
 G1 X212.700 Y40.600 F6000
+M300 S1000 P300
+M117 Pen 1: take old pen out, knob
+M0 Pen 1: stabilo_88_black. Take the old pen out of the clamp (none for the first pen), press knob
 G1 Z10.000 F600
 M300 S1000 P300
 M117 Pen 1: stabilo_88_black, touch, knob
