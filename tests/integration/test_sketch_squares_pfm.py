@@ -200,7 +200,7 @@ class TestSketchSquaresCLI:
         project_path.write_text(
             f"""version: 1
 image:
-  path: "{two_pen_image}"
+  path: {json.dumps(str(two_pen_image))}
   filters:
     steps: []
   dpi: 300
@@ -218,7 +218,7 @@ pfm:
     grid_angle: 0.0
     line_density: 0.6
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """
         )
         result = runner.invoke(

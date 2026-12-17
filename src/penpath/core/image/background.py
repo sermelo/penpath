@@ -154,10 +154,12 @@ def _background_mask(
 ) -> NDArray[np.bool_]:
     """Return the boolean mask of pixels within ``threshold`` of paper in Lab."""
     _validate_threshold(threshold)
-    image_lab = rgb2lab(rgb.astype(np.float32) / 255.0)
-    paper_lab = rgb2lab(paper_rgb.reshape(1, 1, 3).astype(np.float32) / 255.0)
-    distance: NDArray[np.float32] = np.linalg.norm(image_lab - paper_lab, axis=-1)
-    mask: NDArray[np.bool_] = distance <= threshold
+    image_lab = rgb2lab(rgb.astype(np.float64) / 255.0)
+    paper_lab = rgb2lab(paper_rgb.reshape(1, 1, 3).astype(np.float64) / 255.0)
+    distance: NDArray[np.float64] = np.linalg.norm(image_lab - paper_lab, axis=-1)
+    # The tiny epsilon keeps the exact paper colour at distance 0 on every OS:
+    # the vectorised and single-pixel rgb2lab paths round differently in float32.
+    mask: NDArray[np.bool_] = distance <= threshold + 1e-6
     return mask
 
 
@@ -240,10 +242,10 @@ def _local_background_mask(
 ) -> NDArray[np.bool_]:
     """Return the boolean mask of pixels within ``threshold`` of their field colour."""
     _validate_threshold(threshold)
-    image_lab = rgb2lab(rgb.astype(np.float32) / 255.0)
-    field_lab = rgb2lab(field.astype(np.float32) / 255.0)
-    distance: NDArray[np.float32] = np.linalg.norm(image_lab - field_lab, axis=-1)
-    mask: NDArray[np.bool_] = distance <= threshold
+    image_lab = rgb2lab(rgb.astype(np.float64) / 255.0)
+    field_lab = rgb2lab(field.astype(np.float64) / 255.0)
+    distance: NDArray[np.float64] = np.linalg.norm(image_lab - field_lab, axis=-1)
+    mask: NDArray[np.bool_] = distance <= threshold + 1e-6
     return mask
 
 

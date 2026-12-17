@@ -8,6 +8,7 @@ reproduction: pale paper becomes a light pen's scribble.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -62,7 +63,7 @@ def _project(tmp_path: Path, output: Path, method: str) -> Path:
     project.write_text(
         f"""version: 1
 image:
-  path: "{GRADIENT}"
+  path: {json.dumps(str(GRADIENT))}
   filters:
     steps: []
   dpi: 300
@@ -78,7 +79,7 @@ pfm:
   pfm_type: sketch_lines
   settings:
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """
     )
     return project

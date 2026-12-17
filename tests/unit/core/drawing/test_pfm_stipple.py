@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 from PIL import Image
 from pydantic import ValidationError
@@ -180,7 +181,11 @@ class TestStippleAlgorithm:
     def test_dash_output_is_byte_identical_to_the_shipped_default(self) -> None:
         lines = stipple(Image.new("L", (40, 40), 0), StippleSettings(seed=42, max_strokes=8))
 
-        assert [tuple(line.coords) for line in lines] == list(DASH_SEED42_COORDS)
+        # Coordinates differ in the last float64 bit across OSes/CPUs, so
+        # compare with a tolerance instead of exact equality.
+        actual = np.asarray([tuple(line.coords) for line in lines], dtype=float)
+        expected = np.asarray(DASH_SEED42_COORDS, dtype=float)
+        assert np.allclose(actual, expected, atol=1e-9)
 
     def test_circle_is_a_closed_ring_inside_the_image(self) -> None:
         settings = StippleSettings(seed=42, dot_shape="circle", max_strokes=12)

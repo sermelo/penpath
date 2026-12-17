@@ -188,6 +188,53 @@ jobs:
       - name: Run integration tests
         run: uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py
 
+  # Windows and macOS support (#235): the Linux unit and integration jobs prove
+  # the library; these two OSes surface portability failures (paths, line
+  # endings, subprocess handling). Lint, mypy, slow gates, nightly and build
+  # stay Linux-only. Same Python and extras as the Linux unit job so failures
+  # come from the OS, not from a different setup.
+  test-windows-macos:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --extra dev --extra vpype
+
+      - name: Install dev dependencies
+        run: uv pip install pytest pytest-cov
+
+      - name: Run unit tests
+        run: uv run pytest tests/unit -vs -m 'not slow'
+
+      - name: Run integration tests
+        run: uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py
+
+      - name: Smoke test (convert + gcode)
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run penpath convert tests/fixtures/images/reference/circle.png -o smoke.svg -s seed=42 --max-resolution 128
+          uv run penpath gcode smoke.svg --profile generic -o smoke.gcode
+          uv run python scripts/smoke_check.py
+
   slow-gates:
     name: Quality Gates (Slow)
     runs-on: ubuntu-latest

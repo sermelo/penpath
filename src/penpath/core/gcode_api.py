@@ -288,7 +288,7 @@ def gcode(
     margin_mm : float | None, optional
         Override the profile's safety margin for this run, in millimetres.
     profiles_path : str | Path | None, optional
-        User profiles YAML file. ``None`` uses the XDG config location.
+        User profiles YAML file. ``None`` uses the platform's user config location.
     place : str | None, optional
         Named placement: ``center``, ``front-right``, ``front-left``,
         ``back-right``, ``back-left`` or ``origin``. Mutually exclusive with

@@ -1,5 +1,6 @@
 """End-to-end tests for penpath CLI."""
 
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -140,6 +141,32 @@ default_paper = "a3"
         monkeypatch.setenv("EDITOR", "touch")
         result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
         assert result.exit_code == 0
+
+    def test_config_edit_editor_precedence(
+        self, runner: CliRunner, temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """VISUAL wins over EDITOR; the platform default is the last resort."""
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        calls: list[str] = []
+
+        def fake_run(cmd: list[str], **kwargs: object) -> None:
+            calls.append(cmd[0])
+
+        monkeypatch.setattr(subprocess, "run", fake_run)
+
+        monkeypatch.setenv("VISUAL", "myvisual")
+        monkeypatch.setenv("EDITOR", "myeditor")
+        runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+        assert calls[-1] == "myvisual"
+
+        monkeypatch.delenv("VISUAL")
+        runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+        assert calls[-1] == "myeditor"
+
+        monkeypatch.delenv("EDITOR")
+        runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+        assert calls[-1] in ("vi", "notepad")
 
 
 class TestConvertCommand:

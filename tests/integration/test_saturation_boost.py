@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -184,7 +185,7 @@ class TestSaturationProjectFilesAtTheCLI:
         project.write_text(
             f"""version: 1
 image:
-  path: "{LANDSCAPE}"
+  path: {json.dumps(str(LANDSCAPE))}
   filters:
     steps: []
   dpi: 300
@@ -199,7 +200,7 @@ pfm:
   pfm_type: sketch_lines
   settings:
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """
         )
         return project

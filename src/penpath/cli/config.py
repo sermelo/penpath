@@ -1,10 +1,11 @@
 """Configuration loading for penpath."""
 
-import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from penpath.core.paths import config_dir
 
 
 @dataclass
@@ -73,10 +74,7 @@ DEFAULT_CONFIG = Config()
 
 def get_config_path() -> Path:
     """Get the path to the user config file."""
-    config_home = os.environ.get("XDG_CONFIG_HOME")
-    if config_home:
-        return Path(config_home) / "penpath" / "config.toml"
-    return Path.home() / ".config" / "penpath" / "config.toml"
+    return config_dir() / "config.toml"
 
 
 def load_config(config_path: Path | None = None) -> Config:

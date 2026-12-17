@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import math
 from itertools import starmap
 from pathlib import Path
@@ -243,8 +242,26 @@ class TestSpiralStrokes:
             shape="ellipse", ring_spacing=7.0, amplitude=1.0, min_velocity=50.0, max_velocity=150.0
         )
         lines = spiral_strokes(_landscape_image(), old_defaults)
-        signature = hashlib.sha256(_signature(lines).encode()).hexdigest()
-        assert signature == ("218fa5caa83379c3dd017ca4448e0e915fa9668eca50e5ee064a9ea0d0ded297")
+
+        assert len(lines) == 1
+        coords = np.asarray(lines[0].coords, dtype=float)
+        # The shipped geometry: one spiral, this many points, these bounds,
+        # this total length and these sample points. Compared with a tolerance
+        # because the last float64 bit differs across OSes/CPUs.
+        assert len(coords) == 972
+        assert np.allclose(coords.min(axis=0), [16.797762590623087, 8.07551341833689], atol=1e-9)
+        assert np.allclose(coords.max(axis=0), [149.96142679743542, 94.44730678074228], atol=1e-9)
+        total_length = np.linalg.norm(np.diff(coords, axis=0), axis=1).sum()
+        assert total_length == pytest.approx(5608.095103926877)
+        assert np.allclose(
+            coords[[0, 1, -1]],
+            [
+                [70.99099205918924, 48.390027067652554],
+                [75.74198686085211, 48.50862292127073],
+                [79.51710035661556, 92.29743392546942],
+            ],
+            atol=1e-9,
+        )
 
     def test_circle_is_round_on_a_landscape_image(self):
         image = _landscape_image()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -220,6 +221,26 @@ class TestRoundTrip:
         assert loaded.pen.name == original.pen.name
         assert loaded.pen.width_mm == original.pen.width_mm
         assert loaded.output_path == original.output_path
+
+    def test_round_trip_preserves_windows_style_paths(self, tmp_path: Path) -> None:
+        """Backslashes, quotes and non-ASCII in a path survive a round trip."""
+        img_path = tmp_path / "input.png"
+        img_path.write_bytes(b"fake png")
+        out_path = Path(r'C:\Users\new\test "quoted" á.svg')
+
+        original = Project(
+            image=ImageRef(path=img_path, filters=FilterPipeline(), dpi=300),
+            paper=Paper(name="a4", width_mm=210.0, height_mm=297.0),
+            pen=Pen(name="fine", width_mm=0.3),
+            pfm=SketchLinesPFM(),
+            output_path=out_path,
+        )
+
+        save_path = tmp_path / "roundtrip.yaml"
+        save_yaml(original, save_path)
+        loaded = load_yaml(save_path)
+
+        assert loaded.output_path == out_path
 
     def test_round_trip_with_filters(self, tmp_path: Path) -> None:
         """Test round-trip with filter pipeline."""
@@ -489,7 +510,9 @@ class TestErrorHandling:
         # Skip if we can't create readonly dirs
         import os
 
-        if os.geteuid() == 0:
+        if os.name == "nt":
+            pytest.skip("POSIX readonly directory semantics do not apply on Windows")
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
             pytest.skip("Running as root, cannot test readonly directories")
 
         img_path = tmp_path / "input.png"
@@ -521,7 +544,7 @@ class TestErrorHandling:
         invalid_file.write_text(
             f"""version: {PROJECT_FILE_VERSION}
 image:
-  path: "{tmp_path / "input.png"}"
+  path: {json.dumps(str(tmp_path / "input.png"))}
   filters:
     steps: []
   dpi: 300

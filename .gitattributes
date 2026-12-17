@@ -1,0 +1,12 @@
+# Keep text files LF on every checkout. Byte-exact golden fixtures and the
+# generated PBM/SVG/G-code files must not acquire CRLF on Windows.
+* text=auto eol=lf
+
+# Binary assets stay untouched.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.gz binary
+*.woff binary
+*.woff2 binary

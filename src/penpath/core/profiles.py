@@ -2,14 +2,13 @@
 
 Every machine value penpath uses lives in a profile YAML file, never in code.
 Built-ins are read from ``penpath.presets.profiles`` with ``importlib.resources``;
-the user file at ``$XDG_CONFIG_HOME/penpath/profiles.yaml`` (or
-``~/.config/penpath/profiles.yaml``) maps names to profiles and overrides a
-built-in of the same name.
+the user file at ``$XDG_CONFIG_HOME/penpath/profiles.yaml`` (or the platform's
+per-user config directory, e.g. ``~/.config/penpath/profiles.yaml`` on Linux)
+maps names to profiles and overrides a built-in of the same name.
 """
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Iterator, Sequence
 from importlib import resources
@@ -19,6 +18,8 @@ from typing import Annotated, Final, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from penpath.core.paths import config_dir
 
 PROFILE_FILE_VERSION: Final[Literal[1]] = 1
 BUILTIN_PROFILES_PACKAGE = "penpath.presets.profiles"
@@ -408,11 +409,8 @@ def with_margin_mm(profile: MachineProfile, margin_mm: float | Sequence[float]) 
 
 
 def get_user_profiles_path() -> Path:
-    """Return the user profiles file, honouring ``XDG_CONFIG_HOME``."""
-    config_home = os.environ.get("XDG_CONFIG_HOME")
-    if config_home:
-        return Path(config_home) / "penpath" / USER_PROFILES_FILENAME
-    return Path.home() / ".config" / "penpath" / USER_PROFILES_FILENAME
+    """Return the user profiles file, honouring ``XDG_CONFIG_HOME`` and the OS."""
+    return config_dir() / USER_PROFILES_FILENAME
 
 
 def _builtin_profiles() -> dict[str, Traversable]:

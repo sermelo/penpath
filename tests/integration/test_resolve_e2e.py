@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -115,7 +116,7 @@ def test_project_file_cli_overrides_use_core_resolvers(sample_image: Path, tmp_p
     project_path.write_text(
         f"""version: 1
 image:
-  path: "{sample_image}"
+  path: {json.dumps(str(sample_image))}
   filters:
     steps: []
   dpi: 300
@@ -130,7 +131,7 @@ pfm:
   pfm_type: sketch_squares
   settings:
     seed: 42
-output_path: "{tmp_path / "from_project.svg"}"
+output_path: {json.dumps(str(tmp_path / "from_project.svg"))}
 """
     )
     output = tmp_path / "override.svg"

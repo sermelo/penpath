@@ -137,7 +137,10 @@ def _print_warnings(result: GcodeResult) -> None:
     "profiles_path",
     type=click.Path(path_type=Path),
     default=None,
-    help="User profiles YAML file (default: $XDG_CONFIG_HOME/penpath/profiles.yaml).",
+    help=(
+        "User profiles YAML file (default: the user config directory, "
+        "e.g. ~/.config/penpath/profiles.yaml)."
+    ),
 )
 @click.option(
     "--dry-run",

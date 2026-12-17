@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -326,6 +327,7 @@ def add_placement_metadata(
     path.write_text(
         content[:closing_index] + metadata_xml + content[closing_index:],
         encoding="utf-8",
+        newline="\n",
     )
 
 
@@ -492,7 +494,9 @@ def write_penpath_svg(
 
         dwg.add(layer)
 
-    dwg.save()
+    buffer = StringIO()
+    dwg.write(buffer)
+    path.write_text(buffer.getvalue(), encoding="utf-8", newline="\n")
 
 
 def export_pen_layers(

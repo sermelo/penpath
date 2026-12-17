@@ -118,7 +118,8 @@ def cutout_cmd(
 
     Writes a PNG with a transparent background, ready for `penpath convert`
     (transparent parts are paper). The model (about 175 MB, Apache-2.0) is
-    downloaded once into the cache (PENPATH_CACHE_DIR, else ~/.cache/penpath).
+    downloaded once into the cache (PENPATH_CACHE_DIR, else the platform cache
+    dir, e.g. ~/.cache/penpath).
     Needs the optional extra: pip install 'penpath[ml]'.
 
     To keep something else, point at it: --point X,Y (pixels from the top
