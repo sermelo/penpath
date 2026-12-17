@@ -232,9 +232,8 @@ jobs:
         run: |
           set -euo pipefail
           uv run penpath convert tests/fixtures/images/reference/circle.png -o smoke.svg -s seed=42 --max-resolution 128
-          test -s smoke.svg
           uv run penpath gcode smoke.svg --profile generic -o smoke.gcode
-          test -s smoke.gcode
+          uv run python scripts/smoke_check.py
 
   slow-gates:
     name: Quality Gates (Slow)

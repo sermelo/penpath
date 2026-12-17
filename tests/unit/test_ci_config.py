@@ -255,11 +255,12 @@ def test_windows_and_macos_jobs_run_unit_and_integration() -> None:
 
 
 def test_windows_and_macos_jobs_smoke_test_the_cli() -> None:
-    """The non-Linux jobs run a real convert + gcode through the console script."""
+    """The non-Linux jobs run a real convert + gcode and check the output bytes."""
     job = _ci_jobs()["test-windows-macos"]
     smoke = _run_command(job, "Smoke test (convert + gcode)")
     assert "penpath convert" in smoke
     assert "penpath gcode" in smoke
+    assert "scripts/smoke_check.py" in smoke
 
 
 def test_platform_specific_jobs_keep_lint_and_slow_gates_on_linux() -> None:
