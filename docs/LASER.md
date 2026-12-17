@@ -61,6 +61,7 @@ mode:
 - the job ends with the beam off and the head back at X0 Y0.
 
 ```sh
+mkdir -p ~/.config/penpath
 penpath info profile laser_grbl --as my_laser >> ~/.config/penpath/profiles.yaml
 penpath gcode plot.svg --profile my_laser -o plot.gcode
 penpath preview plot.gcode -o plot.png

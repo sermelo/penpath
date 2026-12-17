@@ -323,10 +323,10 @@ tune the match (`hue`, `width`, `min_chroma`, `min_saturation`, `min_area`,
 
 ```bash
 # Simulated plot, with pen-up travel drawn as thin lines
-penpath preview plot.svg -o preview.png --travel
+penpath preview photo_plot.svg -o preview.png --travel
 
 # How close is the drawing to the photo, and how long will it take?
-penpath evaluate photo.jpg plot.svg
+penpath evaluate photo.jpg photo_plot.svg
 ```
 
 `evaluate` reports likeness (SSIM over the page, over the inked area and over
@@ -341,8 +341,9 @@ ship for a Marlin 3D printer with a pen holder (`marlin_pen`), a servo plotter
 (`servo`) and a plain Z-lift plotter (`generic`):
 
 ```bash
+mkdir -p ~/.config/penpath
 penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
-penpath gcode plot.svg --profile generic --place center --frame --frame-pause -o plot.gcode
+penpath gcode photo_plot.svg --profile generic --place center --frame --frame-pause -o plot.gcode
 ```
 
 `--frame` draws the page outline first and `--frame-pause` waits so you can
@@ -357,7 +358,7 @@ The `laser_grbl` template is untested on real hardware; read
 [docs/LASER.md](docs/LASER.md) and its safety section first.
 
 ```bash
-penpath gcode plot.svg --profile laser_grbl -o laser.gcode
+penpath gcode photo_plot.svg --profile laser_grbl -o laser.gcode
 ```
 
 ## Tune it

@@ -30,14 +30,16 @@ penpath convert photo.jpg --max-coverage 0.7
 # Measure the drawn ink against the image's tone and redraw with the difference fixed
 penpath convert photo.jpg --pfm flow_hatch --tone-feedback 1
 
+# Make a depth map with the optional ml extra (99 MB model, downloaded once);
+# --tiles finds more detail in small faces. The depth examples below read it,
+# or give them depth=auto to let convert make and cache one.
+penpath depth face.jpg -o face_depth.png --tiles
+
 # Pen and ink with a depth map: the hatching bows over the subject's forms
 penpath convert face.jpg --pfm pen_and_ink -s depth=face_depth.png -o depth-look.svg
 
 # Lighten the background with a depth map (near = white) for any style
 penpath convert face.jpg -o face.svg --pfm flow_hatch -f "depth_fade:depth=face_depth.png,strength=0.6"
-# Make the depth map with the optional ml extra (99 MB model, downloaded once);
-# --tiles finds more detail in small faces. Or let convert make and cache it.
-penpath depth face.jpg -o face_depth.png --tiles
 penpath convert face.jpg -o face.svg --pfm flow_hatch -f depth_fade:depth=auto
 
 # Shade the subject by its 3D form (light from the top left) for any style
@@ -190,17 +192,17 @@ penpath convert photo.jpg -o sides.svg --paper 190x190 --margin 20,5,20,5
 penpath convert photo.jpg --no-vpype
 
 # Preview the simulated plot as an image
-penpath preview plot.svg -o preview.png --px-per-mm 10
+penpath preview photo_plot.svg -o preview.png --px-per-mm 10
 # Also show pen-up travel as thin light lines (default stays ink-only)
-penpath preview plot.svg -o travel_preview.png --travel
+penpath preview photo_plot.svg -o travel_preview.png --travel
 
 # Evaluate whole-page and ink-only SSIM, machine cost and ink coverage
-penpath evaluate photo.jpg plot.svg
-penpath evaluate photo.jpg plot.svg --json | jq '{likeness, masked_likeness}'
+penpath evaluate photo.jpg photo_plot.svg
+penpath evaluate photo.jpg photo_plot.svg --json | jq '{likeness, masked_likeness}'
 
 # Turn the reviewed SVG into G-code for a machine profile (stdout stays empty)
-penpath gcode plot.svg --profile generic -o plot.gcode
-penpath gcode plot.svg --profile generic --dry-run > plot.gcode
+penpath gcode photo_plot.svg --profile generic -o plot.gcode
+penpath gcode photo_plot.svg --profile generic --dry-run > plot.gcode
 # A multi-pen SVG becomes one G-code layer per used pen, in layer order, with
 # one pen-change block before each layer that follows the first
 penpath convert photo.jpg -o palette_plot.svg --palette stabilo_88 -s seed=42
