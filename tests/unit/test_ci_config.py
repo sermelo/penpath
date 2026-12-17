@@ -372,3 +372,11 @@ def test_workflows_do_not_install_system_packages() -> None:
     for workflow in sorted(_WORKFLOWS_DIR.glob("*.yml")):
         text = workflow.read_text(encoding="utf-8")
         assert "apt-get" not in text, f"{workflow.name} installs system packages with apt-get"
+
+
+def test_gitattributes_keeps_text_files_lf() -> None:
+    """Byte-exact fixtures must not gain CRLF on Windows checkouts (#235)."""
+    attributes = (_REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "* text=auto eol=lf" in attributes
+    for pattern in ("*.png binary", "*.jpg binary", "*.gz binary"):
+        assert pattern in attributes
