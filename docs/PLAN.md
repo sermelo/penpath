@@ -13,7 +13,7 @@ penpath/
 ├── cli/                    # Typer CLI entry points
 │   ├── __init__.py
 │   ├── main.py             # `penpath` command, subcommands
-│   ├── config.py           # TOML config loading (~/.config/penpath/config.toml)
+│   ├── config.py           # TOML config loading (platform config folder/config.toml)
 │   └── commands/
 │       ├── __init__.py
 │       ├── convert.py      # `penpath convert` — photo → SVG

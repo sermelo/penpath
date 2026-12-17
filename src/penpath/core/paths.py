@@ -20,8 +20,8 @@ def config_dir() -> Path:
 
     ``$XDG_CONFIG_HOME/penpath`` when that variable is set, otherwise the
     platform's per-user config directory (``~/.config/penpath`` on Linux,
-    ``~/Library/Application Support/penpath`` on macOS, ``%APPDATA%\penpath``
-    on Windows).
+    ``~/Library/Application Support/penpath`` on macOS,
+    ``%LOCALAPPDATA%\penpath`` on Windows).
     """
     xdg = os.environ.get("XDG_CONFIG_HOME")
     if xdg:

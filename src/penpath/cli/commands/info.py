@@ -22,6 +22,7 @@ from penpath.core import (
     list_profile_sources,
     load_profile,
     profile_template,
+    save_profile_template,
 )
 from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.load import load_image
@@ -470,15 +471,29 @@ def info_profiles(fmt: str) -> None:
     metavar="NEW_NAME",
     help="Name for the copy (default: NAME).",
 )
-def info_profile(name: str, as_name: str | None) -> None:
+@click.option(
+    "--save",
+    is_flag=True,
+    help="Append the entry to the user profiles file instead of printing it.",
+)
+def info_profile(name: str, as_name: str | None, save: bool) -> None:
     """Print machine profile NAME as a profiles.yaml entry to copy and edit.
 
     Built-in profiles keep their comments. Start your own machine from one:
 
-        penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+        penpath info profile marlin_pen --as my_printer
+
+    Add --save to append it to your profiles file and print where it went:
+
+        penpath info profile marlin_pen --as my_printer --save
     """
     try:
-        click.echo(profile_template(name, as_name), nl=False)
+        if save:
+            path = save_profile_template(name, as_name)
+            new_name = name if as_name is None else as_name
+            click.echo(f"Saved profile '{new_name}' to {path}")
+        else:
+            click.echo(profile_template(name, as_name), nl=False)
     except ProfileError as exc:
         raise click.ClickException(str(exc)) from exc
 

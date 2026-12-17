@@ -1,7 +1,7 @@
 # Any Marlin 3D printer turned into a pen plotter: a pen holder on the
 # toolhead, the pen lifted by the Z axis, G-code run from the SD card.
 # A starting point: copy it with
-#   penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+#   penpath info profile marlin_pen --as my_printer --save
 # then set your bed size, the pen's offset from the nozzle and the margins.
 # The pen heights work for any printer, because you set the pen to touch the
 # paper at z_touch during the pause before each pen (see docs/MACHINES.md).

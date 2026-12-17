@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import platformdirs
@@ -47,3 +48,15 @@ def test_cache_dir_falls_back_to_the_platform(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData" / "Local"))
     assert cache_dir() == Path(platformdirs.user_cache_dir("penpath", appauthor=False))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux XDG defaults")
+def test_linux_default_paths_are_the_documented_xdg_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    monkeypatch.delenv("PENPATH_CACHE_DIR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert config_dir() == tmp_path / ".config" / "penpath"
+    assert cache_dir() == tmp_path / ".cache" / "penpath"

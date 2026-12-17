@@ -1,6 +1,6 @@
 # A pen plotter that lifts the pen with a servo (for example a GRBL plotter
 # with the servo on the spindle PWM pin). A starting point: copy it with
-#   penpath info profile servo --as my_plotter >> ~/.config/penpath/profiles.yaml
+#   penpath info profile servo --as my_plotter --save
 # then set your bed size and the commands your firmware uses to move the
 # servo. Test the up and down commands by hand before the first plot.
 version: 1

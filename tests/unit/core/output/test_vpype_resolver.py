@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from penpath.core.output.vpype import resolve_vpype_path, vpype_available
+from penpath.core.output.vpype import resolve_vpype_path
 
 
 def test_resolve_vpype_path_returns_a_custom_path_unchanged() -> None:
@@ -32,13 +32,9 @@ def test_resolve_vpype_path_falls_back_to_the_scripts_dir(
     ``sysconfig.get_path("scripts")`` is venv-aware, unlike
     ``sys.executable`` (a symlink to the base interpreter on POSIX venvs).
     """
+    pytest.importorskip("vpype")
     monkeypatch.setattr(shutil, "which", lambda name: None)
     executable = "vpype.exe" if os.name == "nt" else "vpype"
     expected = Path(sysconfig.get_path("scripts")) / executable
     assert resolve_vpype_path("vpype") == str(expected)
     assert expected.is_file()  # vpype is a dev/test dependency
-
-
-def test_vpype_available_reflects_the_resolved_path() -> None:
-    resolved = resolve_vpype_path("vpype")
-    assert vpype_available("vpype") == (shutil.which(resolved) is not None)

@@ -193,6 +193,7 @@ from penpath.core.profiles import (
     list_profiles,
     load_profile,
     profile_template,
+    save_profile_template,
     with_margin_mm,
 )
 from penpath.core.project import (
@@ -443,6 +444,7 @@ __all__ = [
     "resolve_paper",
     "resolve_pen",
     "resolve_pfm",
+    "save_profile_template",
     "save_yaml",
     "scale_pixel_settings",
     "separate_palette",
