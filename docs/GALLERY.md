@@ -442,6 +442,20 @@ by default. About 1 s more on an A4 page.
 
 ![Cathedral upper windows in regions: without window bars scribbled patches, with them a grid of panes with a frame](images/gallery/regions_thin_cathedral.png)
 
+Without the colour photo (`-s colour=`, or a black-and-white scan) light
+panes are as light as the wall and are drawn into it, so a window is no hole
+in its wall. Its bars are still there, packed closer than anywhere on a plain
+wall: places dense with long straight runs are searched too, as long as they
+are about as light as the wall round them (a dark tree against the sky is
+not a window), and need six bars in one direction. Such a window's outline
+is the hull of its own bars. Below, the grey cathedral before (top) and
+after (bottom): the four upper windows that were scribbled now show their
+panes and frame. Arch tops above the bars are left to the wall, and on a
+black-and-white scan the dark arcade under the roof can pass as a window.
+About 2 s more on a grey A4 page; colour photos are unchanged.
+
+![Grey cathedral in regions: before, the upper windows are scribbled patches; after, four of them are framed grids of panes](images/gallery/regions_thin_cathedral_grey.png)
+
 - `-s merge=20`: bigger elements, so more parts share a direction.
 - `-s part_size=15`: fewer, larger parts; `-s part_size=3` keeps small ones.
 - `-s smooth=0`: turn the calm-area sharing off (the old per-part directions).

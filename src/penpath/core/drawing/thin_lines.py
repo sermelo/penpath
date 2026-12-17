@@ -39,8 +39,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import ndimage, signal  # type: ignore[import-untyped]
-from skimage import draw, morphology
+from scipy import ndimage, signal, spatial  # type: ignore[import-untyped]
+from skimage import draw, morphology, segmentation
 
 _ANGLES = 12
 """Directions tried for the long straight runs (every 15 degrees)."""
@@ -105,6 +105,28 @@ _MIN_BAR_MM = 8.0
 """Shortest median bar length a direction needs to count as a window (#302)."""
 _PIECE_SPAN = 0.15
 """Median piece of a bar must span at least this share of the longest chord (#302)."""
+_RUN_DENSITY_MM = 3.0
+"""Side of the square over which straight-run pixels are counted for a run candidate."""
+_RUN_DENSITY = 0.2
+"""Share of straight-run pixels in that square that makes it part of a run candidate."""
+_RUN_CLOSE_MM = 1.0
+"""Closing that joins the run pixels of one window across its panes."""
+_RUN_OPEN_MM = 1.5
+"""Opening that takes thin runs (a cornice line, a pipe) off a run candidate."""
+_RUN_NECK_MM = 2.0
+"""Run candidates are split where they narrow by this much (a railing joining two windows)."""
+_RUN_BARS_LONG = 6
+"""Bars a run candidate needs in one of its two directions (``_MIN_BARS_LONG`` for elements)."""
+_RUN_BAR_GAP = 2.0
+"""Median bar spacings past which a run window's outermost bar is no bar of it (a pipe)."""
+_RUN_CLAIMED = 0.2
+"""Run candidates with more than this share already in a window are skipped."""
+_RUN_RING_MM = 3.0
+"""A run candidate's surroundings: the ring from this far to twice as far round it."""
+_RUN_WALL_GREY = 0.25
+"""Largest median grey difference between a run candidate and its surroundings."""
+_FLAT_CHROMA = 2.0
+"""Lab chroma under which, at the 99th percentile, a colour photo is taken as grey."""
 
 
 @dataclass(frozen=True)
@@ -237,6 +259,7 @@ def _element_grid(
     values: NDArray[np.float64],
     strongest: int,
     contrast: float,
+    bars_long: int = _MIN_BARS_LONG,
 ) -> tuple[list[float], list[ThinLine]]:
     """Find the element's two bar directions and their bars (fewer when it is no grid).
 
@@ -247,7 +270,7 @@ def _element_grid(
     checkerboard of light and dark panes, whose diagonal profile can beat the
     bars, does not hide them. A direction counts when it has ``_MIN_BARS``
     bars whose median length is ``_SPAN`` of the element's longest chord, and
-    one of the two needs ``_MIN_BARS_LONG`` (a badge or a sign with a few
+    one of the two needs ``bars_long`` (a badge or a sign with a few
     crossing strokes is no window).
     """
     grid = maps.grid
@@ -300,7 +323,7 @@ def _element_grid(
             key=by_score,
         )
         second_bars = bars_at(angle, offsets)
-        if second_bars is not None and max(first_bars[0], second_bars[0]) >= _MIN_BARS_LONG:
+        if second_bars is not None and max(first_bars[0], second_bars[0]) >= bars_long:
             return [first[0], angle], first_bars[1] + second_bars[1]
     return [first[0]], first_bars[1]
 
@@ -404,6 +427,157 @@ def _candidates(
     return masks + sorted(level, key=lambda candidate: int(candidate[1].sum()))
 
 
+def _run_candidates(maps: _Maps) -> list[tuple[_Box, NDArray[np.bool_]]]:
+    """Masks where long straight runs are dense: windows segmentation cannot isolate (#302).
+
+    Without the photo's chroma, light panes have the lightness of the wall
+    round them and segmentation merges them into it, so the window is no
+    hole of its wall and no element or group covers it. Its bars are still
+    there, and they are long straight runs packed closer than anywhere on a
+    plain wall. The pixels where runs (any direction) fill ``_RUN_DENSITY`` of
+    a ``_RUN_DENSITY_MM`` square are closed over the panes, holes filled,
+    thin runs opened off, and split at necks (two windows joined by a
+    railing): a watershed of the distance to the edge from its maxima at
+    least ``_RUN_NECK_MM`` high, with pieces sharing a long border joined
+    again (``_join_wide``). Smallest first.
+    """
+    grid = maps.grid
+    side = max(3, round(_RUN_DENSITY_MM * grid))
+    dense = ndimage.uniform_filter(maps.strong.any(axis=0).astype(np.float64), size=side)
+    mask = ndimage.binary_closing(
+        dense > _RUN_DENSITY,
+        structure=morphology.disk(max(1, round(_RUN_CLOSE_MM * grid))),  # type: ignore[no-untyped-call]
+    )
+    radius = max(1, round(_RUN_OPEN_MM * grid))
+    mask = ndimage.binary_opening(
+        np.pad(ndimage.binary_fill_holes(mask), radius),
+        structure=morphology.disk(radius),  # type: ignore[no-untyped-call]
+    )[radius:-radius, radius:-radius]
+    if not mask.any():
+        return []
+    distance = ndimage.distance_transform_edt(mask)
+    peaks, _ = ndimage.label(
+        morphology.h_maxima(distance, max(1, round(_RUN_NECK_MM * grid)))  # type: ignore[no-untyped-call]
+    )
+    pieces = _join_wide(segmentation.watershed(-distance, peaks, mask=mask), distance)  # type: ignore[no-untyped-call]
+    smallest = _MIN_ELEMENT_MM2 * grid * grid
+    found = [
+        (box, pieces[box] == label)
+        for label, box in enumerate(ndimage.find_objects(pieces), start=1)
+        if box is not None
+    ]
+    found = [candidate for candidate in found if candidate[1].sum() >= smallest]
+    return sorted(found, key=lambda candidate: int(candidate[1].sum()))
+
+
+def _run_window(
+    grid_found: tuple[list[float], list[ThinLine]],
+    claimed: NDArray[np.bool_],
+    grid: float,
+) -> tuple[_Box, NDArray[np.bool_]]:
+    """Return the area of a window found from a run candidate: the hull of its own bars.
+
+    Run density follows the bars, so the candidate's outline is ragged
+    where panes are blank and spills over a railing or a pipe beside the
+    window. The convex hull of the bars, grown by ``_GROW_BAR_MM``, is a clean
+    outline in the window's own perspective. Bars that are not the window's
+    are left out first: pieces shorter than half their direction's median
+    bar, and an outermost bar more than ``_RUN_BAR_GAP`` median spacings from
+    the next (a pipe beside the window). Bars of the other direction can
+    still run on over such a pipe, so the hull is cut ``_GROW_MM`` past the
+    outermost bars kept in each direction. Returns the box and mask,
+    without pixels other windows claimed.
+    """
+    angles, bars = grid_found
+    height, width = claimed.shape
+    rows, cols = np.mgrid[0:height, 0:width]
+    within = np.ones((height, width), dtype=bool)
+    kept: list[ThinLine] = []
+    reach = _GROW_MM * grid
+    for angle in angles:
+        theta = math.radians(angle)
+
+        def offset(bar: ThinLine, theta: float = theta) -> float:
+            centre_x = 0.5 * (bar.start[0] + bar.end[0])
+            centre_y = 0.5 * (bar.start[1] + bar.end[1])
+            return -centre_x * math.sin(theta) + centre_y * math.cos(theta)
+
+        family = [bar for bar in bars if _angle_gap(_bar_angle(bar), angle) < 30.0]
+        median = float(np.median([math.dist(bar.start, bar.end) for bar in family]))
+        family = sorted(
+            (bar for bar in family if math.dist(bar.start, bar.end) >= 0.5 * median), key=offset
+        )
+        while len(family) >= 3:
+            gaps = np.diff([offset(bar) for bar in family])
+            limit = _RUN_BAR_GAP * float(np.median(gaps))
+            if gaps[0] > limit:
+                family = family[1:]
+            elif gaps[-1] > limit:
+                family = family[:-1]
+            else:
+                break
+        kept += family
+        across = -cols * math.sin(theta) + rows * math.cos(theta)
+        within &= (across >= offset(family[0]) - reach) & (across <= offset(family[-1]) + reach)
+    points = np.array([point for bar in kept for point in (bar.start, bar.end)])
+    hull = np.zeros((height, width), dtype=bool)
+    corners = points[spatial.ConvexHull(points).vertices]
+    hull_rows, hull_cols = draw.polygon(  # type: ignore[no-untyped-call]
+        corners[:, 1], corners[:, 0], hull.shape
+    )
+    hull[hull_rows, hull_cols] = True
+    margin = max(1, round(_GROW_BAR_MM * grid))
+    area = ndimage.binary_dilation(hull, iterations=margin) & within & ~claimed
+    found = ndimage.find_objects(area.astype(np.intp))[0]
+    if found is None:  # pragma: no cover - the bars lie inside their own hull
+        return (slice(0, 1), slice(0, 1)), np.zeros((1, 1), dtype=bool)
+    return found, area[found]
+
+
+def _bar_angle(bar: ThinLine) -> float:
+    (x0, y0), (x1, y1) = bar.start, bar.end
+    return math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180.0
+
+
+def _angle_gap(first: float, second: float) -> float:
+    gap = abs(first - second) % 180.0
+    return min(gap, 180.0 - gap)
+
+
+def _join_wide(pieces: NDArray[np.intp], distance: NDArray[np.float64]) -> NDArray[np.intp]:
+    """Join watershed pieces whose shared border is as long as the narrower one's half-width.
+
+    A neck (a railing between two windows) is short against the pieces it
+    joins; a cut across the middle of one long window is as wide as the
+    window, and is undone here.
+    """
+    count = int(pieces.max())
+    if count < 2:
+        return pieces
+    half = ndimage.maximum(distance, pieces, index=np.arange(1, count + 1))
+    border: dict[tuple[int, int], int] = {}
+    for first, second in (
+        (pieces[:, :-1], pieces[:, 1:]),
+        (pieces[:-1, :], pieces[1:, :]),
+    ):
+        touching = (first != second) & (first > 0) & (second > 0)
+        pairs = np.sort(np.stack([first[touching], second[touching]], axis=1), axis=1)
+        for (one, two), length in zip(*np.unique(pairs, axis=0, return_counts=True), strict=True):
+            border[int(one), int(two)] = border.get((int(one), int(two)), 0) + int(length)
+    parent = list(range(count + 1))
+
+    def root(label: int) -> int:
+        while parent[label] != label:
+            parent[label] = parent[parent[label]]
+            label = parent[label]
+        return label
+
+    for (one, two), length in border.items():
+        if length >= min(half[one - 1], half[two - 1]):
+            parent[root(one)] = root(two)
+    return np.asarray([root(label) for label in range(count + 1)], dtype=np.intp)[pieces]
+
+
 def _without_spurs(mask: NDArray[np.bool_], grid: float) -> NDArray[np.bool_]:
     """Return the largest piece of ``mask`` after an opening of ``_SPUR_MM`` (a pipe, a sill)."""
     radius = max(1, round(_SPUR_MM * grid))
@@ -450,8 +624,13 @@ def find_thin_lines(
         Lab chroma (a, b) of a colour photo on the grid, shape (rows, cols,
         2): elements of a group with the chroma of the wall round them are
         not taken for the window, and a window grows over neighbouring
-        pixels of its own chroma. None for a grey picture.
+        pixels of its own chroma. None for a grey picture, and a colour
+        photo with no chroma (a black-and-white scan) is taken as one. A grey
+        picture also searches, after the elements, the places dense with
+        straight runs (see ``_run_candidates``), with stricter tests.
     """
+    if ab is not None and float(np.percentile(np.linalg.norm(ab, axis=-1), 99)) < _FLAT_CHROMA:
+        ab = None
     smooth = ndimage.gaussian_filter(grey, 0.1 * grid)
     disk = morphology.disk(max(1, round(width / 2.0)))  # type: ignore[no-untyped-call]
     light = smooth - ndimage.grey_opening(smooth, footprint=disk)
@@ -478,13 +657,23 @@ def find_thin_lines(
     claimed = np.zeros(elements.shape, dtype=bool)
     # A window claims its pixels, so the element or group around it (a wall
     # holding the window, holes filled) does not find the same bars again.
-    for box, candidate in _candidates(elements, grid, chroma):
+    candidates = [(box, mask, False) for box, mask in _candidates(elements, grid, chroma)]
+    if ab is None:
+        candidates += [(box, mask, True) for box, mask in _run_candidates(maps)]
+    for box, candidate, strict in candidates:
         mask = candidate & ~claimed[box]
-        grid_found = _grid_in(box, mask, maps)
+        if strict and (
+            mask.sum() < (1.0 - _RUN_CLAIMED) * candidate.sum()
+            or not _like_its_wall(box, mask, smooth, grid)
+        ):
+            continue  # mostly a window found already, or no glass merged into its wall
+        grid_found = _grid_in(box, mask, maps, strict=strict)
         if grid_found is None:
             continue
         area = box
-        if ab is not None:
+        if strict:
+            area, mask = _run_window(grid_found, claimed, grid)
+        elif ab is not None:
             area, mask, grid_found = _grow(box, mask, grid_found, ab, claimed, maps)
         bar_angles, element_bars = grid_found
         found += element_bars
@@ -496,9 +685,14 @@ def find_thin_lines(
 
 
 def _grid_in(
-    box: _Box, mask: NDArray[np.bool_], maps: _Maps
+    box: _Box, mask: NDArray[np.bool_], maps: _Maps, *, strict: bool = False
 ) -> tuple[list[float], list[ThinLine]] | None:
-    """Return the bar directions and bars of the masked area if it is a window, else None."""
+    """Return the bar directions and bars of the masked area if it is a window, else None.
+
+    ``strict`` is for run candidates, which segmentation does not back up:
+    dark ones get no discount on the contrast (foliage, rocks and a dark
+    frieze pass with it) and one direction needs ``_RUN_BARS_LONG`` bars.
+    """
     grid = maps.grid
     if mask.sum() < _MIN_ELEMENT_MM2 * grid * grid:
         return None
@@ -512,9 +706,16 @@ def _grid_in(
     if spread[1] > _ASPECT**2 * max(float(spread[0]), 1e-9):
         return None  # a long band (cornice, string course), not a window
     brightness = float(maps.grey[box][mask].mean()) if mask.any() else 1.0
-    effective = maps.contrast * min(1.0, max(_DARK_MIN_FACTOR, brightness / _DARK_BRIGHTNESS))
+    discount = 1.0 if strict else max(_DARK_MIN_FACTOR, brightness / _DARK_BRIGHTNESS)
+    effective = maps.contrast * min(1.0, discount)
     bar_angles, bars = _element_grid(
-        xs, ys, maps, maps.response[box][mask], int(counts.argmax()), effective
+        xs,
+        ys,
+        maps,
+        maps.response[box][mask],
+        int(counts.argmax()),
+        effective,
+        _RUN_BARS_LONG if strict else _MIN_BARS_LONG,
     )
     return (bar_angles, bars) if len(bar_angles) == 2 else None
 
@@ -563,24 +764,65 @@ def _grow(
     # reach the full growth distance: the vertical bars stop below the arch,
     # and clipping there flattened the arch tops. The seed itself is always
     # kept; the box limits only what grows.
-    bars = grid_found[1]
-    points = [point for bar in bars for point in (bar.start, bar.end)]
-    side = round(_GROW_BAR_MM * maps.grid)
-    reach_box = np.zeros(filled.shape, dtype=bool)
-    top = max(0, int(min(y for _, y in points)) - reach - int(outer[0].start or 0))
-    bottom = min(
-        filled.shape[0], int(max(y for _, y in points)) + side + 1 - int(outer[0].start or 0)
-    )
-    left = max(0, int(min(x for x, _ in points)) - side - int(outer[1].start or 0))
-    right = min(
-        filled.shape[1], int(max(x for x, _ in points)) + side + 1 - int(outer[1].start or 0)
-    )
-    reach_box[top:bottom, left:right] = True
+    reach_box = _bars_box(outer, filled.shape, grid_found[1], maps.grid)
     grown = _without_spurs(seed | (filled & reach_box), maps.grid)
     if grown.sum() <= seed.sum():
         return box, mask, grid_found
     again = _grid_in(outer, grown, maps)
     return outer, grown, grid_found if again is None else again
+
+
+def _bars_box(
+    box: _Box, shape: tuple[int, ...], bars: list[ThinLine], grid: float
+) -> NDArray[np.bool_]:
+    """Pixels of ``box`` (of ``shape``) within the bars' extent.
+
+    That is ``_GROW_BAR_MM`` past the outermost bars sideways and below, and
+    ``_GROW_MM`` above them (see ``_GROW_BAR_MM``).
+    """
+    points = [point for bar in bars for point in (bar.start, bar.end)]
+    side = round(_GROW_BAR_MM * grid)
+    reach = max(1, round(_GROW_MM * grid))
+    row0, col0 = int(box[0].start or 0), int(box[1].start or 0)
+    inside = np.zeros(shape[:2], dtype=bool)
+    top = max(0, int(min(y for _, y in points)) - reach - row0)
+    bottom = min(shape[0], int(max(y for _, y in points)) + side + 1 - row0)
+    left = max(0, int(min(x for x, _ in points)) - side - col0)
+    right = min(shape[1], int(max(x for x, _ in points)) + side + 1 - col0)
+    inside[top:bottom, left:right] = True
+    return inside
+
+
+def _like_its_wall(
+    box: _Box, mask: NDArray[np.bool_], grey: NDArray[np.float64], grid: float
+) -> bool:
+    """Whether a run candidate is about as light as the pixels round it (``_RUN_WALL_GREY``).
+
+    Run candidates are for glass that segmentation merged into its wall
+    because both are equally light; anything clearly lighter or darker than
+    its surroundings (a dark tree against the sky, a dark arcade) is
+    separated by segmentation already and tested there.
+    """
+    height, width = grey.shape
+    reach = max(1, round(_RUN_RING_MM * grid))
+    outer = (
+        slice(
+            max(0, int(box[0].start or 0) - 2 * reach), min(height, int(box[0].stop) + 2 * reach)
+        ),
+        slice(max(0, int(box[1].start or 0) - 2 * reach), min(width, int(box[1].stop) + 2 * reach)),
+    )
+    full = np.zeros((outer[0].stop - outer[0].start, outer[1].stop - outer[1].start), dtype=bool)
+    full[
+        box[0].start - outer[0].start : box[0].stop - outer[0].start,
+        box[1].start - outer[1].start : box[1].stop - outer[1].start,
+    ] = mask
+    ring = ndimage.binary_dilation(full, iterations=2 * reach) & ~ndimage.binary_dilation(
+        full, iterations=reach
+    )
+    if not ring.any():
+        return False
+    values = grey[outer]
+    return abs(float(np.median(values[full])) - float(np.median(values[ring]))) <= _RUN_WALL_GREY
 
 
 def _longest_chord(xs: NDArray[np.float64], ys: NDArray[np.float64], angle: float) -> float:

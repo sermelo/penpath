@@ -20,6 +20,7 @@ from penpath.core.drawing.pfm_regions import (
 from penpath.core.drawing.thin_lines import (
     ThinLine,
     Window,
+    _run_window,
     carve_mask,
     find_thin_lines,
     pane_angle,
@@ -226,6 +227,95 @@ def test_window_grows_over_glass_given_to_the_wall() -> None:
     # Only the sliver within 2 mm past the bars (40-41 mm of the 40-46 mm patch).
     assert after[0].mask[patch].mean() < 0.3
     assert not after[0].mask[~ndimage.binary_dilation(glass | patch, iterations=2)].any()
+
+
+def _merged_window(
+    pane: float = 0.75, bar: float = 0.35
+) -> tuple[NDArray[np.float64], NDArray[np.intp], NDArray[np.bool_]]:
+    """A window whose panes are as light as the wall: one element covers both (#302).
+
+    Without the photo's chroma segmentation cannot split such glass from its
+    wall. The 40 x 60 mm window of ``_window`` sits at (60, 70) mm on a
+    160 x 200 mm wall, large enough that the wall element's own bars span too
+    little of it to pass as a window. Returns grey, the single-element map
+    and the glass a run window keeps: its bars' hull (65-95 mm across,
+    75-125 mm down) with 2 mm round it.
+    """
+    small, _, _, _ = _window(pane=pane, bar=bar)
+    grey = np.full((round(200 * GRID), round(160 * GRID)), 0.75)
+    grey += np.random.default_rng(1).normal(0.0, 0.01, grey.shape)
+    top, left = round(60 * GRID), round(50 * GRID)
+    grey[top : top + small.shape[0], left : left + small.shape[1]] = small
+    elements = np.zeros(grey.shape, dtype=np.intp)
+    glass = np.zeros(grey.shape, dtype=bool)
+    glass[round(73 * GRID) : round(127 * GRID), round(63 * GRID) : round(97 * GRID)] = True
+    return np.clip(grey, 0.0, 1.0), elements, glass
+
+
+def test_grey_window_merged_into_its_wall_is_found() -> None:
+    """Dense long straight runs make a candidate where segmentation found none (#302)."""
+    grey, elements, glass = _merged_window()
+    bars, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    assert len(windows) == 1
+    assert len(bars) >= 10
+    found = windows[0].mask
+    assert (found & glass).sum() / (found | glass).sum() > 0.85
+
+
+def test_photo_without_chroma_counts_as_grey() -> None:
+    """A black-and-white scan read as colour (zero chroma) finds what a grey picture does."""
+    grey, elements, _ = _merged_window()
+    _, as_grey = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    _, as_colour = find_thin_lines(
+        grey, elements, WIDTH, CONTRAST, GRID, np.zeros((*grey.shape, 2))
+    )
+    assert len(as_colour) == len(as_grey) == 1
+    assert np.array_equal(as_colour[0].mask, as_grey[0].mask)
+
+
+def test_dense_runs_unlike_their_wall_are_no_window() -> None:
+    """A run candidate much darker than its surroundings is left to segmentation (#302).
+
+    Dark glass on a light wall is its own element in a real segmentation;
+    with a single element here, only a run candidate could find it, and that
+    is refused: foliage against the sky or a dark arcade looks the same.
+    """
+    grey, elements, _ = _merged_window(pane=0.3, bar=0.6)
+    _, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
+    assert windows == []
+
+
+def test_run_window_leaves_out_a_pipe_beside_it() -> None:
+    """A run window is its bars' hull, without a pipe its cross bars run on to (#302).
+
+    Vertical bars every 5 mm at 65-95 mm and a pipe at 50 mm found as one
+    more vertical bar; the horizontal bars run on from 95 mm to the pipe.
+    """
+    shape = (round(200 * GRID), round(160 * GRID))
+    verticals = [
+        ThinLine((x * GRID, 75 * GRID), (x * GRID, 125 * GRID), light=False)
+        for x in range(65, 100, 5)
+    ]
+    pipe = ThinLine((50 * GRID, 40 * GRID), (50 * GRID, 150 * GRID), light=False)
+    horizontals = [
+        ThinLine((50 * GRID, y * GRID), (95 * GRID, y * GRID), light=False)
+        for y in range(75, 130, 5)
+    ]
+    short = ThinLine((40 * GRID, 100 * GRID), (40 * GRID, 104 * GRID), light=False)
+    claimed = np.zeros(shape, dtype=bool)
+    box, mask = _run_window(([90.0, 0.0], [*verticals, pipe, *horizontals, short]), claimed, GRID)
+    area = np.zeros(shape, dtype=bool)
+    area[box] = mask
+    cols = np.nonzero(area.any(axis=0))[0] / GRID
+    rows = np.nonzero(area.any(axis=1))[0] / GRID
+    # 6 mm past the outermost bar kept (65 mm) at most; the pipe at 50 mm is out.
+    assert 58.5 < cols.min() < 63.5
+    assert 96.5 < cols.max() < 97.5
+    assert 72.5 < rows.min() < 73.5
+    assert 126.5 < rows.max() < 127.5
+    claimed[:, : round(80 * GRID)] = True
+    box, mask = _run_window(([90.0, 0.0], [*verticals, *horizontals]), claimed, GRID)
+    assert not mask[:, : max(0, round(80 * GRID) - box[1].start)].any()
 
 
 def test_a_few_crossing_strokes_are_no_window() -> None:
