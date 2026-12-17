@@ -45,7 +45,7 @@ penpath runs on Linux, Windows and macOS. It needs Python 3.11 or newer
 (tested on 3.11, 3.12, 3.13 and 3.14):
 
 ```bash
-pip install "penpath[vpype]"
+pip install "penpath[vpype]"    # Python 3.11-3.13; on 3.14: pip install penpath
 ```
 
 Turn a photo into a drawing, look at it, and make the G-code:
@@ -423,7 +423,12 @@ python3 -m pip install "penpath[vpype]"
 python3 -m pip install "penpath[vpype,ml]"     # also background removal and depth maps
 ```
 
-On **Windows**, install Python 3.14 from
+The `vpype` extra needs Python 3.11 to 3.13 with pip: vpype 1.15 declares
+`Requires-Python <3.14`, so on Python 3.14 pip refuses it. There, install
+`penpath` or `penpath[ml]` without `vpype` (penpath then uses its own line
+optimisation), or use Python 3.13.
+
+On **Windows**, install Python 3.13 from
 [python.org](https://www.python.org/downloads/) (keep "Add python.exe to PATH"
 ticked), then in PowerShell or Command Prompt use the Python launcher `py`:
 
@@ -435,7 +440,7 @@ py -m pip install "penpath[vpype,ml]"
 If `penpath` itself is not on `PATH`, run `py -m penpath` (or activate the
 environment where you installed it).
 
-On **macOS**, install Python 3.11 or newer (for example Python 3.14 from
+On **macOS**, install Python 3.11 to 3.13 (for example Python 3.13 from
 python.org) and run the `python3 -m pip install` commands above. The `ml`
 extra uses onnxruntime, which publishes macOS wheels for Apple silicon
 (`arm64`) only: on an Intel Mac install penpath without `ml` (drawing and

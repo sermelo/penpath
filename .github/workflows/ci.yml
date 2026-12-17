@@ -228,12 +228,97 @@ jobs:
         run: uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py
 
       - name: Smoke test (convert + gcode)
+        run: uv run python scripts/smoke_test.py
+
+  # The real user path (#326): build the wheel, pip install it into a fresh
+  # venv (in a folder with a space and a non-ASCII letter, like a Windows
+  # profile "C:\Users\José Muñoz") and run that venv's own `penpath` without
+  # activating it, vpype hidden from PATH. The smoke script checks the output
+  # bytes against the Linux reference. Python 3.13: vpype 1.15 declares
+  # Requires-Python <3.14, which pip honours (uv does not).
+  installed-wheel:
+    name: Installed wheel (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Build the wheel
+        run: uv build --wheel
+
+      - name: Install the wheel into a clean venv and smoke test it
         shell: bash
         run: |
           set -euo pipefail
-          uv run penpath convert tests/fixtures/images/reference/circle.png -o smoke.svg -s seed=42 --max-resolution 128
-          uv run penpath gcode smoke.svg --profile generic -o smoke.gcode
-          uv run python scripts/smoke_check.py
+          venv="$RUNNER_TEMP/wheel venv ñ"
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="$venv/Scripts"; exe=".exe"; else bin="$venv/bin"; exe=""; fi
+          python -m venv "$venv"
+          wheel="$(ls dist/penpath-*.whl)"
+          "$bin/python$exe" -m pip install "${wheel}[vpype]"
+          python scripts/smoke_test.py --penpath "$bin/penpath$exe" --python "$bin/python$exe" --isolated-path
+
+  # The `ml` extra (#326): every model-backed command on Linux, Windows and
+  # macOS (arm64; onnxruntime has no Intel macOS wheels). Main pushes and
+  # manual runs only: the first run downloads about 420 MB. The models stay in
+  # the platform's own cache folder (no PENPATH_CACHE_DIR, so the default path
+  # is what runs), cached between runs by actions/cache and keyed by the files
+  # that pin the model URLs and checksums.
+  ml-models:
+    name: ML models (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: lint
+    if: "github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            cache: ~/.cache/penpath
+          - os: windows-latest
+            cache: ~/AppData/Local/penpath/Cache
+          - os: macos-latest
+            cache: ~/Library/Caches/penpath
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --extra dev --extra vpype --extra ml
+
+      - name: Cache the models
+        uses: actions/cache@v4
+        with:
+          path: ${{ matrix.cache }}
+          key: penpath-models-${{ runner.os }}-${{ hashFiles('src/penpath/core/image/depth_model.py', 'src/penpath/core/image/cutout.py', 'src/penpath/core/image/inpaint.py', 'src/penpath/core/image/prompt_mask.py', 'src/penpath/core/image/upscale.py') }}
+          restore-keys: penpath-models-${{ runner.os }}-
+
+      - name: Run the model-backed commands
+        run: uv run python scripts/smoke_test.py --ml --expect-cache "${{ matrix.cache }}"
 
   slow-gates:
     name: Quality Gates (Slow)

@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Project files quote every value YAML would otherwise read back differently (#325): `yes`/`on`/`off` (booleans), dates such as `2026-12-17`, `0x1f` and `12:30` (numbers), values starting with `-`, `[`, `*`, `&`, `!`, `|`, `>`, `%`, `@`, `` ` `` or `#`, and values with newlines, tabs or leading/trailing spaces now load back as the same text. `inf`/`nan` settings keep their number type. Plain values stay unquoted, so the file stays easy to edit by hand.
 - `penpath config edit` accepts arguments in `VISUAL`/`EDITOR` (#325): `EDITOR="code --wait"` runs `code` with `--wait` instead of failing with "Editor 'code --wait' not found", and a quoted editor path with spaces works on Windows as well.
+- The README told Windows and macOS users to install Python 3.14 and then `pip install "penpath[vpype]"`, which pip refuses there: vpype 1.15 declares `Requires-Python <3.14` (uv ignores that bound, so CI never saw it). The install steps now say Python 3.13 for the `vpype` extra (#326).
+
+### Tests
+
+- CI covers the user's real setup on Linux, Windows and macOS (#326): `scripts/smoke_test.py` (replacing `smoke_check.py`) runs `convert` (through vpype), `convert --project` and `gcode` on `smoke dir ñ/foto ñ 写真.png` under a legacy console encoding (`PYTHONIOENCODING=cp1252`, `PYTHONUTF8=0`) and checks the output bytes against the Linux reference. A new `installed-wheel` job pip installs the built wheel into a fresh venv in a folder named `wheel venv ñ` and runs that venv's `penpath` without activating it, vpype hidden from `PATH`, plus `python -m penpath --version`. A new `ml-models` job (main pushes and manual runs) installs `penpath[ml]` and runs `cutout` (U2-Net and MobileSAM), `depth`, `erase`, `upscale` and `depth_fade:depth=auto`, keeping the models in the platform's own cache folder (cached between runs) and checking a second `cutout --no-download` reuses them.
 
 ## [0.3.0] - 2026-12-17
 
