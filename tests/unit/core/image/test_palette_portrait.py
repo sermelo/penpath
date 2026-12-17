@@ -224,3 +224,17 @@ def test_paper_mask_protect_keeps_dark_foliage_colour() -> None:
     assert protect.any()
     protected = mask_background(tree, method="local", protect=protect)
     assert np.array_equal(np.asarray(protected.image), np.asarray(tree))
+
+
+def test_muted_greens_keep_a_readable_green_pen_share() -> None:
+    """Sage and olive leaves get a green pen share the hatching can draw (#306 follow-up)."""
+    palette = get_palette("stabilo_88")
+    pens = [Pen(name=p.name, width_mm=0.4, color=p.color) for p in palette.pens]
+    greens = [i for i, pen in enumerate(pens) if pen.name.endswith("green")]
+    off_hue = [i for i, pen in enumerate(pens) if pen.name.endswith(("brown", "orange", "red"))]
+    for rgb in ((141, 156, 97), (159, 164, 106), (105, 122, 77), (74, 94, 31)):
+        swatch = Image.new("RGB", (8, 8), rgb)
+        layers = separate_palette(swatch, pens)
+        coverage = [1.0 - float(np.asarray(layer).mean()) / 255.0 for _, layer in layers]
+        assert max(coverage[i] for i in greens) >= 0.25, (rgb, coverage)
+        assert all(coverage[i] < 0.02 for i in off_hue), (rgb, coverage)
