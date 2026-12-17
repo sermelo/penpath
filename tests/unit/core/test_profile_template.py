@@ -18,6 +18,7 @@ from penpath.core import (
     list_profile_sources,
     load_profile,
     profile_template,
+    save_profile_template,
 )
 
 if TYPE_CHECKING:
@@ -79,6 +80,33 @@ def test_every_builtin_writes_gcode_that_previews_as_drawn(name: str) -> None:
         assert any(math.dist((x, y), point) < 1e-3 for point in drawn), (x, y)
 
 
+def test_save_creates_the_config_folder_and_lf_file(tmp_path: Path) -> None:
+    path = tmp_path / "nested" / "penpath" / "profiles.yaml"
+
+    saved = save_profile_template("servo", "my_plotter", path)
+
+    assert saved == path
+    raw = path.read_bytes()
+    assert raw.startswith(b"my_plotter:\n")
+    assert raw.endswith(b"\n")
+    assert b"\r\n" not in raw
+    assert load_profile("my_plotter", path).pen == load_profile("servo", path).pen
+
+
+def test_save_appends_to_an_existing_file_without_dropping_it(tmp_path: Path) -> None:
+    path = tmp_path / "profiles.yaml"
+    path.write_text(profile_template("servo", "first", path).rstrip("\n"), encoding="utf-8")
+
+    save_profile_template("generic", "second", path)
+
+    raw = path.read_bytes()
+    assert b"first:\n" in raw
+    assert b"\nsecond:\n" in raw
+    assert b"\r\n" not in raw
+    assert load_profile("first", path).name == "first"
+    assert load_profile("second", path).name == "second"
+
+
 def test_info_profile_prints_a_copy(tmp_path: Path) -> None:
     result = CliRunner().invoke(
         main,
@@ -87,6 +115,22 @@ def test_info_profile_prints_a_copy(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert result.output.startswith("my_plotter:\n")
+    assert not (tmp_path / "penpath" / "profiles.yaml").exists()
+
+
+def test_info_profile_save_appends_and_prints_the_path(tmp_path: Path) -> None:
+    path = tmp_path / "penpath" / "profiles.yaml"
+    result = CliRunner().invoke(
+        main,
+        ["info", "profile", "servo", "--as", "my_plotter", "--save"],
+        env={"XDG_CONFIG_HOME": str(tmp_path)},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == f"Saved profile 'my_plotter' to {path}"
+    assert path.is_file()
+    assert b"\r\n" not in path.read_bytes()
+    assert load_profile("my_plotter", path).name == "my_plotter"
 
 
 def test_info_profile_unknown_name_fails_with_the_list(tmp_path: Path) -> None:

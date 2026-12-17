@@ -604,6 +604,55 @@ def profile_template(
     return f"{new_name}:\n" + "\n".join(indented) + "\n"
 
 
+def save_profile_template(
+    name: str, as_name: str | None = None, profiles_path: Path | None = None
+) -> Path:
+    """Append a profile template to the user profiles file and return its path.
+
+    Creates the config folder and file when missing. The appended entry is
+    written as UTF-8 with LF line endings on every OS; an existing file is
+    kept as it is, with a newline added first if it lacks a trailing one.
+
+    Parameters
+    ----------
+    name : str
+        Profile to copy, built-in or user (a user profile wins).
+    as_name : str | None
+        Name for the copy; defaults to ``name``.
+    profiles_path : Path | None
+        Explicit user profiles file. Defaults to the XDG config location.
+
+    Returns
+    -------
+    Path
+        The user profiles file that was written.
+
+    Raises
+    ------
+    UnknownProfileError
+        The name is not a built-in or a user profile.
+    InvalidProfileError
+        ``as_name`` is empty.
+    ProfileFileError
+        The profiles file cannot be read or written.
+    """
+    path = profiles_path if profiles_path is not None else get_user_profiles_path()
+    entry = profile_template(name, as_name, path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        needs_newline = (
+            path.exists() and path.stat().st_size > 0 and not path.read_bytes().endswith(b"\n")
+        )
+        with path.open("a", encoding="utf-8", newline="\n") as handle:
+            if needs_newline:
+                handle.write("\n")
+            handle.write(entry)
+    except OSError as exc:
+        reason = exc.strerror or str(exc)
+        raise ProfileFileError(f"Cannot write profile file {path}: {reason}") from exc
+    return path
+
+
 __all__ = [
     "LASER_PLACEHOLDERS",
     "PROFILE_FILE_VERSION",
@@ -627,5 +676,6 @@ __all__ = [
     "list_profiles",
     "load_profile",
     "profile_template",
+    "save_profile_template",
     "with_margin_mm",
 ]
