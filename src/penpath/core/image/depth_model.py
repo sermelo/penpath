@@ -14,7 +14,6 @@ map made by any other tool can be used instead (near = white).
 from __future__ import annotations
 
 import hashlib
-import os
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +22,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
+
+from penpath.core import paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -73,15 +74,10 @@ _CHUNK = 1 << 20
 def cache_dir() -> Path:
     """Directory for downloaded models and generated depth maps.
 
-    ``PENPATH_CACHE_DIR`` if set, else ``$XDG_CACHE_HOME/penpath``, else
-    ``~/.cache/penpath``.
+    ``PENPATH_CACHE_DIR`` if set, else ``$XDG_CACHE_HOME/penpath``, else the
+    platform's per-user cache directory (``~/.cache/penpath`` on Linux).
     """
-    explicit = os.environ.get("PENPATH_CACHE_DIR")
-    if explicit:
-        return Path(explicit)
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".cache"
-    return base / "penpath"
+    return paths.cache_dir()
 
 
 def file_sha256(path: Path) -> str:

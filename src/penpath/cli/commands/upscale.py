@@ -42,7 +42,7 @@ def upscale_cmd(
     For small or JPEG-damaged photos (thumbnails, pictures saved from a chat),
     which otherwise draw blurred, with stray marks. Uses Real-ESRGAN's
     realesr-general-x4v3 (5 MB, BSD-3-Clause), downloaded once into the cache
-    (PENPATH_CACHE_DIR, else ~/.cache/penpath). Photos up to 2 MP.
+    (PENPATH_CACHE_DIR, else the platform cache dir, e.g. ~/.cache/penpath). Photos up to 2 MP.
     Needs the optional extra: pip install 'penpath[ml]'.
     """
     target = output_path or image.with_name(f"{image.stem}_x{SCALE}.png")
