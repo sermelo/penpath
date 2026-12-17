@@ -64,14 +64,21 @@ def config_edit(path: str | None) -> None:
         config_path.parent.mkdir(parents=True, exist_ok=True)
         save_config(Config(), config_path)
 
-    editor = os.environ.get("EDITOR", "vi")
+    editor = (
+        os.environ.get("VISUAL")
+        or os.environ.get("EDITOR")
+        or ("notepad" if os.name == "nt" else "vi")
+    )
     try:
         subprocess.run([editor, str(config_path)], check=True)
     except subprocess.CalledProcessError as e:
         click.echo(f"Editor exited with code {e.returncode}", err=True)
         raise click.Abort from e
     except FileNotFoundError:
-        click.echo(f"Editor '{editor}' not found. Set EDITOR environment variable.", err=True)
+        click.echo(
+            f"Editor '{editor}' not found. Set the VISUAL or EDITOR environment variable.",
+            err=True,
+        )
         raise click.Abort from None
 
     click.echo(f"Edited config file at {config_path}")
