@@ -4,7 +4,7 @@
 # no pauses.
 # UNTESTED ON REAL HARDWARE: read docs/LASER.md and its safety section first.
 # A starting point: copy it with
-#   penpath info profile laser_grbl --as my_laser >> ~/.config/penpath/profiles.yaml
+#   penpath info profile laser_grbl --as my_laser --save
 # then set your bed size, s_max (GRBL $30) and the powers for your material.
 # GRBL must be in laser mode ($32=1): the beam then follows the moves and is
 # off during G0 travel. M4 (dynamic power) scales the power with the speed,

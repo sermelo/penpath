@@ -21,14 +21,18 @@ Pick the closest template and copy it into your profiles file under your own
 name. Built-in templates keep their comments, which explain every value:
 
 ```sh
-mkdir -p ~/.config/penpath
-penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+penpath info profile marlin_pen --as my_printer --save
 # or, for a servo plotter
-penpath info profile servo --as my_plotter >> ~/.config/penpath/profiles.yaml
+penpath info profile servo --as my_plotter --save
 ```
 
-Edit the copy and use it with `--profile my_printer`. A profile of yours with a
-built-in's name replaces the built-in. The full field reference is in
+`--save` appends the copy to your user profiles file (creating the config
+folder and file if needed) and prints where it went; leave it off to print the
+entry instead. The file is `~/.config/penpath/profiles.yaml` on Linux,
+`~/Library/Application Support/penpath/profiles.yaml` on macOS and
+`%LOCALAPPDATA%\penpath\profiles.yaml` on Windows. Edit the copy and use it
+with `--profile my_printer`. A profile of yours with a built-in's name replaces
+the built-in. The full field reference is in
 [CLI.md](CLI.md#machine-profile-format).
 
 ## 2. Bed and reach

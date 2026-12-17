@@ -41,7 +41,8 @@ its source photo and the command that made it.
 
 ## Quickstart
 
-penpath needs Python 3.11 or newer (tested on 3.11, 3.12, 3.13 and 3.14):
+penpath runs on Linux, Windows and macOS. It needs Python 3.11 or newer
+(tested on 3.11, 3.12, 3.13 and 3.14):
 
 ```bash
 pip install "penpath[vpype]"
@@ -341,15 +342,16 @@ ship for a Marlin 3D printer with a pen holder (`marlin_pen`), a servo plotter
 (`servo`) and a plain Z-lift plotter (`generic`):
 
 ```bash
-mkdir -p ~/.config/penpath
-penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+penpath info profile marlin_pen --as my_printer --save
 penpath gcode photo_plot.svg --profile generic --place center --frame --frame-pause -o plot.gcode
 ```
 
-`--frame` draws the page outline first and `--frame-pause` waits so you can
-check the paper. [docs/MACHINES.md](docs/MACHINES.md) walks through setting up
-a machine, and [docs/AQUILA.md](docs/AQUILA.md) is a worked example on a
-Voxelab Aquila 3D printer.
+`--save` appends the entry to your user profiles file (creating it if needed)
+and prints its path; leave it off to print the entry instead. Edit that file to
+set your bed, pen offset and speeds. `--frame` draws the page outline first and
+`--frame-pause` waits so you can check the paper. [docs/MACHINES.md](docs/MACHINES.md)
+walks through setting up a machine, and [docs/AQUILA.md](docs/AQUILA.md) is a
+worked example on a Voxelab Aquila 3D printer.
 
 A diode laser engraver can burn the same drawings: import the SVG into
 LightBurn, LaserGRBL or xTool Creative Space as lines, or write GRBL laser
@@ -413,19 +415,53 @@ print(result.estimated_seconds)
 
 ## Installation
 
+penpath runs on Linux, Windows and macOS. Install the recommended extras
+(vpype line optimisation):
+
 ```bash
-pip install "penpath[vpype]"        # recommended: adds vpype line optimisation
-pip install "penpath[vpype,ml]"     # also background removal and depth maps
+python3 -m pip install "penpath[vpype]"
+python3 -m pip install "penpath[vpype,ml]"     # also background removal and depth maps
 ```
+
+On **Windows**, install Python 3.14 from
+[python.org](https://www.python.org/downloads/) (keep "Add python.exe to PATH"
+ticked), then in PowerShell or Command Prompt use the Python launcher `py`:
+
+```powershell
+py -m pip install "penpath[vpype]"
+py -m pip install "penpath[vpype,ml]"
+```
+
+If `penpath` itself is not on `PATH`, run `py -m penpath` (or activate the
+environment where you installed it).
+
+On **macOS**, install Python 3.11 or newer (for example Python 3.14 from
+python.org) and run the `python3 -m pip install` commands above. The `ml`
+extra uses onnxruntime, which publishes macOS wheels for Apple silicon
+(`arm64`) only: on an Intel Mac install penpath without `ml` (drawing and
+`vpype` work; `cutout`, `erase`, `upscale`, `depth` and the depth-based
+filters are unavailable).
 
 - `vpype` merges, simplifies and sorts the lines for a shorter plot. Without it
   penpath still writes a good SVG with its own optimisation.
 - `ml` adds onnxruntime for `penpath cutout` (background removal),
   `penpath erase` (paint objects out of a photo),
-  `penpath upscale` (small photos 4x larger) and `penpath depth` (depth maps). The small open models are downloaded on first
-  use into `~/.cache/penpath`.
+  `penpath upscale` (small photos 4x larger) and `penpath depth` (depth maps).
+  The small open models are downloaded on first use into penpath's cache folder
+  (see below).
 - Latest unreleased code:
   `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
+
+Where penpath keeps its files:
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Config (`config.toml`, `profiles.yaml`) | `~/.config/penpath` (`$XDG_CONFIG_HOME/penpath`) | `~/Library/Application Support/penpath` | `%LOCALAPPDATA%\penpath` |
+| Cache (models, depth maps) | `~/.cache/penpath` (`$XDG_CACHE_HOME/penpath`) | `~/Library/Caches/penpath` | `%LOCALAPPDATA%\penpath\Cache` |
+
+`XDG_CONFIG_HOME` and `XDG_CACHE_HOME` override the config and cache folders
+on every OS when set; `PENPATH_CACHE_DIR` overrides the cache folder alone.
+`penpath config path` prints the config file in use.
 
 From source, for development:
 

@@ -1,7 +1,7 @@
 # penpath CLI Reference (MVP)
 
 **Command**: `penpath`  
-**Config File**: `~/.config/penpath/config.toml`  
+**Config File**: `config.toml` in penpath's config folder (`~/.config/penpath/config.toml` on Linux; see [Environment Variables](#environment-variables))  
 **Project File**: `project.yaml` (or `.penpath.yaml`)
 
 ---
@@ -10,7 +10,7 @@
 
 | Option | Short | Env Var | Description |
 |--------|-------|---------|-------------|
-| `--config PATH` | `-c` | — | Config file path (default: `~/.config/penpath/config.toml` or `$XDG_CONFIG_HOME/penpath/config.toml`) |
+| `--config PATH` | `-c` | — | Config file path (default: the platform config folder's `config.toml`, e.g. `~/.config/penpath/config.toml` on Linux or `%LOCALAPPDATA%\penpath\config.toml` on Windows) |
 | `--project PATH` | `-p` | — | Project file (YAML) — loads all settings |
 | `--verbose` | `-v` | — | Increase log level (repeat: `-vv`, `-vvv`) |
 | `--quiet` | `-q` | — | Suppress non-error output |
@@ -20,7 +20,7 @@
 
 **Priority**: CLI flags > Project file > Config file > Defaults
 
-**Note**: Config file location follows XDG spec: `$XDG_CONFIG_HOME/penpath/config.toml` or `~/.config/penpath/config.toml`. `--quiet` is currently implemented on `penpath convert`; see its Reporting Options below.
+**Note**: Config files live in the platform config folder: `$XDG_CONFIG_HOME/penpath/config.toml` or `~/.config/penpath/config.toml` on Linux, `$XDG_CONFIG_HOME/penpath/config.toml` or `~/Library/Application Support/penpath/config.toml` on macOS, and `%XDG_CONFIG_HOME%\penpath\config.toml` or `%LOCALAPPDATA%\penpath\config.toml` on Windows. `penpath config path` prints the path in use. `--quiet` is currently implemented on `penpath convert`; see its Reporting Options below.
 
 ---
 
@@ -594,8 +594,9 @@ Writes a 16-bit greyscale PNG (near = white, default `<image>_depth.png`) for
 the `depth_fade` and `shade` filters, `relief` and `pen_and_ink`. Needs
 `pip install 'penpath[ml]'` (onnxruntime). The model is Depth Anything V2 Small
 (Apache-2.0, `onnx-community/depth-anything-v2-small`, pinned revision,
-SHA-256 checked), downloaded once (99 MB) into `PENPATH_CACHE_DIR` or
-`~/.cache/penpath`. About 1.2 s and 0.3 GB per photo on a 4-core laptop.
+SHA-256 checked), downloaded once (99 MB) into the platform cache folder
+(`PENPATH_CACHE_DIR` overrides it; see [Environment Variables](#environment-variables)).
+About 1.2 s and 0.3 GB per photo on a 4-core laptop.
 
 | Option | Description |
 |--------|-------------|
@@ -621,8 +622,9 @@ Writes a PNG with a transparent background (default `<image>_cutout.png`),
 keeping the people, or the main subject with `--subject any`. Feed it to
 `penpath convert`: transparent pixels are paper, so nothing is drawn behind the
 subject. Needs `pip install 'penpath[ml]'` (onnxruntime). The models run on the
-CPU and are downloaded once into `PENPATH_CACHE_DIR` or `~/.cache/penpath`
-(pinned files from the rembg project's releases, SHA-256 checked):
+CPU and are downloaded once into the platform cache folder (`PENPATH_CACHE_DIR`
+overrides it; see [Environment Variables](#environment-variables)) (pinned
+files from the rembg project's releases, SHA-256 checked):
 
 | `--subject` | Model | Licence | Download | Per photo (4-core laptop) |
 |-------------|-------|---------|----------|---------------------------|
@@ -732,9 +734,10 @@ otherwise draw blurred, with stray marks. `convert --upscale` does the same
 in one step. The model is Real-ESRGAN `realesr-general-x4v3` (BSD-3-Clause,
 5 MB), converted to ONNX for penpath (same weights; script and checksum on the
 [`models-v1` release](https://github.com/sermelo/penpath/releases/tag/models-v1)),
-downloaded once into `PENPATH_CACHE_DIR` or `~/.cache/penpath` and SHA-256
-checked. About 2 s for a 300 px photo on a 4-core laptop; photos up to 2 MP
-(bigger ones gain nothing). Transparency is kept.
+downloaded once into the platform cache folder (`PENPATH_CACHE_DIR` overrides
+it; see [Environment Variables](#environment-variables)) and SHA-256 checked.
+About 2 s for a 300 px photo on a 4-core laptop; photos up to 2 MP (bigger ones
+gain nothing). Transparency is kept.
 
 | Option | Description |
 |--------|-------------|
@@ -1252,17 +1255,21 @@ penpath info pfm contour --format json
 #### `penpath info profile NAME`
 
 ```bash
-penpath info profile NAME [--as NEW_NAME]
+penpath info profile NAME [--as NEW_NAME] [--save]
 ```
 
 Prints machine profile `NAME` (built-in or user) as a `profiles.yaml` entry
-named `NEW_NAME` (default `NAME`), ready to append to your profiles file and
-edit. Built-in profiles keep their file's comments; a user profile is written
-from its validated values. An unknown name is an error listing the available
-profiles. See [MACHINES.md](MACHINES.md).
+named `NEW_NAME` (default `NAME`), ready to edit. Built-in profiles keep their
+file's comments; a user profile is written from its validated values. An
+unknown name is an error listing the available profiles.
+
+`--save` appends the entry to your user profiles file instead of printing it
+(creating the config folder and file if needed) and prints the path; the file
+is written as UTF-8 with LF line endings, so it also works on Windows
+(PowerShell's `>>` writes UTF-16 and breaks the YAML). See [MACHINES.md](MACHINES.md).
 
 ```bash
-penpath info profile marlin_pen --as my_printer >> ~/.config/penpath/profiles.yaml
+penpath info profile marlin_pen --as my_printer --save
 ```
 
 #### `penpath info palette-match`
@@ -1511,7 +1518,7 @@ output_path: "plot.svg"
 
 ---
 
-## Config File Format (`~/.config/penpath/config.toml`)
+## Config File Format (`config.toml`)
 
 ```toml
 # penpath user config
@@ -1551,21 +1558,26 @@ pen colours and pen widths stay in the reviewed SVG.
   GRBL diode laser, one beam power per pen; untested on hardware, see
   [LASER.md](LASER.md)) ship today. Set up your own machine with
   [MACHINES.md](MACHINES.md).
-- **User**: `$XDG_CONFIG_HOME/penpath/profiles.yaml`, or
-  `~/.config/penpath/profiles.yaml` when `XDG_CONFIG_HOME` is unset. One file
-  holds several machines as a mapping; a user profile **overrides** a built-in
-  of the same name.
+- **User**: `profiles.yaml` in penpath's config folder:
+  `$XDG_CONFIG_HOME/penpath/profiles.yaml` or
+  `~/.config/penpath/profiles.yaml` on Linux; `$XDG_CONFIG_HOME/penpath/profiles.yaml`
+  or `~/Library/Application Support/penpath/profiles.yaml` on macOS;
+  `%XDG_CONFIG_HOME%\penpath\profiles.yaml` or
+  `%LOCALAPPDATA%\penpath\profiles.yaml` on Windows. One file holds several
+  machines as a mapping; a user profile **overrides** a built-in of the same
+  name.
 
 `penpath info profiles` lists both with their source, description, bed size and
 feeds; `penpath gcode` reads them through `--profile` and `--profiles`.
-`penpath info profile NAME --as NEW_NAME` prints a profile as an entry to
-append to your profiles file and edit by hand; built-ins keep their comments.
+`penpath info profile NAME --as NEW_NAME --save` appends a profile entry to
+your user profiles file for editing by hand; without `--save` it prints the
+entry to stdout. Built-ins keep their comments.
 
 ### Complete example
 
-This profile is complete and loads unchanged. Save it as
-`~/.config/penpath/profiles.yaml` under a name (see below), or as a built-in
-file with the same body minus the outer name.
+This profile is complete and loads unchanged. Save it in your user profiles
+file under a name (see below), or as a built-in file with the same body minus
+the outer name.
 
 ```yaml
 version: 1
@@ -1764,9 +1776,19 @@ none`. A margin leaving no drawable area is a usage error.
 | Variable | Description |
 |----------|-------------|
 | `NO_COLOR` | Disable colors (standard, respected by `rich`) |
-| `EDITOR` | Editor for `config edit` command |
-| `XDG_CONFIG_HOME` | Base directory for config (default: `~/.config`) |
-| `PENPATH_CACHE_DIR` | Cache for the depth and background-removal models and `depth=auto` maps (default: `$XDG_CACHE_HOME/penpath`, else `~/.cache/penpath`) |
+| `VISUAL` | Preferred editor for `config edit`; falls back to `EDITOR`, then `notepad` on Windows or `vi` elsewhere |
+| `EDITOR` | Editor for `config edit` when `VISUAL` is unset |
+| `XDG_CONFIG_HOME` | Base directory for config and profiles on every OS (`penpath` is appended) |
+| `XDG_CACHE_HOME` | Base directory for the cache on every OS when `PENPATH_CACHE_DIR` is unset (`penpath` is appended) |
+| `PENPATH_CACHE_DIR` | Cache for the depth and background-removal models and `depth=auto` maps (overrides `XDG_CACHE_HOME` and the platform cache folder) |
+
+Default folders when those variables are unset:
+
+| Platform | Config and profiles | Cache (models, depth maps) |
+|----------|---------------------|----------------------------|
+| Linux | `~/.config/penpath` | `~/.cache/penpath` |
+| macOS | `~/Library/Application Support/penpath` | `~/Library/Caches/penpath` |
+| Windows | `%LOCALAPPDATA%\penpath` | `%LOCALAPPDATA%\penpath\Cache` |
 
 ---
 

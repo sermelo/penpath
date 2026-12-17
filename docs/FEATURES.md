@@ -170,7 +170,7 @@ Sketch Lines defaults unchanged.
 | vpype pipeline | Shell out to `vpype` CLI (installed separately). Input: raw geometries → `linemerge linesimplify reloop linesort write`. Keeps penpath lightweight. |
 | SVG export | `svgwrite` — generate `<g id="pen-...">` layers, inkscape:groupmode, viewBox from paper. |
 | Project file | Pydantic model → YAML (human-readable, diffable). Round-trip safe. |
-| CLI config | `tomllib` (stdlib 3.11+). `~/.config/penpath/config.toml`. |
+| CLI config | `tomllib` (stdlib 3.11+). `config.toml` in the platform config folder (`platformdirs`; `XDG_CONFIG_HOME` overrides it). |
 
 ---
 
