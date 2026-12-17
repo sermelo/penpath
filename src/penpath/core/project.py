@@ -6,6 +6,8 @@ and human-readable output including comments.
 
 from __future__ import annotations
 
+import json
+import math
 from datetime import UTC, datetime
 from importlib.metadata import version as package_version
 from pathlib import Path
@@ -18,6 +20,10 @@ from penpath.core.models import Project
 
 PROJECT_FILE_VERSION = 1
 
+# Characters YAML cannot take raw in a scalar: DEL and the C1 controls (YAML
+# rejects DEL and folds NEL as a line break) and the Unicode line separators.
+_UNSAFE_YAML_CHARS = frozenset(chr(code) for code in range(0x7F, 0xA0)) | {"\u2028", "\u2029"}
+
 
 class ProjectLoadError(Exception):
     """Raised when a project file cannot be loaded or validated."""
@@ -25,6 +31,64 @@ class ProjectLoadError(Exception):
 
 class ProjectSaveError(Exception):
     """Raised when a project file cannot be saved."""
+
+
+def _quote_yaml_string(value: str) -> str:
+    """Return ``value`` as a YAML double-quoted scalar.
+
+    ``json.dumps`` gives an always-valid double-quoted scalar (it escapes
+    quotes, backslashes and the C0 controls), but leaves DEL, the C1 controls
+    and the Unicode line separators raw, which PyYAML rejects or folds as a
+    line break, so those are escaped again here.
+    """
+    escaped: list[str] = []
+    for char in json.dumps(value, ensure_ascii=False):
+        if char in _UNSAFE_YAML_CHARS:
+            code = ord(char)
+            escaped.append(f"\\x{code:02x}" if code <= 0xFF else f"\\u{code:04x}")
+        else:
+            escaped.append(char)
+    return "".join(escaped)
+
+
+def _needs_yaml_quotes(value: str) -> bool:
+    """Say whether ``value`` must be quoted to load back as the same text.
+
+    A plain scalar is safe only when YAML reads it back as exactly this
+    string: ``yes``/``on``/``off`` would become booleans, ``2026-12-17`` a
+    date, ``0x1f`` and ``12:30`` numbers, ``*x`` an alias and ``- foo`` a
+    list; values with newlines, tabs or surrounding spaces change shape or
+    break the line-based writer.
+    """
+    if not value or value != value.strip() or any(char in value for char in "\n\r\t"):
+        return True
+    if any(char in _UNSAFE_YAML_CHARS for char in value):
+        return True
+    try:
+        loaded = yaml.safe_load(value)
+    except yaml.YAMLError:
+        return True
+    return not (isinstance(loaded, str) and loaded == value)
+
+
+def _yaml_scalar(value: str) -> str:
+    """Return ``value`` as a YAML scalar, quoted when a plain one is unsafe."""
+    return _quote_yaml_string(value) if _needs_yaml_quotes(value) else value
+
+
+def _yaml_float(value: float) -> str:
+    """Return ``value`` as a YAML float; ``inf``/``nan`` need their dot form."""
+    if math.isnan(value):
+        return ".nan"
+    if math.isinf(value):
+        return ".inf" if value > 0 else "-.inf"
+    dumped = repr(value)
+    # YAML 1.1 floats need a dot in the mantissa: repr(1e20) is "1e+20",
+    # which PyYAML loads back as a string.
+    if "e" in dumped and "." not in dumped:
+        mantissa, exponent = dumped.split("e")
+        dumped = f"{mantissa}.0e{exponent}"
+    return dumped
 
 
 def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
@@ -36,38 +100,22 @@ def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
         lines.append(f"{prefix}null")
     elif isinstance(value, bool):
         lines.append(f"{prefix}{str(value).lower()}")
-    elif isinstance(value, (int, float)):
+    elif isinstance(value, int):
         lines.append(f"{prefix}{value}")
+    elif isinstance(value, float):
+        lines.append(f"{prefix}{_yaml_float(value)}")
     elif isinstance(value, str):
-        # Quote strings that need it, including numbers that must stay text
-        numeric = False
-        try:
-            float(value)
-            numeric = True
-        except ValueError:
-            pass
-        if (
-            value.startswith("#")
-            or ":" in value
-            or value in ("", "true", "false", "null", "~")
-            or numeric
-        ):
-            # Escape backslashes and quotes for YAML double-quoted style, so
-            # Windows paths such as "C:\Users\..." stay valid YAML.
-            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-            lines.append(f'{prefix}"{escaped}"')
-        else:
-            lines.append(f"{prefix}{value}")
+        lines.append(f"{prefix}{_yaml_scalar(value)}")
     elif isinstance(value, dict):
         for k, v in value.items():
-            lines.append(f"{prefix}{k}:")
+            lines.append(f"{prefix}{_yaml_scalar(str(k))}:")
             lines.extend(_dump_yaml_value(v, indent + 1))
     elif isinstance(value, list):
         for item in value:
             if isinstance(item, dict):
                 lines.append(f"{prefix}-")
                 for k, v in item.items():
-                    lines.append(f"{prefix}  {k}:")
+                    lines.append(f"{prefix}  {_yaml_scalar(str(k))}:")
                     lines.extend(_dump_yaml_value(v, indent + 2))
             else:
                 item_lines = _dump_yaml_value(item, 0)
@@ -86,20 +134,21 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
 
     def add_section(comment: str, key: str, value: Any, indent: int = 0) -> None:
         prefix = "  " * indent
+        yaml_key = _yaml_scalar(key)
         if comment:
             lines.append(f"{prefix}# {comment}")
         if isinstance(value, dict):
             if not value:
-                lines.append(f"{prefix}{key}: {{}}")
+                lines.append(f"{prefix}{yaml_key}: {{}}")
             else:
-                lines.append(f"{prefix}{key}:")
+                lines.append(f"{prefix}{yaml_key}:")
                 for k, v in value.items():
                     add_section("", k, v, indent + 1)
         elif isinstance(value, list):
             if not value:
-                lines.append(f"{prefix}{key}: []")
+                lines.append(f"{prefix}{yaml_key}: []")
             else:
-                lines.append(f"{prefix}{key}:")
+                lines.append(f"{prefix}{yaml_key}:")
                 for item in value:
                     if isinstance(item, dict):
                         if not item:
@@ -113,7 +162,7 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
                         lines.append(f"{prefix}  - {dumped}")
         else:
             dumped = _dump_yaml_value(value, 0)[0].lstrip()
-            lines.append(f"{prefix}{key}: {dumped}")
+            lines.append(f"{prefix}{yaml_key}: {dumped}")
 
     # Add header comment
     lines.extend(("# penpath project file", f"# version: {PROJECT_FILE_VERSION}", ""))

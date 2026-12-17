@@ -1326,7 +1326,7 @@ penpath config [SUBCOMMAND] [OPTIONS]
 | Subcommand | Description |
 |------------|-------------|
 | `show` | Print current config (merged with defaults) |
-| `edit` | Open config in `$EDITOR` (creates if missing) |
+| `edit` | Open config in `$VISUAL`/`$EDITOR` (arguments allowed, e.g. `code --wait`; creates if missing) |
 | `init` | Create default config file |
 | `path` | Print the path to the user config file |
 
@@ -1776,8 +1776,8 @@ none`. A margin leaving no drawable area is a usage error.
 | Variable | Description |
 |----------|-------------|
 | `NO_COLOR` | Disable colors (standard, respected by `rich`) |
-| `VISUAL` | Preferred editor for `config edit`; falls back to `EDITOR`, then `notepad` on Windows or `vi` elsewhere |
-| `EDITOR` | Editor for `config edit` when `VISUAL` is unset |
+| `VISUAL` | Preferred editor for `config edit`; may include arguments (`code --wait`), falls back to `EDITOR`, then `notepad` on Windows or `vi` elsewhere |
+| `EDITOR` | Editor for `config edit` when `VISUAL` is unset; may include arguments |
 | `XDG_CONFIG_HOME` | Base directory for config and profiles on every OS (`penpath` is appended) |
 | `XDG_CACHE_HOME` | Base directory for the cache on every OS when `PENPATH_CACHE_DIR` is unset (`penpath` is appended) |
 | `PENPATH_CACHE_DIR` | Cache for the depth and background-removal models and `depth=auto` maps (overrides `XDG_CACHE_HOME` and the platform cache folder) |

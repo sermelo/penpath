@@ -12,11 +12,20 @@ import yaml
 import penpath
 from penpath.core.image.background import DEFAULT_BACKGROUND_THRESHOLD
 from penpath.core.image.pipeline import FilterPipeline
-from penpath.core.models import ImageRef, Paper, Pen, Project, SketchLinesPFM, SketchSquaresPFM
+from penpath.core.models import (
+    ImageRef,
+    Paper,
+    Pen,
+    Project,
+    SketchLinesPFM,
+    SketchSquaresPFM,
+    TextItem,
+)
 from penpath.core.project import (
     PROJECT_FILE_VERSION,
     ProjectLoadError,
     ProjectSaveError,
+    _dump_yaml_value,
     load_yaml,
     save_yaml,
 )
@@ -892,6 +901,103 @@ class TestStyleProjectFiles:
         data["style"] = "scribble"
         with pytest.raises(ProjectLoadError, match="validation failed"):
             load_yaml(_write_yaml(tmp_path, data))
+
+
+class TestYamlScalarSafety:
+    """Saved values must load back as the same value (#325)."""
+
+    @staticmethod
+    def _project(tmp_path: Path, text: str) -> Project:
+        (tmp_path / "input.png").write_bytes(b"fake png")
+        return Project(
+            image=ImageRef(path=tmp_path / "input.png", filters=FilterPipeline(), dpi=300),
+            paper=Paper(name="a4", width_mm=210.0, height_mm=297.0),
+            pen=Pen(name="fine", width_mm=0.3),
+            pfm=SketchLinesPFM(),
+            text=[TextItem(text=text)],
+            output_path=tmp_path / "output.svg",
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "yes",
+            "no",
+            "on",
+            "off",
+            "true",
+            "null",
+            "~",
+            "2026-12-17",
+            "12:30",
+            "12",
+            "0.3",
+            ".inf",
+            "0x1f",
+            "- foo",
+            "[a]",
+            "*star",
+            "&anchor",
+            "!tag",
+            "|pipe",
+            ">fold",
+            "%pct",
+            "@at",
+            "`tick",
+            "#hash",
+            "a #comment",
+            "a: b",
+            " trailing",
+            "trailing ",
+            "multi\nline",
+            "tab\there",
+            'quote"x',
+            "back\\slash",
+            'C:\\Users\\x "q" á.svg',
+            "ünïcode",
+            "del\x7fchar",
+            "nel\x85char",
+        ],
+    )
+    def test_ambiguous_text_round_trips(self, tmp_path: Path, text: str) -> None:
+        path = tmp_path / "project.yaml"
+        save_yaml(self._project(tmp_path, text), path)
+        assert load_yaml(path).text[0].text == text
+
+    def test_plain_values_stay_unquoted(self, tmp_path: Path) -> None:
+        """Readable values keep their plain style, so the file stays editable."""
+        path = tmp_path / "project.yaml"
+        save_yaml(self._project(tmp_path, "a caption"), path)
+        content = path.read_text()
+        assert "name: fine" in content
+        assert "name: a4" in content
+        assert "text: a caption" in content
+        assert '"a caption"' not in content
+
+    def test_empty_string_is_quoted(self) -> None:
+        assert _dump_yaml_value("") == ['""']
+
+    def test_non_finite_floats_keep_their_type(self) -> None:
+        """``inf``/``nan`` are YAML floats with a dot; plain words read as text."""
+        assert _dump_yaml_value(float("inf")) == [".inf"]
+        assert _dump_yaml_value(float("-inf")) == ["-.inf"]
+        assert _dump_yaml_value(float("nan")) == [".nan"]
+        loaded = yaml.safe_load("\n".join(_dump_yaml_value(float("inf"))))
+        assert isinstance(loaded, float) and loaded == float("inf")
+
+    @pytest.mark.parametrize(
+        "value",
+        [1e-05, 1e20, -1e20, 1e-07, 2.5e-08, 1.5e8, 123456789012345678.0],
+    )
+    def test_exponent_floats_keep_their_type(self, value: float) -> None:
+        """Exponent floats need a dot in the mantissa, or PyYAML reads text."""
+        dumped = "\n".join(_dump_yaml_value({"x": value}))
+        loaded = yaml.safe_load(dumped)["x"]
+        assert isinstance(loaded, float) and loaded == value
+
+    def test_ambiguous_keys_are_quoted(self) -> None:
+        dumped = "\n".join(_dump_yaml_value({"yes": 1, "a: b": 2}))
+        assert yaml.safe_load(dumped) == {"yes": 1, "a: b": 2}
 
 
 if __name__ == "__main__":
