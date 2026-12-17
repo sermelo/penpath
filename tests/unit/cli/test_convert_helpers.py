@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -75,7 +76,7 @@ def _project_yaml(path: Path, image: Path, output: Path) -> None:
         encoding="utf-8",
         data=f"""version: 1
 image:
-  path: "{image}"
+  path: {json.dumps(str(image))}
   filters:
     steps: []
   dpi: 300
@@ -90,7 +91,7 @@ pfm:
   pfm_type: sketch_lines
   settings:
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """,
     )
 

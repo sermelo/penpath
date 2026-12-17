@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -168,7 +169,7 @@ class TestBackgroundAtTheCLI:
         project.write_text(
             f"""version: 1
 image:
-  path: "{PENCIL}"
+  path: {json.dumps(str(PENCIL))}
   filters:
     steps: []
   dpi: 300
@@ -190,7 +191,7 @@ pfm:
     tone_exponent: 1
     texture_limit: 0
     white_threshold: 1
-output_path: "{off}"
+output_path: {json.dumps(str(off))}
 """
         )
         result = runner.invoke(
@@ -227,7 +228,7 @@ output_path: "{off}"
         project.write_text(
             f"""version: 1
 image:
-  path: "{PENCIL}"
+  path: {json.dumps(str(PENCIL))}
   filters:
     steps: []
   dpi: 300
@@ -249,7 +250,7 @@ pfm:
     tone_exponent: 1
     texture_limit: 0
     white_threshold: 1
-output_path: "{masked}"
+output_path: {json.dumps(str(masked))}
 """
         )
         result = runner.invoke(

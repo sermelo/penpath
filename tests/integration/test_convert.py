@@ -128,7 +128,7 @@ def _write_equalize_project(tmp_path: Path, image: Path, output: Path, enabled: 
     path.write_text(
         f"""version: 1
 image:
-  path: "{image}"
+  path: {json.dumps(str(image))}
   filters:
     steps: []
   dpi: 300
@@ -144,7 +144,7 @@ pfm:
   pfm_type: sketch_lines
   settings:
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """
     )
     return path
@@ -582,7 +582,7 @@ class TestConvertPalette:
         project_path.write_text(
             f"""version: 1
 image:
-  path: "{reference_image}"
+  path: {json.dumps(str(reference_image))}
   filters:
     steps: []
   dpi: 300
@@ -595,7 +595,7 @@ pfm:
   pfm_type: sketch_lines
   settings:
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """
         )
         result = runner.invoke(
@@ -649,7 +649,7 @@ output_path: "{output}"
         project_path.write_text(
             f"""version: 1
 image:
-  path: "{reference_image}"
+  path: {json.dumps(str(reference_image))}
   filters:
     steps: []
   dpi: 300
@@ -669,7 +669,7 @@ pfm:
   pfm_type: sketch_lines
   settings:
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """
         )
         result = runner.invoke(
@@ -692,7 +692,7 @@ output_path: "{output}"
         project_path.write_text(
             f"""version: 1
 image:
-  path: "{reference_image}"
+  path: {json.dumps(str(reference_image))}
   filters:
     steps: []
   dpi: 300
@@ -708,7 +708,7 @@ pfm:
   pfm_type: sketch_lines
   settings:
     seed: 42
-output_path: "{output}"
+output_path: {json.dumps(str(output))}
 """
         )
         result = runner.invoke(
