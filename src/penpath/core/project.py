@@ -52,7 +52,10 @@ def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
             or value in ("", "true", "false", "null", "~")
             or numeric
         ):
-            lines.append(f'{prefix}"{value}"')
+            # Escape backslashes and quotes for YAML double-quoted style, so
+            # Windows paths such as "C:\Users\..." stay valid YAML.
+            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+            lines.append(f'{prefix}"{escaped}"')
         else:
             lines.append(f"{prefix}{value}")
     elif isinstance(value, dict):
