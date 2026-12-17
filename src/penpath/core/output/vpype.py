@@ -7,7 +7,10 @@ the final SVG itself so both export paths share one layout.
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -31,6 +34,39 @@ if TYPE_CHECKING:
 
 
 SVG_UNITS_PER_MM = SVG_DPI / MM_PER_INCH
+
+
+def resolve_vpype_path(vpype_path: str = "vpype") -> str:
+    r"""Resolve the vpype executable, falling back to next to the interpreter.
+
+    When ``vpype_path`` is the default ``"vpype"``, return the first match on
+    ``PATH``; otherwise look next to ``sys.executable`` (``Scripts\vpype.exe``
+    on Windows, ``bin/vpype`` elsewhere) so an unactivated virtualenv still
+    finds it. A non-default path is returned unchanged.
+
+    Parameters
+    ----------
+    vpype_path : str
+        Path or command name to resolve.
+
+    Returns
+    -------
+    str
+        The resolved path, which may not exist when vpype is not installed.
+    """
+    if vpype_path != "vpype":
+        return vpype_path
+    found = shutil.which("vpype")
+    if found:
+        return found
+    scripts = "Scripts" if os.name == "nt" else "bin"
+    executable = "vpype.exe" if os.name == "nt" else "vpype"
+    return str(Path(sys.executable).resolve().parent / scripts / executable)
+
+
+def vpype_available(vpype_path: str = "vpype") -> bool:
+    """Return whether the resolved vpype executable exists and is runnable."""
+    return shutil.which(resolve_vpype_path(vpype_path)) is not None
 
 
 def _create_vpype_script(geometries: Iterable[LineString]) -> str:
@@ -174,7 +210,8 @@ def optimize_with_vpype(
     pens : Sequence[Pen]
         Pens in drawing order. Used for the one-call-per-pen contract.
     vpype_path : str, optional
-        Path to vpype executable. Defaults to "vpype" in PATH.
+        Path to vpype executable. The default ``"vpype"`` resolves on ``PATH``,
+        then next to the interpreter (see :func:`resolve_vpype_path`).
     image_placement : ImagePlacement | tuple, optional
         Rectangle (x, y, width, height in mm) where the source image sits.
         ``image_size_px`` must also be provided.
@@ -207,6 +244,8 @@ def optimize_with_vpype(
     if image_placement is not None and image_size_px is None:
         raise ValueError("image_size_px is required when image_placement is provided")
 
+    vpype_path = resolve_vpype_path(vpype_path)
+
     valid_by_pen = [
         [line for line in lines if not line.is_empty and len(list(line.coords)) >= 2]
         for lines in geometries_by_pen
@@ -237,4 +276,4 @@ def optimize_with_vpype(
     return optimized
 
 
-__all__ = ["optimize_with_vpype"]
+__all__ = ["optimize_with_vpype", "resolve_vpype_path", "vpype_available"]
