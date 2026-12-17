@@ -985,6 +985,16 @@ class TestYamlScalarSafety:
         loaded = yaml.safe_load("\n".join(_dump_yaml_value(float("inf"))))
         assert isinstance(loaded, float) and loaded == float("inf")
 
+    @pytest.mark.parametrize(
+        "value",
+        [1e-05, 1e20, -1e20, 1e-07, 2.5e-08, 1.5e8, 123456789012345678.0],
+    )
+    def test_exponent_floats_keep_their_type(self, value: float) -> None:
+        """Exponent floats need a dot in the mantissa, or PyYAML reads text."""
+        dumped = "\n".join(_dump_yaml_value({"x": value}))
+        loaded = yaml.safe_load(dumped)["x"]
+        assert isinstance(loaded, float) and loaded == value
+
     def test_ambiguous_keys_are_quoted(self) -> None:
         dumped = "\n".join(_dump_yaml_value({"yes": 1, "a: b": 2}))
         assert yaml.safe_load(dumped) == {"yes": 1, "a: b": 2}

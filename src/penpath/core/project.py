@@ -82,7 +82,13 @@ def _yaml_float(value: float) -> str:
         return ".nan"
     if math.isinf(value):
         return ".inf" if value > 0 else "-.inf"
-    return repr(value)
+    dumped = repr(value)
+    # YAML 1.1 floats need a dot in the mantissa: repr(1e20) is "1e+20",
+    # which PyYAML loads back as a string.
+    if "e" in dumped and "." not in dumped:
+        mantissa, exponent = dumped.split("e")
+        dumped = f"{mantissa}.0e{exponent}"
+    return dumped
 
 
 def _dump_yaml_value(value: Any, indent: int = 0) -> list[str]:
