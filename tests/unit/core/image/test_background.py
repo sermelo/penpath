@@ -133,11 +133,8 @@ class TestRemoveBackground:
         assert np.all(masked.reshape(-1, 3)[:3] == 255)
         assert np.array_equal(masked.reshape(-1, 3)[3], colors[3])
 
-        # threshold=0 is exact in Lab; float32 rgb2lab gives the exact paper
-        # colour a tiny nonzero distance on some platforms, so use a sub-unit
-        # threshold that still stays far below the nearest grey (distance ~2.7).
         exact = np.asarray(
-            remove_background(image, paper_color="#808080", threshold=1.0, method="global")
+            remove_background(image, paper_color="#808080", threshold=0, method="global")
         )
         assert np.all(exact.reshape(-1, 3)[0] == 255)
         assert np.array_equal(exact.reshape(-1, 3)[1], colors[1])
@@ -211,10 +208,7 @@ class TestRemoveBackground:
             True,
             False,
         ]
-        # threshold=0 is exact in Lab; float32 rgb2lab gives the exact paper
-        # colour a tiny nonzero distance on some platforms, so use a sub-unit
-        # threshold that still stays far below the nearest grey (distance ~2.7).
-        assert background_mask(image, paper_color="#808080", threshold=1.0).ravel().tolist() == [
+        assert background_mask(image, paper_color="#808080", threshold=0).ravel().tolist() == [
             True,
             False,
             False,
