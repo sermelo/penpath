@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows and macOS support (#235): user config and cache files move to each platform's own folders via `platformdirs` (Linux paths are unchanged), `penpath` finds `vpype` next to the interpreter when it is not on `PATH`, SVG output uses LF line endings on every OS, and `penpath config edit` falls back to `notepad` on Windows. CI runs the unit and integration tests, plus a convert/gcode smoke test, on `windows-latest` and `macos-latest`.
 - `penpath info profile NAME --as NEW_NAME --save` appends the profile to your user `profiles.yaml` (creating the config folder and file as UTF-8 with LF endings) and prints its path; without `--save` the entry still goes to stdout. The README and CLI docs now have Windows and macOS install steps, per-OS config and cache folders, the `py -m pip` / `--save` profile workflow and the Intel-Mac `ml` extra caveat.
 
+### Fixed
+
+- Project files quote every value YAML would otherwise read back differently (#325): `yes`/`on`/`off` (booleans), dates such as `2026-12-17`, `0x1f` and `12:30` (numbers), values starting with `-`, `[`, `*`, `&`, `!`, `|`, `>`, `%`, `@`, `` ` `` or `#`, and values with newlines, tabs or leading/trailing spaces now load back as the same text. `inf`/`nan` settings keep their number type. Plain values stay unquoted, so the file stays easy to edit by hand.
+
 ## [0.3.0] - 2026-12-17
 
 Drawings that look hand-made. The new `regions` style gives each part of a picture its own line direction and treatment (walls along their courses, windows as panes, fur in flowing lines); faces stay light in every style; depth can shape a drawing (`relief`, `shade`, depth contours); and photos can be prepared locally: point at what to keep or erase, upscale, denoise, steer colours between pens, and add single-stroke text. New styles `regions`, `relief`, `triangles` and `edge_sketch`, a laser profile, and Python 3.11+. **Breaking:** `contour` was rebuilt and its old settings are gone (see Changed).
