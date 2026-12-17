@@ -12,6 +12,7 @@ from penpath.cli.main import main
 from penpath.core import (
     GcodeLayer,
     InvalidProfileError,
+    ProfileFileError,
     UnknownProfileError,
     build_gcode,
     gcode_to_strokes,
@@ -95,7 +96,9 @@ def test_save_creates_the_config_folder_and_lf_file(tmp_path: Path) -> None:
 
 def test_save_appends_to_an_existing_file_without_dropping_it(tmp_path: Path) -> None:
     path = tmp_path / "profiles.yaml"
-    path.write_text(profile_template("servo", "first", path).rstrip("\n"), encoding="utf-8")
+    path.write_text(
+        profile_template("servo", "first", path).rstrip("\n"), encoding="utf-8", newline="\n"
+    )
 
     save_profile_template("generic", "second", path)
 
@@ -105,6 +108,33 @@ def test_save_appends_to_an_existing_file_without_dropping_it(tmp_path: Path) ->
     assert b"\r\n" not in raw
     assert load_profile("first", path).name == "first"
     assert load_profile("second", path).name == "second"
+
+
+def test_save_keeps_an_existing_crlf_file_loadable(tmp_path: Path) -> None:
+    path = tmp_path / "profiles.yaml"
+    existing = profile_template("servo", "first", path).replace("\n", "\r\n")
+    path.write_bytes(existing.encode("utf-8"))
+
+    save_profile_template("generic", "second", path)
+
+    raw = path.read_bytes()
+    assert raw.startswith(existing.encode("utf-8"))
+    assert b"second:\n" in raw
+    assert b"\r\n" not in raw.split(b"second:\n", 1)[1]
+    assert load_profile("first", path).name == "first"
+    assert load_profile("second", path).name == "second"
+
+
+def test_save_refuses_a_name_already_in_the_user_file(tmp_path: Path) -> None:
+    path = tmp_path / "profiles.yaml"
+    save_profile_template("servo", "p1", path)
+    before = path.read_bytes()
+
+    with pytest.raises(ProfileFileError, match="already exists") as excinfo:
+        save_profile_template("generic", "p1", path)
+
+    assert str(path) in str(excinfo.value)
+    assert path.read_bytes() == before
 
 
 def test_info_profile_prints_a_copy(tmp_path: Path) -> None:
@@ -131,6 +161,15 @@ def test_info_profile_save_appends_and_prints_the_path(tmp_path: Path) -> None:
     assert path.is_file()
     assert b"\r\n" not in path.read_bytes()
     assert load_profile("my_plotter", path).name == "my_plotter"
+
+    again = CliRunner().invoke(
+        main,
+        ["info", "profile", "generic", "--as", "my_plotter", "--save"],
+        env={"XDG_CONFIG_HOME": str(tmp_path)},
+    )
+    assert again.exit_code == 1
+    assert "already exists" in again.output
+    assert str(path) in again.output
 
 
 def test_info_profile_unknown_name_fails_with_the_list(tmp_path: Path) -> None:

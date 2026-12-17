@@ -634,10 +634,16 @@ def save_profile_template(
     InvalidProfileError
         ``as_name`` is empty.
     ProfileFileError
-        The profiles file cannot be read or written.
+        The profiles file cannot be read or written, or the copy name already
+        exists in the user profiles file.
     """
+    new_name = name if as_name is None else as_name
     path = profiles_path if profiles_path is not None else get_user_profiles_path()
     entry = profile_template(name, as_name, path)
+    if new_name in _load_user_profiles(path):
+        raise ProfileFileError(
+            f"Profile {new_name!r} already exists in {path}; choose another name"
+        )
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         needs_newline = (
