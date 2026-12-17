@@ -21,7 +21,7 @@
 | Pre-commit | `pre-commit` | `.pre-commit-config.yaml`: `ruff format`, `ruff check`, `mypy`, `vulture` (tests run in CI) |
 | Package check | `twine check --strict` | Built wheel and sdist metadata render on PyPI |
 
-**CI Matrix**: Ubuntu latest. Lint, mypy, unit, integration and build run on Python 3.14; the `Older Python` jobs run the unit tests on 3.11, 3.12 and 3.13, and mypy and the integration tests on 3.11 (the floor). mypy has no `python_version`: numpy ships different stubs per Python version, so it checks against the interpreter it runs on.
+**CI Matrix**: Ubuntu latest. Lint, mypy, unit, integration and build run on Python 3.14; the `Older Python` jobs run the unit tests on 3.11, 3.12 and 3.13, and mypy and the integration tests on 3.11 (the floor). The unit and integration tests (plus a convert/gcode smoke test) also run on `windows-latest` and `macos-latest` on Python 3.14; lint, mypy, slow gates, nightly and build stay on Linux. mypy has no `python_version`: numpy ships different stubs per Python version, so it checks against the interpreter it runs on.
 
 ---
 

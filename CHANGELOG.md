@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Windows and macOS support (#235): user config and cache files move to each platform's own folders via `platformdirs` (Linux paths are unchanged), `penpath` finds `vpype` next to the interpreter when it is not on `PATH`, SVG output uses LF line endings on every OS, and `penpath config edit` falls back to `notepad` on Windows. CI runs the unit and integration tests, plus a convert/gcode smoke test, on `windows-latest` and `macos-latest`.
+
 ## [0.3.0] - 2026-12-17
 
 Drawings that look hand-made. The new `regions` style gives each part of a picture its own line direction and treatment (walls along their courses, windows as panes, fur in flowing lines); faces stay light in every style; depth can shape a drawing (`relief`, `shade`, depth contours); and photos can be prepared locally: point at what to keep or erase, upscale, denoise, steer colours between pens, and add single-stroke text. New styles `regions`, `relief`, `triangles` and `edge_sketch`, a laser profile, and Python 3.11+. **Breaking:** `contour` was rebuilt and its old settings are gone (see Changed).
