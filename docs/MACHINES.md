@@ -87,7 +87,11 @@ and on, and adds a `laser` section with the power of each pen. Start from
 - `pen_change.steps` run before each pen (`mode: each`) or only between pens
   (`mode: between`). Steps move (`z`, `xy`), write a raw line, show a message
   (`M117`) or pause (`M0`). Check that your firmware resumes from the pause you
-  use: on the Aquila `M0` works and `M25` never resumes.
+  use: on the Aquila `M0` works and `M25` never resumes. On a machine that lifts the
+  pen with Z, do not lower to `z_touch` while the previous pen is still fitted: it
+  would rest on the paper for the whole pause and leave a blot. Pause once with the
+  head lifted ("take the old pen out"), then lower to `z_touch` and pause again (the
+  built-in `aquila` and `marlin_pen` profiles do this).
 
 **Home with no pen in the holder** on a printer with a probe: the probe can
 trigger above the pen tip, so the pen would be pushed into the bed.

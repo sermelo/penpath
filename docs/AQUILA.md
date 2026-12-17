@@ -99,8 +99,12 @@ Taken from `reference/aquila_gcode/README.md` and `aquila_plot.py`
       **Never home with a pen in** — the CR Touch triggers with the nozzle about
       0.85 mm above the bed.
 - [ ] The saved mesh is loaded with no fade (`M420 S1 Z0`).
-- [ ] At each `M0` pause the head is at the touch spot **(190, 12)** mm in pen
-      space, at Z 10.0. The message reads
+- [ ] Each pen change has **two** `M0` pauses at the touch spot **(190, 12)** mm
+      in pen space. The first, `M0 Pen N: <pen>. Take the old pen out of the
+      clamp (none for the first pen), press knob`, holds the head lifted at
+      Z 12.5, so the pen that just plotted can't rest on the paper and blot it;
+      take it out and press the knob. Then the head lowers to Z 10.0 for the
+      second pause. The message reads
       `M0 Pen N: <pen>. Fit pen, touch paper, tighten clamp, press knob`: fit
       the pen into the clamp, slide it down onto the paper (a scrap of plastic
       under the tip avoids a dot; pull it out once the pen has lifted and
@@ -168,7 +172,7 @@ with penpath's output from the same SVG and the margin-0 profile copy.
 | Check | Reference `svg_plot.py` | `penpath gcode --profile aquila` |
 |---|---|---|
 | Start block (`G21` … `G1 Z12.5 F600`) | identical | identical after the 3-decimal formatting below |
-| Pen change (first and second pen) | `; ---- pen N: name ----`, lift, travel to (190, 12), touch, beeps, `M0`, messages, lift | same commands, moves and beeps in the same order, plus `; pen change` and `; layer N/2 pen=…` comments; only the `M0` operator sentence differs (below) |
+| Pen change (first and second pen) | `; ---- pen N: name ----`, lift, travel to (190, 12), touch, beeps, `M0`, messages, lift | same commands, moves and beeps in the same order, plus `; pen change` and `; layer N/2 pen=…` comments; one added beep, `M117` and `M0` (take the old pen out) between the travel and the touch descent, so the old pen doesn't rest on the paper; the `M0` operator sentence differs (below) |
 | End block (Z80 → X0 Y220 → beeps → `M84 S120`, `M84` → done) | identical, no `M2` | identical after formatting, no `M2` |
 | Page placement | page at pen (7.3, 0.0); right/front edges of the drawable area | same origin from `reachable_corner` with the margin-0 override |
 | Coordinates | 16 XY points (two-layer SVG); 843 on the generated circle SVG | same 16 / 843 points; largest difference 0.001 mm |

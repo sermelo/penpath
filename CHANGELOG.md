@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `aquila` and `marlin_pen` pen changes no longer leave an ink blot at the touch spot: the pen that just plotted used to be lowered to the touch height and rest on the paper for the whole pause while you swapped it. Each change now pauses first with the head lifted (take the old pen out), then lowers and pauses again to set the new pen. One extra knob press per pen (also for the first pen).
+
 ### Changed
 
 - **`contour` rebuilt** (#230): clean outlines from the `pen_and_ink` line code instead of grey-level iso-lines, which came out jagged and full of small blobs. It draws feature lines (XDoG with hysteresis, traced, joined and smoothed), the smoothed edges of big dark areas, and the subject's silhouette on a white or cut-out background; segments under 0.5 mm are thinned out. New settings: `lines`, `line_scale`, `line_threshold`, `line_weak`, `line_join`, `line_min`, `busy`, `shape_levels`, `shape_blur`, `shape_min`, `silhouette`, `grid`. **Breaking:** `threshold`, `levels`, `turn_policy`, `turd_size`, `alpha_max`, `opticurve`, `smoothing` and `simplify_tolerance` are gone; using one stops with a message naming the replacement. The `portrait` and `silhouette` presets are kept with new values. `contour_strokes` now takes `pixels_per_mm` and `pen_width_mm` like the other scaled PFMs.
