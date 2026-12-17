@@ -67,11 +67,6 @@ def resolve_vpype_path(vpype_path: str = "vpype") -> str:
     return str(Path(scripts) / executable)
 
 
-def vpype_available(vpype_path: str = "vpype") -> bool:
-    """Return whether the resolved vpype executable exists and is runnable."""
-    return shutil.which(resolve_vpype_path(vpype_path)) is not None
-
-
 def _create_vpype_script(geometries: Iterable[LineString]) -> str:
     """Generate a Python script for vpype's `script` command.
 
@@ -279,4 +274,4 @@ def optimize_with_vpype(
     return optimized
 
 
-__all__ = ["optimize_with_vpype", "resolve_vpype_path", "vpype_available"]
+__all__ = ["optimize_with_vpype", "resolve_vpype_path"]

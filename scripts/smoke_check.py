@@ -4,6 +4,14 @@
 The Windows and macOS CI jobs run ``penpath convert`` and ``penpath gcode`` on
 a fixture image, then this script asserts the SVG and G-code bytes match the
 hashes produced on Linux, proving the output is byte-identical across OSes.
+
+To regenerate ``EXPECTED`` after an intentional default-output change, run from
+the repository root and paste the printed hashes below:
+
+    uv run penpath convert tests/fixtures/images/reference/circle.png \\
+        -o smoke.svg -s seed=42 --max-resolution 128
+    uv run penpath gcode smoke.svg --profile generic -o smoke.gcode
+    sha256sum smoke.svg smoke.gcode
 """
 
 from __future__ import annotations
