@@ -4,10 +4,20 @@
 saves it as a session folder and reads and writes project YAML;
 :mod:`penpath.core.session.variants` turns one step into a group of sibling
 branches; :mod:`penpath.core.session.image_steps` (crop/rotate, cutout, erase,
-upscale, denoise) stores new pictures as session assets. Replay, the stage
-cache and the job queue come in later modules.
+upscale, denoise) stores new pictures as session assets;
+:mod:`penpath.core.session.replay` edits a step in the middle or leaves one out
+and rebuilds the later steps. The stage cache and the job queue come in later
+modules.
 """
 
+from penpath.core.session.replay import (
+    Replayed,
+    ReplayError,
+    disable_step,
+    edit_step,
+    replay_info,
+    replay_onto,
+)
 from penpath.core.session.store import (
     LoadedSession,
     SessionLoadError,
@@ -59,6 +69,8 @@ __all__ = [
     "LoadedSession",
     "Node",
     "NodeStatus",
+    "ReplayError",
+    "Replayed",
     "Session",
     "SessionError",
     "SessionLoadError",
@@ -77,10 +89,14 @@ __all__ = [
     "copy_steps",
     "create_session",
     "diff_projects",
+    "disable_step",
+    "edit_step",
     "export_project",
     "import_project",
     "load_session",
     "plan_variants",
+    "replay_info",
+    "replay_onto",
     "save_session",
     "vary_range",
     "with_values",
