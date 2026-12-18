@@ -441,10 +441,14 @@ class FieldRow:
         self.reset.setIcon(icon("reset", palette))
         self.reset.setToolTip("Back to the value of the current step")
         self.reset.setVisible(False)
+        self.vary = QToolButton()
+        self.vary.setIcon(icon("vary", palette))
+        self.vary.setToolTip("Vary...: try several values of this setting at once")
         grid.addWidget(self.label, row, 0)
         grid.addWidget(self.editor, row, 1)
         grid.addWidget(self.reset, row, 2)
-        self.widgets: tuple[QWidget, ...] = (self.label, self.editor, self.reset)
+        grid.addWidget(self.vary, row, 3)
+        self.widgets: tuple[QWidget, ...] = (self.label, self.editor, self.reset, self.vary)
         self._changed = False
 
     def set_changed(self, changed: bool) -> None:
@@ -474,10 +478,13 @@ class Form(QWidget):
         A field's key and its new value.
     resetRequested(str)
         A field's reset button was clicked.
+    varyRequested(str)
+        A field's Vary button was clicked.
     """
 
     edited = Signal(str, object)
     resetRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
+    varyRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
 
     def __init__(
         self, specs: Sequence[FieldSpec], parent: QWidget | None = None, palette: Palette = LIGHT
@@ -506,6 +513,7 @@ class Form(QWidget):
                 lambda value, key=spec.key: self.edited.emit(key, value)
             )
             row.reset.clicked.connect(lambda _=False, key=spec.key: self.resetRequested.emit(key))
+            row.vary.clicked.connect(lambda _=False, key=spec.key: self.varyRequested.emit(key))
             self.rows[spec.key] = row
         self.advanced_button = QToolButton()
         self.advanced_button.setCheckable(True)

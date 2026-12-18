@@ -41,13 +41,14 @@ from PySide6.QtWidgets import (
 from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.pipeline import list_filters
 from penpath.core.models import ImageRef, Paper, Pen, Project, TextItem
-from penpath.core.session import Node, VariantError, with_values
+from penpath.core.session import PFM_KEY, Node, VariantError, with_values
 from penpath.gui.fields import (
     FieldSpec,
     get_key,
     model_specs,
     same_value,
     step_kind,
+    style_spec,
 )
 from penpath.gui.form import ColourEditor, Form, set_error
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
@@ -492,6 +493,7 @@ class Inspector(QWidget):
     applyRequested = Signal()  # ruff: ignore[mixed-case-variable-in-class-scope]
     imageStepRequested = Signal(str, object)  # ruff: ignore[mixed-case-variable-in-class-scope]
     editorRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope]
+    varyRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
 
     TABS = ("Image", "Style", "Pens", "Page", "Text")
 
@@ -743,6 +745,7 @@ class Inspector(QWidget):
         form = Form(specs, palette=self._palette)
         form.edited.connect(self.edit)
         form.resetRequested.connect(self.reset)
+        form.varyRequested.connect(self.varyRequested)
         self.forms[name] = form
         return form
 
@@ -822,6 +825,11 @@ class Inspector(QWidget):
         grid.setColumnStretch(1, 1)
         grid.addWidget(QLabel("Type"), 0, 0)
         grid.addWidget(self.pfm_combo, 0, 1)
+        self.vary_style = QToolButton()
+        self.vary_style.setIcon(icon("vary", self._palette))
+        self.vary_style.setToolTip("Vary...: try several styles at once")
+        self.vary_style.clicked.connect(lambda: self.varyRequested.emit(PFM_KEY))
+        grid.addWidget(self.vary_style, 0, 2)
         grid.addWidget(QLabel("Preset"), 1, 0)
         grid.addWidget(self.preset_combo, 1, 1)
         layout.addLayout(grid)
@@ -835,6 +843,17 @@ class Inspector(QWidget):
                 self._form("style", model_specs(model, "pfm.settings", basic=STYLE_BASIC))
             )
         return _page(card, settings_card)
+
+    def field_specs(self) -> dict[str, FieldSpec]:
+        """Return the specs of every setting shown (by key), with the style type as ``pfm``.
+
+        The variations dialog builds its axes from these: limits, choices and
+        kinds come from the project's models.
+        """
+        specs = {PFM_KEY: style_spec()}
+        for form in self.forms.values():
+            specs.update({key: row.spec for key, row in form.rows.items()})
+        return specs
 
     def _preset_chosen(self, _index: int) -> None:
         preset = self.preset_combo.currentData()

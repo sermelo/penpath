@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Literal, TypeVar, cast
@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QFileDialog,
     QInputDialog,
-    QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -38,6 +37,7 @@ from penpath.core.session import (
     JobEvent,
     JobQueue,
     Node,
+    PlanCost,
     Session,
     SessionError,
     StageCache,
@@ -49,6 +49,8 @@ from penpath.core.session import (
     disable_step,
     edit_step,
     load_session,
+    make_variations,
+    plan_cost,
     save_session,
 )
 from penpath.core.session.export import ExportError, ExportFormat, ExportResult, export_node
@@ -89,7 +91,9 @@ from penpath.gui.inspector import PALETTE_KEY, Inspector
 from penpath.gui.mask_editor import MaskEditor, Mode
 from penpath.gui.recovery import UpgradeReport, version_note
 from penpath.gui.tasks import BackgroundTask, TaskBar, TaskControl, download_question
-from penpath.gui.theme import SPACING_MD, THEMES, Palette, ThemeManager, ThemeName, icon
+from penpath.gui.theme import LIGHT, THEMES, Palette, ThemeManager, ThemeName, icon
+from penpath.gui.tray import OptionsTray
+from penpath.gui.variations import VariationsDialog
 
 PHOTO_FILTER = "Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;All files (*)"
 DRAWING_FILTER = "Drawings (*.svg *.gcode);;All files (*)"
@@ -108,18 +112,8 @@ T = TypeVar("T")
 
 
 def _exec(dialog: QDialog) -> bool:
-    """Show a dialog modally; whether it was accepted."""
+    """Run a dialog; whether it was accepted."""
     return dialog.exec() == QDialog.DialogCode.Accepted
-
-
-def _placeholder(text: str) -> QLabel:
-    """Return a muted centred note for a dock that later tickets fill."""
-    label = QLabel(text)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setWordWrap(True)
-    label.setProperty("class", "placeholder")
-    label.setContentsMargins(SPACING_MD, SPACING_MD, SPACING_MD, SPACING_MD)
-    return label
 
 
 def parse_values(text: str) -> dict[str, object]:
@@ -212,6 +206,7 @@ class MainWindow(QMainWindow):
         self.inspector.applyRequested.connect(self.apply_draft)
         self.inspector.imageStepRequested.connect(self._image_step_clicked)
         self.inspector.editorRequested.connect(self._editor_clicked)
+        self.inspector.varyRequested.connect(lambda key: self.open_variations(keys=[key]))
         self._draft: Node | None = None
         """The draft being previewed (not in the session)."""
         self._draft_job: int | None = None
@@ -226,12 +221,15 @@ class MainWindow(QMainWindow):
         self.task: BackgroundTask | None = None
         """The image step, rerun or download running in the background, if any."""
         self.run_dialog: Callable[[QDialog], bool] = _exec
-        """Shows an editor and returns whether it was applied (tests accept without showing)."""
+        """Runs a modal dialog (editor, variations); ``True`` when accepted (tests replace it)."""
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
         self.autosave_timer.timeout.connect(self._autosave_tick)
         self.autosave_timer.start()
-        self.options = _placeholder("Style options and variants will show here.")
+        self.options = OptionsTray()
+        self.options.preview_of = self._preview_of
+        self.options.nodeClicked.connect(self.checkout)
+        self.options.contextRequested.connect(self._node_menu)
         self.history_dock = self._dock(
             "History", self.history, Qt.DockWidgetArea.LeftDockWidgetArea
         )
@@ -314,6 +312,7 @@ class MainWindow(QMainWindow):
                 node.status = "new"
                 self.recovered.append(node.id)
             self.history.refresh()
+            self.options.refresh()
         self.show_node(loaded.session.active_id)
         if self.queue is not None:
             for node_id in self.recovered:
@@ -672,6 +671,72 @@ class MainWindow(QMainWindow):
         if self.queue is not None:
             self.queue.submit_group(self.session, group.id)
         self._tree_changed()
+        return nodes
+
+    # -- variations -------------------------------------------------------------
+
+    def variation_cost(self, projects: Sequence[Project], base: Node) -> PlanCost:
+        """Count the variants already drawn and estimate the others' time (from the cache)."""
+        if self.queue is None or base.project is None:
+            return PlanCost(len(projects), 0, None)
+        return plan_cost(
+            projects,
+            base.project,
+            self.queue.cache,
+            use_vpype=self.queue.use_vpype,
+            workers=self.queue.max_workers,
+        )
+
+    def open_variations(
+        self, *, node_id: str | None = None, keys: Sequence[str] = ()
+    ) -> list[Node]:
+        """Open the variations dialog on a step (default the active one); make what it gives.
+
+        ``keys`` are the settings it starts with (a "Vary..." button's).
+        Returns the variants made (none when cancelled).
+        """
+        if self.session is None or not self.leave_draft():
+            return []
+        base = self.session.node(node_id or self.session.active_id)
+        if base.project is None:
+            self.statusBar().showMessage("this step does not load; it cannot be varied")
+            return []
+        dialog = VariationsDialog(
+            self.inspector.field_specs(),
+            base,
+            cost=lambda projects: self.variation_cost(projects, base),
+            keys=keys,
+            palette=self.theme.palette if self.theme is not None else LIGHT,
+            parent=self,
+        )
+        if not self.run_dialog(dialog):
+            return []
+        return self.make_variations(dialog.axes(), base=base.id, name=dialog.name())
+
+    def make_variations(
+        self, axes: Sequence[Vary], *, base: str | None = None, name: str = ""
+    ) -> list[Node]:
+        """Make a variant group under ``base`` (default the active step) and queue it.
+
+        The active step does not move. More than the cap (12) asks first
+        (:attr:`ask_many`); a combination that does not validate is reported in
+        the status bar and nothing is made.
+        """
+        session = self._session()
+        try:
+            try:
+                group, nodes = make_variations(session, axes, base=base, name=name)
+            except VariantCapError as error:
+                if not self.ask_many(error.count):
+                    return []
+                group, nodes = make_variations(session, axes, base=base, name=name, confirm=True)
+        except VariantError as error:
+            self.statusBar().showMessage(str(error))
+            return []
+        if self.queue is not None:
+            self.queue.submit_group(session, group.id)
+        self._tree_changed()
+        self.statusBar().showMessage(f"{len(nodes)} variants in {group.name}", 5000)
         return nodes
 
     def show_gallery(self) -> StyleGallery | None:
@@ -1092,8 +1157,10 @@ class MainWindow(QMainWindow):
         if event.status == "progress":
             if not event.draft:
                 self.history.set_progress(event.node_id, event.message)
+                self.options.set_progress(event.node_id, event.message)
         else:
             self.history.set_progress(event.node_id, None)
+            self.options.set_progress(event.node_id, None)
         self._update_jobs_button()
         if self.export_dialog is not None and not event.draft and event.status != "progress":
             self.export_dialog.refresh()
@@ -1234,6 +1301,7 @@ class MainWindow(QMainWindow):
         """Repaint what is drawn with theme colours rather than the stylesheet."""
         self.canvas.set_palette(palette)
         self.history.set_palette(palette)
+        self.options.set_palette(palette)
         self.inspector.set_palette(palette)
         self.undo_action.setIcon(icon("undo", palette))
         self.redo_action.setIcon(icon("redo", palette))
@@ -1290,6 +1358,9 @@ class MainWindow(QMainWindow):
             menu.addAction("Cancel job", lambda: self.cancel_node(node_id))
         elif node.status in ("failed", "cancelled"):
             menu.addAction("Retry", lambda: self.retry_node(node_id))
+        menu.addAction(
+            "Try variations...", lambda: self.open_variations(node_id=node_id)
+        ).setEnabled(node.project is not None)
         exportable = node.kind in DRAWN_KINDS and node.project is not None
         menu.addAction("Export...", lambda: self.ask_export(node_id)).setEnabled(exportable)
         menu.addSeparator()
@@ -1471,6 +1542,7 @@ class MainWindow(QMainWindow):
         self._shown = None
         self._start_queue()
         self.history.set_session(session)
+        self.options.set_session(session)
         self.inspector.set_base(session.active)
         self._fill_layers()
         self._update_title()
@@ -1479,11 +1551,13 @@ class MainWindow(QMainWindow):
     def _changed(self, node_id: str) -> None:
         """One node's details changed: show it, save."""
         self.history.update_node(node_id)
+        self.options.refresh()
         self.autosave()
 
     def _tree_changed(self) -> None:
         """Nodes were added or removed: rebuild the tree, show the active node, save."""
         self.history.refresh()
+        self.options.refresh()
         self.show_node(self._session().active_id)
         self.autosave()
 
