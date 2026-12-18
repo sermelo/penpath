@@ -145,6 +145,69 @@ def _draw_caption(
         draw.text((x0 + 2, y0 + 1 + index * line_step), fitted, font=font, fill=_CAPTION_COLOR)
 
 
+def render_picture_sheet(
+    pictures: Sequence[tuple[Image.Image, Sequence[str]]],
+    *,
+    columns: int = 4,
+    tile_px: int = 400,
+) -> Image.Image:
+    """Lay finished pictures (e.g. drawings' previews) on a sheet, each with a caption.
+
+    Same look as :func:`render_contact_sheet`; every picture is fitted into a
+    ``tile_px`` square (aspect kept, centred on white) under up to three
+    caption lines.
+
+    Raises
+    ------
+    ValueError
+        If ``pictures`` is empty or ``columns``/``tile_px`` is not positive.
+    """
+    if not pictures:
+        raise ValueError("pictures must not be empty")
+    if columns <= 0 or tile_px <= 0:
+        raise ValueError("columns and tile_px must be positive")
+    columns = min(columns, len(pictures))
+    font_size = max(12, tile_px // 25)
+    font = ImageFont.load_default(size=font_size)
+    lines = max(len(caption) for _picture, caption in pictures)
+    caption_px = max(24, min(lines, 3) * (font_size + 2) + 4)
+    cell_w = tile_px + 2 * _BORDER_PX
+    cell_h = caption_px + tile_px + 2 * _BORDER_PX
+    rows = ceil(len(pictures) / columns)
+    sheet = Image.new(
+        "RGB",
+        (
+            2 * _MARGIN_PX + columns * cell_w + (columns - 1) * _GAP_PX,
+            2 * _MARGIN_PX + rows * cell_h + (rows - 1) * _GAP_PX,
+        ),
+        _SHEET_COLOR,
+    )
+    draw = ImageDraw.Draw(sheet)
+    for index, (picture, caption) in enumerate(pictures):
+        column, row = index % columns, index // columns
+        x0 = _MARGIN_PX + column * (cell_w + _GAP_PX)
+        y0 = _MARGIN_PX + row * (cell_h + _GAP_PX)
+        paper_x, paper_y = x0 + _BORDER_PX, y0 + caption_px + _BORDER_PX
+        _draw_tile_frame(draw, x0, y0, paper_x, paper_y, tile_px, tile_px, caption_px, cell_w)
+        for line_index, line in enumerate(list(caption)[:3]):
+            fitted = _fit_text(draw, line, font, cell_w - 4)
+            draw.text(
+                (x0 + 2, y0 + 1 + line_index * (font_size + 2)),
+                fitted,
+                font=font,
+                fill=_CAPTION_COLOR,
+            )
+        paper = Image.new("RGB", (tile_px, tile_px), "#FFFFFF")
+        fitted_picture = picture.convert("RGB")
+        fitted_picture.thumbnail((tile_px, tile_px), Image.Resampling.LANCZOS)
+        paper.paste(
+            fitted_picture,
+            ((tile_px - fitted_picture.width) // 2, (tile_px - fitted_picture.height) // 2),
+        )
+        sheet.paste(paper, (paper_x, paper_y))
+    return sheet
+
+
 def render_contact_sheet(
     image: Image.Image,
     entries: Sequence[ContactSheetEntry],
@@ -321,4 +384,5 @@ __all__ = [
     "ContactSheetEntry",
     "ContactSheetResult",
     "render_contact_sheet",
+    "render_picture_sheet",
 ]

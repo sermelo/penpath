@@ -860,6 +860,21 @@ and computing drawings come in later releases (#237).
   or draft took), with an optional group name. **Make variants** adds them as one
   group under that step and draws them in the background; the step you are on does
   not change, and more than 12 asks first.
+- **Compare** (View > Compare, Ctrl+K, the toolbar, or **Compare group...** on a
+  variant's right-click menu): a grid of a group's variants, the pinned steps or
+  every drawing. Each tile shows its drawing (zoom with the slider or the wheel,
+  the same on every tile, and dragging one scrolls them all), and once its full
+  drawing is made: ink, plot time (with the machine chosen last in Export), lifts
+  and strokes. **Score likeness** works out how much each drawing looks like the
+  photo, in the background (slow; kept with the drawing). Sort by any of them.
+  Per tile: Focus, Pin, Export, Vary, Delete, and Cancel or Retry while it is
+  queued or has failed; a result from an older penpath says so. Tick tiles for
+  **Compare two** (a divider to drag across the pair, or Flicker between them),
+  **Export selected...** (a folder, a name pattern with `{n}`, `{label}`, `{id}`,
+  `{group}`, `{pfm}`, default `{n:02d}_{label}`, and the formats; every name is
+  checked before anything is written) or **Contact sheet...** (a PNG of the ticked
+  tiles, or all, with their numbers). **Resolve group...** keeps the group's
+  pinned steps and deletes the others, after asking.
 - **Options** (bottom dock): the variants of every group not yet resolved, one
   section per group, then the pinned steps, as thumbnails with label and status
   (running stage, failed). Click one to show it; right-click for the step menu.

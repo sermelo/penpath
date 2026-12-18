@@ -71,6 +71,7 @@ from penpath.core.session.recovery import (
 from penpath.core.session.store import LoadedSession, SnapshotProblem, copy_session
 from penpath.core.session.variants import VariantCapError, with_values
 from penpath.gui.canvas import PreviewCanvas
+from penpath.gui.compare import CompareView
 from penpath.gui.export import PROFILE_KEY, ExportDialog, PlotNumbersLabel, saved_profile
 from penpath.gui.fields import step_label
 from penpath.gui.gallery import GALLERY_PREFIX, StyleGallery
@@ -238,6 +239,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.plot_numbers)
         self.export_dialog: ExportDialog | None = None
         self.gallery: StyleGallery | None = None
+        self.compare: CompareView | None = None
         self.ask_many: Callable[[int], bool] = self._ask_many
         """Asks whether to make more variants than the cap (12) at once."""
         self.resize(1200, 800)
@@ -837,6 +839,45 @@ class MainWindow(QMainWindow):
         self._tree_changed()
         return deleted
 
+    def resolve_group(self, group_id: str) -> list[str]:
+        """Resolve a variant group: keep its pinned steps, delete the others (no question).
+
+        Returns the deleted ids. The deleted steps' jobs are cancelled and
+        their cache entries freed.
+
+        Raises
+        ------
+        SessionError
+            If a branch to delete holds members of another open group.
+        """
+        session = self._session()
+        if self.queue is not None:
+            for node in session.members(group_id):
+                if not node.pinned:
+                    self.queue.cancel(node.id, session)
+        deleted = session.resolve_group(group_id)
+        if self.queue is not None:
+            self.queue.cache.forget_nodes(deleted)
+        self._tree_changed()
+        return deleted
+
+    def show_compare(self, source: str | None = None) -> CompareView | None:
+        """Open the compare view (one at a time) on ``group:ID``, ``pinned`` or ``all``."""
+        if self.session is None:
+            self.statusBar().showMessage("Open a photo first")
+            return None
+        if self.compare is None:
+            self.compare = CompareView(self)
+            self.compare.finished.connect(self._compare_closed)
+        if source is not None:
+            self.compare.show_source(source)
+        self.compare.show()
+        self.compare.raise_()
+        return self.compare
+
+    def _compare_closed(self) -> None:
+        self.compare = None
+
     def cancel_node(self, node_id: str) -> None:
         """Cancel a node's jobs and those of the nodes below it."""
         if self.queue is not None and self.session is not None:
@@ -958,6 +999,8 @@ class MainWindow(QMainWindow):
         if event.node_id == DRAFT_ID:
             self._draft_event(event)
             return
+        if self.compare is not None and not event.draft:
+            self.compare.job_event(event)
         if event.node_id.startswith(GALLERY_PREFIX):
             if self.gallery is not None:
                 self.gallery.job_event(event)
@@ -1003,6 +1046,22 @@ class MainWindow(QMainWindow):
         self.plot_numbers.show_svg(svg, saved_profile(), draft=draft)
         self.statusBar().showMessage("draft" if draft else "", 2000)
         self._fill_layers()
+
+    def picture_of(self, node: Node) -> tuple[Path | None, str | None]:
+        """Return the best picture of a step and, for an older penpath's result, its version.
+
+        The full drawing's preview, else its draft's, else one made by an
+        older penpath (with that version), else the step's photo.
+        """
+        if self.queue is not None and node.kind in DRAWN_KINDS and node.project is not None:
+            for draft in (False, True):
+                output = self.queue.result(node, draft=draft)
+                if output is not None:
+                    return output.preview, None
+            older = self.queue.older_result(node)
+            if older is not None:
+                return older[0].preview, older[1]
+        return (node.project.image.path if node.project is not None else None), None
 
     def _preview_of(self, node: Node) -> Path | None:
         """Return a node's preview image, if the queue has made it."""
@@ -1066,6 +1125,9 @@ class MainWindow(QMainWindow):
         self._action(view, "&Actual size", self.canvas.actual_size, "Ctrl+1")
         view.addSeparator()
         self.gallery_action = self._action(view, "Style &gallery...", self.show_gallery, "Ctrl+G")
+        self.compare_action = self._action(
+            view, "&Compare...", partial(self.show_compare, None), "Ctrl+K"
+        )
         view.addSeparator()
         view.addAction(self.travel_action)
         view.addMenu(self.layers_menu)
@@ -1096,6 +1158,7 @@ class MainWindow(QMainWindow):
         toolbar.addSeparator()
         toolbar.addAction(self.export_action)
         toolbar.addAction(self.gallery_action)
+        toolbar.addAction(self.compare_action)
         toolbar.addSeparator()
         toolbar.addWidget(self.jobs_button)
         self.addToolBar(toolbar)
@@ -1172,6 +1235,9 @@ class MainWindow(QMainWindow):
         menu.addAction(
             "Try variations...", lambda: self.open_variations(node_id=node_id)
         ).setEnabled(node.project is not None)
+        if node.group is not None:
+            group_id = node.group
+            menu.addAction("Compare group...", lambda: self.show_compare(f"group:{group_id}"))
         exportable = node.kind in DRAWN_KINDS and node.project is not None
         menu.addAction("Export...", lambda: self.ask_export(node_id)).setEnabled(exportable)
         menu.addSeparator()
@@ -1183,7 +1249,7 @@ class MainWindow(QMainWindow):
         count = len(self._session().delete_plan(node_id))
         delete = menu.addAction(
             f"Delete branch ({count} step{'s' if count != 1 else ''})...",
-            lambda: self._ask_delete(node_id),
+            lambda: self.ask_delete(node_id),
         )
         delete.setEnabled(node.parent is not None)
         return menu
@@ -1297,7 +1363,8 @@ class MainWindow(QMainWindow):
         if ok:
             self._try(lambda: self.edit_as_branch(node_id, parse_values(text)))
 
-    def _ask_delete(self, node_id: str) -> None:
+    def ask_delete(self, node_id: str) -> None:
+        """Ask, then delete a step and its branch."""
         count = len(self._session().delete_plan(node_id))
         answer = QMessageBox.question(
             self,
@@ -1369,6 +1436,9 @@ class MainWindow(QMainWindow):
         """Nodes were added or removed: rebuild the tree, show the active node, save."""
         self.history.refresh()
         self.options.refresh()
+        if self.compare is not None:
+            self.compare.fill_sources()
+            self.compare.refresh()
         self.show_node(self._session().active_id)
         self.autosave()
 

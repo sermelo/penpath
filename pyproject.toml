@@ -177,6 +177,7 @@ ignore_names = [
     # Qt calls these overrides (penpath.gui).
     "closeEvent",
     "wheelEvent",
+    "paintEvent",
     "image_size",
     # Public API of penpath.gui.theme, used by tests and later GUI tickets.
     "is_dark",
