@@ -19,6 +19,13 @@ from penpath.core.session.cache import (
     recolour,
     stage_keys,
 )
+from penpath.core.session.jobs import (
+    JobEvent,
+    JobOutput,
+    JobQueue,
+    apply_event,
+    big_models,
+)
 from penpath.core.session.replay import (
     Replayed,
     ReplayError,
@@ -76,6 +83,9 @@ __all__ = [
     "CacheError",
     "Change",
     "Group",
+    "JobEvent",
+    "JobOutput",
+    "JobQueue",
     "LoadedSession",
     "Node",
     "NodeStatus",
@@ -96,7 +106,9 @@ __all__ = [
     "VariantPlan",
     "Vary",
     "apply_chains",
+    "apply_event",
     "apply_variants",
+    "big_models",
     "convert_command",
     "copy_steps",
     "create_session",
