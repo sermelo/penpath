@@ -32,6 +32,7 @@ from scipy import ndimage  # type: ignore[import-untyped]
 from shapely import LineString
 from skimage import measure
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.feature_lines import (
     drop_busy,
@@ -209,6 +210,7 @@ def shape_paths(
     min_open = 3.0 * settings.line_min * grid
     paths: list[NDArray[np.float64]] = []
     for level in settings.shape_levels:
+        check_cancelled()
         for raw in measure.find_contours(soft, level):  # type: ignore[no-untyped-call]
             contour = np.asarray(raw, dtype=np.float64)
             if len(contour) < 3:
@@ -273,6 +275,7 @@ def depth_contour_paths(
     shortest = _DEPTH_MIN_MM * grid
     paths: list[NDArray[np.float64]] = []
     for level in np.arange(1, settings.depth_levels + 1) * step:
+        check_cancelled()
         for raw in measure.find_contours(masked, level):  # type: ignore[no-untyped-call]
             contour = np.asarray(raw, dtype=np.float64)
             index = np.round(contour).astype(int)

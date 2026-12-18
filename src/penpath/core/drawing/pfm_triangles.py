@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from scipy.spatial import Delaunay  # type: ignore[import-untyped]
 from shapely import LineString
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.pfm_tsp import stipple_points
 
@@ -137,6 +138,7 @@ def chain_edges(points: NDArray[np.float64], edges: NDArray[np.int64]) -> list[l
     paths: list[list[int]] = []
     for queue in (odd, pending):
         for start in queue:
+            check_cancelled()
             while neighbours[start] and (queue is pending or len(neighbours[start]) % 2 == 1):
                 path = [start]
                 here = min(neighbours[start])

@@ -47,6 +47,7 @@ from pydantic import BaseModel, Field
 from scipy import ndimage  # type: ignore[import-untyped]
 from shapely import LineString, MultiLineString, clip_by_rect
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 
 if TYPE_CHECKING:
@@ -455,6 +456,7 @@ def raise_strokes(
     frame = horizons.frame
     pieces: list[list[tuple[float, float]]] = []
     for stroke in strokes:
+        check_cancelled()
         xy = _densify(np.asarray(stroke.coords, dtype=np.float64), 1.0)
         s, t = frame.to_frame(xy)
         height = ndimage.map_coordinates(field, [xy[:, 1], xy[:, 0]], order=1, mode="nearest")

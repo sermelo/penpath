@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from shapely import LineString
 from skimage.filters import gaussian
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.flow_field import (
     OrientationField,
@@ -355,6 +356,7 @@ def trace_families(
     families = len(family_angles)
     strokes: list[LineString] = []
     for index, angle in enumerate(family_angles):
+        check_cancelled()
         family_px = np.where(count > index, spacing_px, 0.0)
         active = np.flatnonzero(family_px.ravel() > 0.0)
         if active.size == 0:

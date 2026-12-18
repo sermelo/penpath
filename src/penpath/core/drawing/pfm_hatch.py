@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, field_validator
 from shapely import LineString
 from shapely.geometry import box
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 
 if TYPE_CHECKING:
@@ -348,6 +349,7 @@ def hatch_strokes(  # ruff: ignore[complex-structure]  # existing; split when ne
         line_index = 0
         offset = -radius
         while offset <= radius + _EPS:
+            check_cancelled()
             wobble = rng.uniform(-jitter_px, jitter_px) if jitter_px > 0.0 else 0.0
             origin_x = centre_x + normal_x * (offset + wobble)
             origin_y = centre_y + normal_y * (offset + wobble)

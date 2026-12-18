@@ -22,6 +22,8 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, Field, field_validator
 from shapely import LineString
 
+from penpath.core.cancel import check_cancelled
+
 if TYPE_CHECKING:
     from PIL import Image
 
@@ -935,6 +937,7 @@ def _run_engine_loop(state: _EngineState) -> list[LineString]:
     lines: list[LineString] = []
     fails = 0
     while len(lines) < state.max_strokes and fails < _MAX_FAILS:
+        check_cancelled()
         stop, lum_progress, canvas_avg = _stroke_progress(state)
         if stop:
             break

@@ -24,6 +24,7 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from penpath.core import paths
+from penpath.core.cancel import check_cancelled
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -199,6 +200,7 @@ def _tiled(session: Any, image: Image.Image) -> NDArray[np.float64]:
     weights = np.zeros((height, width))
     for row in range(grid):
         for col in range(grid):
+            check_cancelled()
             x0 = round(col * tile_w * (1 - _TILE_OVERLAP))
             y0 = round(row * tile_h * (1 - _TILE_OVERLAP))
             x1, y1 = min(width, round(x0 + tile_w)), min(height, round(y0 + tile_h))

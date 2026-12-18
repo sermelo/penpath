@@ -22,6 +22,7 @@ from PIL import Image
 from pydantic import BaseModel
 from shapely import LineString
 
+from penpath.core.cancel import Cancelled, cancel_scope, check_cancelled, is_cancelled
 from penpath.core.coverage import (
     calibrate_darkness_scale,
     cap_coverage,
@@ -98,6 +99,15 @@ class Reporter(Protocol):
         """Update the number of stages once optional stages are known."""
         ...
 
+    def cancelled(self) -> bool:
+        """Return True to stop the conversion (polled often: keep it cheap).
+
+        The pipeline then raises :class:`~penpath.core.cancel.Cancelled` at
+        the next stage boundary or loop check and writes no output. A
+        reporter without this method never cancels.
+        """
+        ...
+
 
 class _NullReporter:
     """Reporter that discards every message."""
@@ -113,6 +123,44 @@ class _NullReporter:
 
     def set_total_stages(self, total: int) -> None:
         """Discard a stage count."""
+
+    def cancelled(self) -> bool:
+        """Never cancel."""
+        return False
+
+
+class _CheckedReporter:
+    """Reporter wrapper that stops the run at stage boundaries when cancelled.
+
+    ``start`` checks before a stage begins and ``finish`` after it ends, so a
+    stop requested during a stage takes effect as soon as that stage's loops
+    poll it or, at the latest, when the stage finishes.
+    """
+
+    def __init__(self, inner: Reporter) -> None:
+        self._inner = inner
+
+    def start(self, name: str) -> None:
+        """Check for a stop, then begin a stage."""
+        check_cancelled()
+        self._inner.start(name)
+
+    def finish(self) -> None:
+        """Finish a stage, then check for a stop."""
+        self._inner.finish()
+        check_cancelled()
+
+    def message(self, text: str, *, markup: bool = True, style: str | None = None) -> None:
+        """Pass a message on."""
+        self._inner.message(text, markup=markup, style=style)
+
+    def set_total_stages(self, total: int) -> None:
+        """Pass the stage count on."""
+        self._inner.set_total_stages(total)
+
+    def cancelled(self) -> bool:
+        """Ask the wrapped reporter."""
+        return is_cancelled()
 
 
 _NULL_REPORTER = _NullReporter()
@@ -185,8 +233,21 @@ class Drawing:
         -------
         Path
             The output path written.
+
+        Raises
+        ------
+        Cancelled
+            If the reporter's ``cancelled()`` returned True. The SVG is then
+            not written (an existing file at ``path`` is left as it was).
         """
-        output_path = Path(path)
+        with cancel_scope(reporter):
+            return self._to_svg(Path(path), use_vpype, vpype_path, reporter)
+
+    def _to_svg(
+        self, output_path: Path, use_vpype: bool, vpype_path: str, reporter: Reporter | None
+    ) -> Path:
+        """Write the SVG; :meth:`to_svg` sets up cancellation around it."""
+        check_cancelled()
         text_by_pen = self._aligned_text()
         if not any(self.strokes_by_pen) and not any(text_by_pen):
             write_penpath_svg(
@@ -200,7 +261,7 @@ class Drawing:
             )
             return output_path
 
-        report = reporter if reporter is not None else _NULL_REPORTER
+        report = _CheckedReporter(reporter if reporter is not None else _NULL_REPORTER)
         report.start("Exporting SVG")
         if use_vpype and any(self.strokes_by_pen):
             try:
@@ -213,6 +274,7 @@ class Drawing:
                     self.working_size_px,
                     self.clip_rect,
                 )
+                check_cancelled()
                 write_penpath_svg(
                     [
                         [LineString(stroke.polyline) for stroke in strokes] + list(extra)
@@ -290,6 +352,9 @@ def _draw_with(
     outline_method: Literal["canny", "fdog"] = "canny",
 ) -> list[LineString]:
     """Run one PFM (with its style) on ``image``; used as a bound draw function."""
+    # Coverage calibration and tone feedback call this several times per pen,
+    # so checking here also stops between those passes.
+    check_cancelled()
     return draw_styled_lines(image, pfm_fn, settings, style, kwargs, outline_method)  # type: ignore[arg-type]
 
 
@@ -1145,16 +1210,18 @@ def _optimize_lines(
 ) -> list[list[LineString]]:
     """Optimize geometry per pen; never merge or sort across pens."""
     report.start("Optimizing geometry")
-    strokes_by_pen = [
-        optimize(
-            lines,
-            paper,
-            simplify_tol_mm=0.1,
-            merge_angle_deg=5.0,
-            merge_dist_mm=0.5,
+    strokes_by_pen = []
+    for lines in lines_by_pen:
+        check_cancelled()
+        strokes_by_pen.append(
+            optimize(
+                lines,
+                paper,
+                simplify_tol_mm=0.1,
+                merge_angle_deg=5.0,
+                merge_dist_mm=0.5,
+            )
         )
-        for lines in lines_by_pen
-    ]
     report.finish()
     return strokes_by_pen
 
@@ -1283,9 +1350,15 @@ def prepare_images(
     -------
     PreparedImages
         The working photo, the filters' colour input and one image per pen.
+
+    Raises
+    ------
+    Cancelled
+        If the reporter's ``cancelled()`` returned True; nothing is returned.
     """
-    report = reporter if reporter is not None else _NULL_REPORTER
-    return _prepare(project, report, max_resolution_px, no_downscale).images
+    report = _CheckedReporter(reporter if reporter is not None else _NULL_REPORTER)
+    with cancel_scope(reporter):
+        return _prepare(project, report, max_resolution_px, no_downscale).images
 
 
 def draw_project(
@@ -1318,8 +1391,21 @@ def draw_project(
     -------
     Drawing
         The optimised strokes, pens and placement needed to write the SVG.
+
+    Raises
+    ------
+    Cancelled
+        If the reporter's ``cancelled()`` returned True; nothing is returned.
     """
-    report = reporter if reporter is not None else _NULL_REPORTER
+    report = _CheckedReporter(reporter if reporter is not None else _NULL_REPORTER)
+    with cancel_scope(reporter):
+        return _draw_project(project, report, max_resolution_px, no_downscale)
+
+
+def _draw_project(
+    project: Project, report: Reporter, max_resolution_px: int | None, no_downscale: bool
+) -> Drawing:
+    """Run the pipeline; :func:`draw_project` sets up cancellation around it."""
     prepared = _prepare(project, report, max_resolution_px, no_downscale)
     project, setup, flags = prepared.project, prepared.setup, prepared.flags
     pens = project.palette
@@ -1557,4 +1643,11 @@ def _knockout_text(
     ]
 
 
-__all__ = ["Drawing", "PreparedImages", "Reporter", "draw_project", "prepare_images"]
+__all__ = [
+    "Cancelled",
+    "Drawing",
+    "PreparedImages",
+    "Reporter",
+    "draw_project",
+    "prepare_images",
+]

@@ -13,9 +13,10 @@ from penpath.api import (
     gcode,
     preview,
 )
-from penpath.core import Drawing, PreparedImages, apply_filters, prepare_images
+from penpath.core import Cancelled, Drawing, PreparedImages, apply_filters, prepare_images
 
 __all__ = [
+    "Cancelled",
     "Drawing",
     "EvaluationResult",
     "GcodeResult",

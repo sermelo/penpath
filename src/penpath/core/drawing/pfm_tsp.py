@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from scipy.spatial import cKDTree  # type: ignore[import-untyped]
 from shapely import LineString
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 
 if TYPE_CHECKING:
@@ -108,6 +109,7 @@ def stipple_points(
     )
     pixel_w = flat[inked]
     for _ in range(iterations):
+        check_cancelled()
         _, owner = cKDTree(points).query(pixel_xy, k=1, workers=1)
         mass = np.bincount(owner, weights=pixel_w, minlength=count)
         sum_x = np.bincount(owner, weights=pixel_w * pixel_xy[:, 0], minlength=count)
@@ -165,6 +167,7 @@ def _two_opt(  # ruff: ignore[complex-structure]  # existing; split when next ch
         return math.hypot(xs[a] - xs[b], ys[a] - ys[b])
 
     for _ in range(passes):
+        check_cancelled()
         improved = False
         for i in range(count):
             a = tour[i]

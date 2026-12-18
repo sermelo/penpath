@@ -19,6 +19,7 @@ from shapely import LineString
 from shapely.geometry import box
 from skimage.filters import gaussian
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 
 if TYPE_CHECKING:
@@ -154,6 +155,7 @@ def squiggle_strokes(
     offsets = np.arange(-reach / 2.0 + spacing_px / 2.0, reach / 2.0, spacing_px)
     row_index = 0
     for offset in offsets.tolist():
+        check_cancelled()
         ox, oy = cx + nx * offset, cy + ny * offset
         base = LineString([(ox - ux * reach, oy - uy * reach), (ox + ux * reach, oy + uy * reach)])
         clipped = base.intersection(frame)

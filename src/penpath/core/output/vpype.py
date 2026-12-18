@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from shapely import LineString
 
+from penpath.core.cancel import Cancelled, check_cancelled, is_cancelled
 from penpath.core.output.svg import (
     MM_PER_INCH,
     SVG_DPI,
@@ -121,6 +122,35 @@ def _to_vpype_units(geometries: Iterable[LineString]) -> list[LineString]:
     return transformed
 
 
+_POLL_SECONDS = 0.2
+"""How often a running vpype call checks whether the conversion was cancelled."""
+
+
+def _run_cancellable(cmd: list[str]) -> bytes:
+    """Run ``cmd`` and return its stdout; kill it if the conversion is cancelled.
+
+    Raises
+    ------
+    subprocess.CalledProcessError
+        If the command exits with a non-zero status.
+    Cancelled
+        If the conversion is cancelled while the command runs.
+    """
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+        while True:
+            try:
+                stdout, stderr = proc.communicate(timeout=_POLL_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                if is_cancelled():
+                    proc.kill()
+                    proc.communicate()
+                    raise Cancelled from None
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, cmd, stdout, stderr)
+    return stdout
+
+
 def _optimise_one_pen(
     geometries: Sequence[LineString],
     paper: Paper,
@@ -161,12 +191,7 @@ def _optimise_one_pen(
         cmd.extend(["--format", "SVG", "-"])
 
         try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=False,
-                check=True,
-            )
+            stdout = _run_cancellable(cmd)
         except FileNotFoundError as e:
             raise FileNotFoundError(
                 f"vpype executable not found at '{vpype_path}'. "
@@ -177,7 +202,7 @@ def _optimise_one_pen(
             raise RuntimeError(f"vpype command failed (exit code {e.returncode}): {stderr}") from e
 
         svg_path = Path(tmp_dir) / "optimised.svg"
-        svg_path.write_bytes(result.stdout)
+        svg_path.write_bytes(stdout)
         return parse_svg_strokes(svg_path)
 
 
@@ -231,6 +256,8 @@ def optimize_with_vpype(
         If vpype executable is not found.
     RuntimeError
         If a vpype command fails.
+    Cancelled
+        If the conversion is cancelled; a running vpype is killed.
     ValueError
         If the pen/geometry counts disagree, a placement is given without
         the image size, or no valid geometry is supplied.
@@ -255,6 +282,7 @@ def optimize_with_vpype(
     clip = _as_placement(clip_rect) if clip_rect is not None else None
     optimized: list[list[PenStroke]] = []
     for lines in valid_by_pen:
+        check_cancelled()
         if not lines:
             optimized.append([])
             continue

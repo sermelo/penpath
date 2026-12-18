@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from PIL import Image
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.image.depth_model import ModelError, ModelFile, model_path, onnx_session
 
 if TYPE_CHECKING:
@@ -56,6 +57,7 @@ def _run_tiled(session: Any, rgb: Image.Image) -> Image.Image:
     name = session.get_inputs()[0].name
     for top in range(0, height, step):
         for left in range(0, width, step):
+            check_cancelled()
             y0, x0 = max(top - _OVERLAP, 0), max(left - _OVERLAP, 0)
             y1, x1 = min(top + step + _OVERLAP, height), min(left + step + _OVERLAP, width)
             result = np.asarray(session.run(None, {name: pixels[:, :, y0:y1, x0:x1]})[0])[0]
