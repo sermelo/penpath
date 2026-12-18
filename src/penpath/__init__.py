@@ -13,15 +13,18 @@ from penpath.api import (
     gcode,
     preview,
 )
-from penpath.core import Drawing
+from penpath.core import Drawing, PreparedImages, apply_filters, prepare_images
 
 __all__ = [
     "Drawing",
     "EvaluationResult",
     "GcodeResult",
+    "PreparedImages",
+    "apply_filters",
     "convert",
     "evaluate",
     "gcode",
     "main",
+    "prepare_images",
     "preview",
 ]

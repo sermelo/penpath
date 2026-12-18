@@ -5,7 +5,13 @@ from penpath.core.contact_sheet import (
     ContactSheetResult,
     render_contact_sheet,
 )
-from penpath.core.convert import Drawing, Reporter, draw_project
+from penpath.core.convert import (
+    Drawing,
+    PreparedImages,
+    Reporter,
+    draw_project,
+    prepare_images,
+)
 from penpath.core.drawing import (
     PALETTE_ANGLE_STEP_DEG,
     PIXEL_SETTING_FIELDS,
@@ -90,6 +96,7 @@ from penpath.core.image import (
     VignetteMode,
     WorkingResolution,
     adapt_saturation,
+    apply_filters,
     apply_working_resolution,
     auto_equalize,
     background_mask,
@@ -323,6 +330,7 @@ __all__ = [
     "PenStroke",
     "PlacementName",
     "PointOutsideBedError",
+    "PreparedImages",
     "PreviewError",
     "PreviewResult",
     "ProfileError",
@@ -350,6 +358,7 @@ __all__ = [
     "VignetteMode",
     "WorkingResolution",
     "adapt_saturation",
+    "apply_filters",
     "apply_working_resolution",
     "auto_equalize",
     "background_mask",
@@ -430,6 +439,7 @@ __all__ = [
     "plan_working_resolution",
     "posterize",
     "prepare_for_comparison",
+    "prepare_images",
     "preview",
     "profile_template",
     "regions_strokes",
