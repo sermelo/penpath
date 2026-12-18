@@ -770,8 +770,21 @@ and computing drawings come in later releases (#237).
 - **View**: zoom in/out (also the mouse wheel, at the cursor), Fit, Actual size;
   drag to pan; Show travel (pen-up moves as thin grey lines); Layers (show or hide
   each pen layer of a drawing); the History, Inspector and Options docks.
-- **History** dock: the session's steps as a tree; selecting one makes it the
-  active step and shows its picture.
+- **History** dock: the session's steps as a tree with their status (queued,
+  running with its stage, ready, failed or cancelled with the reason on hover,
+  stale), a star on pinned steps and a colour per variant group; hovering shows a
+  thumbnail and what the step changed. Clicking a step makes it active (above the
+  tree, a breadcrumb links back to every step on its path). A drawing step is
+  computed in the background, a quick draft first, then the full result, and
+  shown as each arrives; results are kept in the session's `cache/`.
+- Right-click a step: Rename, Note, Pin/Unpin, Cancel job or Retry, Edit as new
+  branch (type `key = value` lines; the later steps are replayed onto the new
+  branch), Disable step (replays the later steps without it), Delete branch
+  (asks first, shows how many steps go; pinned steps and open variant groups
+  need a second confirmation).
+- **Edit**: Undo goes to the parent step (Ctrl+Z), Redo back down (Ctrl+Shift+Z).
+- **Jobs** (toolbar): running and queued jobs with Cancel; failed or cancelled
+  steps with Retry and Details.
 
 ```bash
 penpath gui                     # empty window
