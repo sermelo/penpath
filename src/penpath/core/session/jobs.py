@@ -302,6 +302,77 @@ def render_job(request: JobRequest, reporter: Any) -> dict[str, str]:
     return files
 
 
+def compute_now(
+    node: Node, cache: StageCache, *, use_vpype: bool = True, reporter: Any = None
+) -> JobOutput:
+    """Make a node's full result in this process and store it in the cache (no queue).
+
+    For the CLI (``penpath session export``): the result lands under the same
+    stage keys a :class:`JobQueue` with the same ``use_vpype`` uses, so the GUI
+    finds it later. A result already cached is returned at once.
+
+    Parameters
+    ----------
+    node : Node
+        The node; its snapshot must be valid.
+    cache : StageCache
+        The session's stage cache. Don't run a queue on it at the same time.
+    use_vpype : bool, optional
+        Optimise the SVG with vpype (as the GUI's queue does by default).
+    reporter : Any, optional
+        Progress reporter (``start``/``finish``/``message``/``set_total_stages``).
+
+    Raises
+    ------
+    SessionError
+        If the node's snapshot did not validate.
+    CacheError
+        If the stage keys cannot be made (a missing photo).
+    """
+    from penpath.core.convert import _NullReporter
+
+    project = node.draft()
+    keys = stage_keys(project, max_resolution_px=None, draft=False, use_vpype=use_vpype)
+    svg = cache.get(keys.svg, node=node.id)
+    preview = cache.get(_preview_key(keys), node=node.id)
+    if svg is not None and preview is not None:
+        return JobOutput(svg, preview, cache.path(keys.drawing))
+    drawing = cache.path(keys.drawing)
+    single = len(project.palette) == 1 and not project.background_pen and not project.colour_pens
+    work = cache.folder / ".work" / f"now-{os.getpid()}-{node.id}"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    try:
+        request = JobRequest(
+            0,
+            node.id,
+            project,
+            False,
+            keys,
+            str(work),
+            use_vpype,
+            str(drawing) if drawing is not None and single else None,
+        )
+        files = render_job(request, _Cancellable(reporter or _NullReporter()))
+        return _store_files(cache, keys, node.id, False, files)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+class _Cancellable:
+    """Give a reporter without ``cancelled`` one that never cancels."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def cancelled(self) -> bool:
+        check = getattr(self._inner, "cancelled", None)
+        return bool(check()) if check is not None else False
+
+
 class _WorkerReporter:
     """Reporter inside a worker: stages go to the queue, ``cancelled`` reads the shared flag."""
 
@@ -844,29 +915,7 @@ class JobQueue:
 
     def _store(self, job: _Job, files: dict[str, str]) -> JobOutput:
         """Move a job's files into the cache (rename: never half a file)."""
-        drawing = None
-        draft = job.draft
-        if "drawing" in files:
-            drawing = self.cache.put(
-                "drawing",
-                job.keys.drawing,
-                Path(files["drawing"]),
-                suffix=".npz",
-                node=job.node_id,
-                draft=draft,
-            )
-        svg = self.cache.put(
-            "svg", job.keys.svg, Path(files["svg"]), suffix=".svg", node=job.node_id, draft=draft
-        )
-        preview = self.cache.put(
-            "svg",
-            _preview_key(job.keys),
-            Path(files["preview"]),
-            suffix=".png",
-            node=job.node_id,
-            draft=draft,
-        )
-        return JobOutput(svg, preview, drawing or self.cache.path(job.keys.drawing))
+        return _store_files(self.cache, job.keys, job.node_id, job.draft, files)
 
     def _release(self, job: _Job) -> None:
         """Free the job's worker."""
@@ -960,6 +1009,27 @@ class JobQueue:
             self._events.put(event)
 
 
+def _store_files(
+    cache: StageCache, keys: StageKeys, node_id: str, draft: bool, files: dict[str, str]
+) -> JobOutput:
+    """Move a job's files into the cache (rename: never half a file)."""
+    drawing = None
+    if "drawing" in files:
+        drawing = cache.put(
+            "drawing",
+            keys.drawing,
+            Path(files["drawing"]),
+            suffix=".npz",
+            node=node_id,
+            draft=draft,
+        )
+    svg = cache.put("svg", keys.svg, Path(files["svg"]), suffix=".svg", node=node_id, draft=draft)
+    preview = cache.put(
+        "svg", _preview_key(keys), Path(files["preview"]), suffix=".png", node=node_id, draft=draft
+    )
+    return JobOutput(svg, preview, drawing or cache.path(keys.drawing))
+
+
 def _preview_key(keys: StageKeys) -> str:
     """Cache key of the preview PNG of an SVG."""
     return f"{keys.svg}-preview"
@@ -1000,6 +1070,7 @@ __all__ = [
     "apply_event",
     "available_memory",
     "big_models",
+    "compute_now",
     "default_workers",
     "drawing_bytes",
     "drawing_from_bytes",

@@ -20,7 +20,7 @@ import annotated_types
 from pydantic import BaseModel
 
 from penpath.core.drawing.settings_help import field_help
-from penpath.core.session.tree import StepKind
+from penpath.core.session.variants import short_value, step_kind, step_label
 
 FieldKind = Literal["float", "int", "bool", "choice", "colour", "seed", "text", "floats"]
 
@@ -282,39 +282,6 @@ def format_floats(values: object) -> str:
 
 
 # -- steps ----------------------------------------------------------------------------------
-
-
-def step_kind(keys: Iterable[str]) -> StepKind:
-    """Return the kind of step an edit makes: ``image``, ``finish`` (text only) or ``draw``."""
-    keys = list(keys)
-    if keys and all(k.split(".", 1)[0] == "image" for k in keys):
-        return "image"
-    if keys and all(k.split(".", 1)[0] == "text" for k in keys):
-        return "finish"
-    return "draw"
-
-
-def short_value(value: object) -> str:
-    """Return a value as it reads in a step label (lists counted, floats trimmed)."""
-    if isinstance(value, float):
-        return f"{value:g}"
-    if isinstance(value, Mapping) and "steps" in value:
-        steps = value["steps"]
-        names = [str(s.get("name")) for s in steps if s.get("enabled", True)]
-        return "+".join(names) or "no filters"
-    if isinstance(value, (list, tuple)):
-        return f"{len(value)} item{'s' if len(value) != 1 else ''}"
-    return str(value)
-
-
-def step_label(values: Mapping[str, object], *, limit: int = 2) -> str:
-    """Label a step by what it sets: ``spacing=0.8, angle=30 +2``."""
-    parts = []
-    for key, value in list(values.items())[:limit]:
-        name = "filters" if key == "image.filters" else key.rsplit(".", 1)[-1]
-        parts.append(f"{name}={short_value(value)}" if key != "pfm" else str(value))
-    more = len(values) - limit
-    return ", ".join(parts) + (f" +{more}" if more > 0 else "")
 
 
 __all__ = [
