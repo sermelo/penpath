@@ -192,7 +192,6 @@ Sketch Lines defaults unchanged.
 
 ## Non-Goals (Explicit)
 
-- GUI / preview window
 - Real-time parameter tuning
 - Plugin system (v1)
 - Cloud / batch service

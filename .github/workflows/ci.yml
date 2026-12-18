@@ -58,7 +58,7 @@ jobs:
           enable-cache: true
 
       - name: Sync dependencies
-        run: uv sync --extra dev
+        run: uv sync --extra dev --extra gui
 
       - name: Install dev dependencies
         run: uv pip install mypy types-PyYAML
@@ -118,7 +118,7 @@ jobs:
           enable-cache: true
 
       - name: Sync dependencies
-        run: uv sync --python ${{ matrix.python-version }} --extra dev --extra vpype
+        run: uv sync --python ${{ matrix.python-version }} --extra dev --extra vpype --extra gui
 
       - name: Check the Python version
         run: uv run python -c "import sys; print(sys.version); assert sys.version.startswith('${{ matrix.python-version }}.')"
@@ -133,6 +133,45 @@ jobs:
       - name: Run integration tests
         if: matrix.python-version == '3.11'
         run: uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py
+
+  gui:
+    name: GUI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Qt's EGL library
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0
+
+      - name: Sync dependencies
+        run: uv sync --python 3.13 --extra dev --extra gui
+
+      - name: Install test dependencies
+        run: uv pip install pytest pytest-qt
+
+      - name: Run GUI tests
+        run: uv run pytest tests/gui tests/unit/test_gui_extra.py -vs
+
+      - name: Start-up smoke test
+        run: uv run python -c "from penpath.gui.app import application; from penpath.gui.main_window import MainWindow; app = application(); w = MainWindow(); w.show(); app.processEvents(); w.close(); print('GUI started')"
 
   integration-gate:
     name: Integration Gate (Sketch Lines)

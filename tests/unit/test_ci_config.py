@@ -406,11 +406,24 @@ def test_nightly_command_is_documented() -> None:
         assert "bash scripts/nightly.sh" in text, name
 
 
+_QT_APT_STEP = "Install Qt's EGL library"
+"""The one allowed apt step: PySide6's wheels load libEGL, which ubuntu-latest lacks (#342)."""
+
+
 def test_workflows_do_not_install_system_packages() -> None:
-    """Dependencies come from wheels; apt steps broke on some runner images (#232)."""
+    """Dependencies come from wheels; apt steps broke on some runner images (#232).
+
+    Only the Linux GUI job may install Qt's EGL library, in its own step.
+    """
     for workflow in sorted(_WORKFLOWS_DIR.glob("*.yml")):
-        text = workflow.read_text(encoding="utf-8")
-        assert "apt-get" not in text, f"{workflow.name} installs system packages with apt-get"
+        data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        for name, job in data.get("jobs", {}).items():
+            for step in job.get("steps", []):
+                if "apt-get" not in str(step.get("run", "")):
+                    continue
+                allowed = name == "gui" and step.get("name") == _QT_APT_STEP
+                assert allowed, f"{workflow.name} job {name} installs system packages with apt-get"
+                assert step.get("if") == "runner.os == 'Linux'"
 
 
 def test_gitattributes_keeps_text_files_lf() -> None:
