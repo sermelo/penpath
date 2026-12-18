@@ -769,7 +769,8 @@ and computing drawings come in later releases (#237).
   `penpath.core.session`), Quit. Closing the window saves a session that has a folder.
 - **View**: zoom in/out (also the mouse wheel, at the cursor), Fit, Actual size;
   drag to pan; Show travel (pen-up moves as thin grey lines); Layers (show or hide
-  each pen layer of a drawing); the History, Inspector and Options docks.
+  each pen layer of a drawing); the History, Inspector and Options docks; Theme
+  (Light, Dark, or System to follow the desktop; remembered between runs).
 - **History** dock: the session's steps as a tree with their status (queued,
   running with its stage, ready, failed or cancelled with the reason on hover,
   stale), a star on pinned steps and a colour per variant group; hovering shows a

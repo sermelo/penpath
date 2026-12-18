@@ -178,6 +178,8 @@ ignore_names = [
     "closeEvent",
     "wheelEvent",
     "image_size",
+    # Public API of penpath.gui.theme, used by tests and later GUI tickets.
+    "is_dark",
     "_check_*",
     "background_color",
     "disable_step",

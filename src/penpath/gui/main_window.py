@@ -11,8 +11,9 @@ from typing import TypeVar
 
 import yaml
 from PySide6.QtCore import QObject, QPoint, Qt, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QDockWidget,
     QFileDialog,
     QInputDialog,
@@ -44,6 +45,7 @@ from penpath.core.session import (
 )
 from penpath.gui.canvas import PreviewCanvas
 from penpath.gui.history import HistoryPanel
+from penpath.gui.theme import SPACING_MD, THEMES, Palette, ThemeManager, ThemeName, icon
 
 PHOTO_FILTER = "Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;All files (*)"
 DRAWING_FILTER = "Drawings (*.svg *.gcode);;All files (*)"
@@ -54,11 +56,12 @@ T = TypeVar("T")
 
 
 def _placeholder(text: str) -> QLabel:
-    """Return a grey centred note for a dock that later tickets fill."""
+    """Return a muted centred note for a dock that later tickets fill."""
     label = QLabel(text)
     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
     label.setWordWrap(True)
-    label.setEnabled(False)
+    label.setProperty("class", "placeholder")
+    label.setContentsMargins(SPACING_MD, SPACING_MD, SPACING_MD, SPACING_MD)
     return label
 
 
@@ -105,12 +108,24 @@ class MainWindow(QMainWindow):
         Worker processes of the job queue; default ``cores - 1``.
     use_vpype : bool, optional
         Optimise full results with vpype (when it is installed).
+    theme : ThemeManager | None, optional
+        The app's look; default one made for the running application (it applies
+        the saved choice: light, dark or following the system).
     """
 
     def __init__(
-        self, parent: QWidget | None = None, *, workers: int | None = None, use_vpype: bool = True
+        self,
+        parent: QWidget | None = None,
+        *,
+        workers: int | None = None,
+        use_vpype: bool = True,
+        theme: ThemeManager | None = None,
     ) -> None:
         super().__init__(parent)
+        app = QApplication.instance()
+        if theme is None and isinstance(app, QApplication):
+            theme = app.findChild(ThemeManager) or ThemeManager(app)
+        self.theme = theme
         self.session: Session | None = None
         self.session_folder: Path | None = None
         self.queue: JobQueue | None = None
@@ -148,6 +163,9 @@ class MainWindow(QMainWindow):
         self.jobs_button.setMenu(self.jobs_menu)
         self.jobs_button.setText("Jobs")
         self._menus()
+        if self.theme is not None:
+            self.theme.changed.connect(self._apply_palette)
+            self._apply_palette(self.theme.palette)
         self.canvas.zoomChanged.connect(self._show_zoom)
         self.resize(1200, 800)
         self._update_title()
@@ -467,15 +485,47 @@ class MainWindow(QMainWindow):
         view.addSeparator()
         for dock in (self.history_dock, self.inspector_dock, self.options_dock):
             view.addAction(dock.toggleViewAction())
+        view.addSeparator()
+        self.theme_menu = view.addMenu("T&heme")
+        self.theme_actions: dict[ThemeName, QAction] = {}
+        group = QActionGroup(self)
+        for name in THEMES:
+            action = QAction(name.capitalize(), self, checkable=True)
+            action.setData(name)
+            action.triggered.connect(partial(self.set_theme, name))
+            group.addAction(action)
+            self.theme_menu.addAction(action)
+            self.theme_actions[name] = action
+        self.theme_menu.setEnabled(self.theme is not None)
+        if self.theme is not None:
+            self.theme_actions[self.theme.name].setChecked(True)
 
         toolbar = QToolBar("Main", self)
         toolbar.setObjectName("main_toolbar")
+        toolbar.setMovable(False)
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         toolbar.addAction(self.undo_action)
         toolbar.addAction(self.redo_action)
         toolbar.addSeparator()
         toolbar.addWidget(self.jobs_button)
         self.addToolBar(toolbar)
         self._fill_layers()
+
+    def set_theme(self, name: ThemeName) -> None:
+        """Switch the look: ``light``, ``dark`` or ``system`` (remembered)."""
+        if self.theme is None:
+            return
+        self.theme.apply(name)
+        self.theme_actions[name].setChecked(True)
+
+    def _apply_palette(self, palette: Palette) -> None:
+        """Repaint what is drawn with theme colours rather than the stylesheet."""
+        self.canvas.set_palette(palette)
+        self.history.set_palette(palette)
+        self.undo_action.setIcon(icon("undo", palette))
+        self.redo_action.setIcon(icon("redo", palette))
+        self.jobs_button.setIcon(icon("jobs", palette))
+        self.jobs_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
     def _action(
         self,

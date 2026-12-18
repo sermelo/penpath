@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView
 from penpath.core.image.load import load_image
 from penpath.core.preview import DEFAULT_PX_PER_MM, PreviewError, preview
 from penpath.core.svg_parse import list_svg_layers
+from penpath.gui.theme import LIGHT, Palette
 
 ZOOM_STEP = 1.25
 """Zoom factor of one wheel notch or one zoom-in/out action."""
@@ -66,7 +67,7 @@ class PreviewCanvas(QGraphicsView):
         self._item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         self._scene.addItem(self._item)
         self.setScene(self._scene)
-        self.setBackgroundBrush(QColor("#5a5a5a"))
+        self.setBackgroundBrush(QColor(LIGHT.canvas))
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
@@ -168,6 +169,10 @@ class PreviewCanvas(QGraphicsView):
             self._compose()
 
     # -- zoom and pan --------------------------------------------------------------
+
+    def set_palette(self, palette: Palette) -> None:
+        """Use a theme's canvas colour behind the paper or photo."""
+        self.setBackgroundBrush(QColor(palette.canvas))
 
     def fit(self) -> None:
         """Fit the whole picture in the view."""
