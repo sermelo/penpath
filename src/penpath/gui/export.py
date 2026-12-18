@@ -183,7 +183,6 @@ class ExportDialog(QDialog):
         self.window_ = window
         self.ask_overwrite: Callable[[Sequence[Path]], bool] = self._ask_overwrite
         """Asks whether existing files may be replaced."""
-        self.result_: ExportResult | None = None
         self._numbers: dict[tuple[str, str | None], PlotNumbers | str] = {}
         settings = QSettings()
 
@@ -360,7 +359,6 @@ class ExportDialog(QDialog):
             return None
         settings = QSettings()
         settings.setValue(FORMATS_KEY, formats)
-        self.result_ = result
         self.command_edit.setText(result.command or "")
         self.status_label.setText(
             "Written: " + ", ".join(p.name for p in result.files) + f" in {folder}"
