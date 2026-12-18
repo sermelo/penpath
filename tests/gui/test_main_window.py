@@ -61,7 +61,7 @@ def test_the_window_starts_with_its_docks_and_menus(window: MainWindow) -> None:
     }
     assert docks == {"History", "Inspector", "Options"}
     menus = [a.text() for a in window.menuBar().actions()]
-    assert menus == ["&File", "&View"]
+    assert menus == ["&File", "&Edit", "&View"]
     file_actions = [a.text() for a in window.menuBar().actions()[0].menu().actions() if a.text()]
     assert file_actions[:3] == ["&Open photo...", "Open &session...", "Open &drawing..."]
     assert window.canvas.image_size() == (0, 0)
@@ -76,7 +76,7 @@ def test_open_photo_shows_it_fitted_and_starts_an_unsaved_session(window: MainWi
     assert window.session is not None
     assert window.session_folder is None
     assert "(not saved)" in window.windowTitle()
-    assert window.history.topLevelItemCount() == 1
+    assert window.history.tree.topLevelItemCount() == 1
     rect = window.canvas.mapFromScene(window.canvas._item.boundingRect()).boundingRect()
     viewport = window.canvas.viewport().rect()
     assert rect.width() <= viewport.width() + 2
@@ -202,10 +202,10 @@ def test_a_session_tree_shows_in_history_and_selecting_a_node_checks_it_out(
     save_session(session, folder)
 
     open_path(window, folder)
-    root = window.history.topLevelItem(0)
+    root = window.history.tree.topLevelItem(0)
     assert [root.child(i).text(0) for i in range(root.childCount())] == ["stipple", "hatch"]
-    assert window.history.currentItem().text(0) == "hatch"
-    window.history.setCurrentItem(root.child(0))
+    assert window.history.tree.currentItem().text(0) == "hatch"
+    window.history.tree.setCurrentItem(root.child(0))
     assert window.session is not None
     assert window.session.active.label == "stipple"
     window.close()  # saves

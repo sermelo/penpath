@@ -1,22 +1,27 @@
-"""The main window: canvas in the middle, history / inspector / options docks, File menu."""
+"""The main window: canvas, History / Inspector / Options docks, menus and the jobs list."""
 
 from __future__ import annotations
 
+import json
+import tempfile
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import TypeVar
 
-from PySide6.QtCore import Qt
+import yaml
+from PySide6.QtCore import QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QDockWidget,
     QFileDialog,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
-    QTreeWidget,
-    QTreeWidgetItem,
+    QToolBar,
+    QToolButton,
     QWidget,
 )
 
@@ -24,18 +29,27 @@ from penpath.core.image.load import ImageLoadError
 from penpath.core.preview import PreviewError
 from penpath.core.resolve import build_project
 from penpath.core.session import (
+    JobEvent,
+    JobQueue,
+    Node,
     Session,
     SessionError,
+    StageCache,
+    apply_event,
     create_session,
+    disable_step,
+    edit_step,
     load_session,
     save_session,
 )
 from penpath.gui.canvas import PreviewCanvas
+from penpath.gui.history import HistoryPanel
 
 PHOTO_FILTER = "Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;All files (*)"
 DRAWING_FILTER = "Drawings (*.svg *.gcode);;All files (*)"
 SESSION_SUFFIX = ".penpath"
-_NODE_ROLE = Qt.ItemDataRole.UserRole
+DRAWN_KINDS = ("draw", "finish")
+"""Steps whose node has a drawing to compute (``open`` and ``image`` show a picture)."""
 T = TypeVar("T")
 
 
@@ -48,23 +62,71 @@ def _placeholder(text: str) -> QLabel:
     return label
 
 
+def parse_values(text: str) -> dict[str, object]:
+    """Parse ``key = value`` lines (values in YAML: ``0.5``, ``true``, ``[1, 2]``).
+
+    Raises
+    ------
+    SessionError
+        For a line without ``=`` or a value that is not valid YAML.
+    """
+    values: dict[str, object] = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        key, sep, raw = line.partition("=")
+        if not sep or not key.strip():
+            raise SessionError(f"line {number}: write key = value")
+        try:
+            values[key.strip()] = yaml.safe_load(raw.strip()) if raw.strip() else None
+        except yaml.YAMLError as e:
+            raise SessionError(f"line {number}: {e}") from e
+    return values
+
+
+class _Events(QObject):
+    """Carries job events from the queue's thread to the window's (queued signal)."""
+
+    arrived = Signal(object)
+
+
 class MainWindow(QMainWindow):
     """penpath's main window.
 
-    The ``open_*`` and ``save_*`` methods do the work without dialogs (tests and
-    ``penpath gui PATH`` call them); the menu actions ask for a path first and
+    The ``open_*``, ``save*`` and node methods do the work without dialogs
+    (tests and ``penpath gui PATH`` call them); the menu actions ask first and
     show errors in a message box.
+
+    Parameters
+    ----------
+    parent : QWidget | None, optional
+        Parent widget.
+    workers : int | None, optional
+        Worker processes of the job queue; default ``cores - 1``.
+    use_vpype : bool, optional
+        Optimise full results with vpype (when it is installed).
     """
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, workers: int | None = None, use_vpype: bool = True
+    ) -> None:
         super().__init__(parent)
         self.session: Session | None = None
         self.session_folder: Path | None = None
+        self.queue: JobQueue | None = None
+        self._workers = workers
+        self._use_vpype = use_vpype
+        self._temp_cache: tempfile.TemporaryDirectory[str] | None = None
+        self._shown: tuple[str, bool] | None = None
+        """The node and draft flag whose drawing the canvas shows."""
+        self._events = _Events()
+        self._events.arrived.connect(self._on_event)
         self.canvas = PreviewCanvas(self)
         self.setCentralWidget(self.canvas)
-        self.history = QTreeWidget()
-        self.history.setHeaderLabels(["Step", "Status"])
-        self.history.itemSelectionChanged.connect(self._history_selected)
+        self.history = HistoryPanel()
+        self.history.preview_of = self._preview_of
+        self.history.nodeClicked.connect(self.checkout)
+        self.history.contextRequested.connect(self._node_menu)
         self.inspector = _placeholder("Settings of the selected step will show here.")
         self.options = _placeholder("Style options and variants will show here.")
         self.history_dock = self._dock(
@@ -79,12 +141,18 @@ class MainWindow(QMainWindow):
         self.layers_menu = QMenu("&Layers", self)
         self.travel_action = QAction("Show &travel", self, checkable=True)
         self.travel_action.toggled.connect(self.canvas.set_travel)
+        self.jobs_menu = QMenu("Jobs", self)
+        self.jobs_menu.aboutToShow.connect(self._fill_jobs)
+        self.jobs_button = QToolButton(self)
+        self.jobs_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.jobs_button.setMenu(self.jobs_menu)
+        self.jobs_button.setText("Jobs")
         self._menus()
         self.canvas.zoomChanged.connect(self._show_zoom)
         self.resize(1200, 800)
         self._update_title()
 
-    # -- doing things (no dialogs) -------------------------------------------------
+    # -- opening and saving (no dialogs) -------------------------------------------
 
     def open_photo(self, path: str | Path) -> None:
         """Start an unsaved session on a photo and show it.
@@ -96,9 +164,7 @@ class MainWindow(QMainWindow):
         """
         path = Path(path)
         self.canvas.show_photo(path)
-        self.session = Session(build_project(path), params={"photo": path.name})
-        self.session_folder = None
-        self._after_load()
+        self._set_session(Session(build_project(path), params={"photo": path.name}), None)
 
     def open_session(self, folder: str | Path) -> list[str]:
         """Load a session folder and show its active node; return its snapshot problems.
@@ -110,10 +176,8 @@ class MainWindow(QMainWindow):
         """
         folder = Path(folder)
         loaded = load_session(folder)
-        self.session = loaded.session
-        self.session_folder = folder
-        self._after_load()
-        self.show_node(self.session.active_id)
+        self._set_session(loaded.session, folder)
+        self.show_node(loaded.session.active_id)
         return [f"{p.node_id}: {p.message}" for p in loaded.problems]
 
     def open_drawing(self, path: str | Path) -> None:
@@ -125,6 +189,7 @@ class MainWindow(QMainWindow):
             If the file cannot be rendered.
         """
         self.canvas.show_drawing(path)
+        self._shown = None
         self._fill_layers()
         self._update_title(Path(path).name)
 
@@ -146,9 +211,9 @@ class MainWindow(QMainWindow):
             raise SessionError("the session's photo is missing")
         if len(self.session) > 1:
             raise SessionError("saving a new session with more than the photo is not supported yet")
-        self.session = create_session(folder, root.project.image.path, project=root.project)
-        self.session_folder = folder
-        self._after_load()
+        self._set_session(
+            create_session(folder, root.project.image.path, project=root.project), folder
+        )
         return folder
 
     def save(self) -> Path | None:
@@ -158,22 +223,225 @@ class MainWindow(QMainWindow):
         save_session(self.session, self.session_folder)
         return self.session_folder
 
+    # -- moving around the tree ----------------------------------------------------
+
+    def checkout(self, node_id: str) -> None:
+        """Make a node active and show it."""
+        if self.session is None:
+            return
+        self.session.checkout(node_id)
+        self.history.select_active()
+        self.show_node(node_id)
+
+    def undo(self) -> None:
+        """Go to the parent step."""
+        if self.session is not None and self.session.undo() is not None:
+            self.history.select_active()
+            self.show_node(self.session.active_id)
+
+    def redo(self) -> None:
+        """Go back down the last-used child."""
+        if self.session is not None and self.session.redo() is not None:
+            self.history.select_active()
+            self.show_node(self.session.active_id)
+
     def show_node(self, node_id: str) -> None:
-        """Show a node: its picture (its drawing once the job queue makes one)."""
+        """Show a node: its drawing if computed, else its picture while the queue works.
+
+        For a drawing step the draft and the full result are queued (draft first)
+        and shown as they arrive.
+        """
         if self.session is None:
             return
         node = self.session.node(node_id)
+        self._shown = None
         if node.project is None:
             self.canvas.clear()
             self.statusBar().showMessage(f"{node.label or node.id}: {node.problem}")
             return
-        self.canvas.show_photo(node.project.image.path)
+        if self.queue is not None:
+            self.queue.set_focus(viewing=node.id, group=node.group)
+        if node.kind in DRAWN_KINDS and self.queue is not None:
+            for draft in (False, True):
+                output = self.queue.result(node, draft=draft)
+                if output is not None:
+                    self._show_result(node.id, draft, output.svg)
+                    if not draft:
+                        return
+                    break
+            if self._shown is None:
+                self.canvas.show_photo(node.project.image.path)
+            self.queue.submit(node, draft=True)
+            self.queue.submit(node)
+        else:
+            self.canvas.show_photo(node.project.image.path)
         self._fill_layers()
+
+    # -- node actions (no dialogs) -------------------------------------------------
+
+    def rename_node(self, node_id: str, label: str) -> None:
+        """Rename a node."""
+        self._session().set_label(node_id, label)
+        self._changed(node_id)
+
+    def set_note(self, node_id: str, note: str) -> None:
+        """Attach a note to a node."""
+        self._session().set_note(node_id, note)
+        self._changed(node_id)
+
+    def toggle_pin(self, node_id: str) -> None:
+        """Pin or unpin a node."""
+        session = self._session()
+        session.pin(node_id, not session.node(node_id).pinned)
+        self._changed(node_id)
+
+    def edit_as_branch(self, node_id: str, values: dict[str, object]) -> Node:
+        """Edit a step as a new branch (the later steps replayed onto it); show it.
+
+        Raises
+        ------
+        SessionError
+            If a key is unknown or a value invalid (nothing is made then).
+        """
+        replayed = edit_step(self._session(), node_id, values)
+        self._tree_changed()
+        return replayed.base
+
+    def disable(self, node_id: str) -> Node:
+        """Leave a step out: its later steps are replayed onto its parent; show the result.
+
+        Raises
+        ------
+        SessionError
+            If the steps below cannot be replayed without it.
+        """
+        disable_step(self._session(), node_id)
+        self._tree_changed()
+        return self._session().active
+
+    def delete_branch(self, node_id: str, *, force: bool = False) -> list[str]:
+        """Delete a node and its branch; their jobs are cancelled and cache entries freed.
+
+        Raises
+        ------
+        SessionError
+            For the root, or a branch with pinned nodes or open groups without ``force``.
+        """
+        session = self._session()
+        doomed = session.delete_plan(node_id)
+        if self.queue is not None:
+            self.queue.cancel(node_id, session)
+        deleted = session.delete(node_id, force=force)
+        if self.queue is not None:
+            self.queue.cache.forget_nodes(doomed)
+        self._tree_changed()
+        return deleted
+
+    def cancel_node(self, node_id: str) -> None:
+        """Cancel a node's jobs and those of the nodes below it."""
+        if self.queue is not None and self.session is not None:
+            self.queue.cancel(node_id, self.session)
+
+    def retry_node(self, node_id: str) -> None:
+        """Queue a failed or cancelled node again."""
+        if self.queue is not None:
+            node = self._session().node(node_id)
+            node.reason = None
+            self.queue.submit(node)
+
+    # -- jobs ----------------------------------------------------------------------
+
+    def _start_queue(self) -> None:
+        """Start a queue on the session's cache (a temporary one for an unsaved session)."""
+        self._stop_queue()
+        if self.session_folder is not None:
+            folder = self.session_folder / "cache"
+        else:
+            self._temp_cache = tempfile.TemporaryDirectory(prefix="penpath-cache-")
+            folder = Path(self._temp_cache.name)
+        self.queue = JobQueue(
+            StageCache(folder),
+            workers=self._workers,
+            use_vpype=self._use_vpype,
+            listener=self._events.arrived.emit,
+        )
+
+    def _stop_queue(self) -> None:
+        if self.queue is not None:
+            self.queue.close()
+            self.queue = None
+        if self._temp_cache is not None:
+            self._temp_cache.cleanup()
+            self._temp_cache = None
+
+    def _on_event(self, event: JobEvent) -> None:
+        """Apply a job event on the GUI thread: status, progress, and the canvas."""
+        if self.session is None:
+            return
+        apply_event(self.session, event)
+        if event.status == "progress":
+            if not event.draft:
+                self.history.set_progress(event.node_id, event.message)
+        else:
+            self.history.set_progress(event.node_id, None)
+        self._update_jobs_button()
+        if event.status != "ready" or event.output is None:
+            return
+        if event.node_id != self.session.active_id or self._shown == (event.node_id, False):
+            return
+        self._show_result(event.node_id, event.draft, event.output.svg)
+        self.history.update_node(event.node_id)
+
+    def _show_result(self, node_id: str, draft: bool, svg: Path) -> None:
+        """Put a node's drawing on the canvas, keeping the zoom when it replaces its draft."""
+        try:
+            self.canvas.show_drawing(svg)
+        except PreviewError as error:
+            self.statusBar().showMessage(str(error))
+            return
+        self._shown = (node_id, draft)
+        self.statusBar().showMessage("draft" if draft else "", 2000)
+        self._fill_layers()
+
+    def _preview_of(self, node: Node) -> Path | None:
+        """Return a node's preview image, if the queue has made it."""
+        if self.queue is None or node.kind not in DRAWN_KINDS:
+            return None
+        output = self.queue.result(node) or self.queue.result(node, draft=True)
+        return output.preview if output is not None else None
+
+    def _fill_jobs(self) -> None:
+        """List running and queued jobs with Cancel, failed nodes with Retry and Details."""
+        self.jobs_menu.clear()
+        if self.queue is None or self.session is None:
+            self.jobs_menu.addAction("No session").setEnabled(False)
+            return
+        pending = self.queue.pending()
+        for _job, node_id, draft, state in pending:
+            label = self._label(node_id)
+            text = f"Cancel {label}{' (draft)' if draft else ''}: {state}"
+            self.jobs_menu.addAction(text, partial(self.cancel_node, node_id))
+        stopped = [n for n in self.session if n.status in ("failed", "cancelled")]
+        if pending and stopped:
+            self.jobs_menu.addSeparator()
+        for node in stopped:
+            sub = self.jobs_menu.addMenu(f"{node.label or node.id}: {node.status}")
+            sub.addAction("Retry", partial(self.retry_node, node.id))
+            sub.addAction("Details", partial(self._details, node))
+        if not pending and not stopped:
+            self.jobs_menu.addAction("No jobs").setEnabled(False)
+
+    def _details(self, node: Node) -> None:
+        QMessageBox.information(self, node.label or node.id, node.reason or "no reason recorded")
+
+    def _update_jobs_button(self) -> None:
+        count = len(self.queue.pending()) if self.queue is not None else 0
+        self.jobs_button.setText(f"Jobs ({count})" if count else "Jobs")
 
     # -- menus -------------------------------------------------------------------------
 
     def _menus(self) -> None:
-        """Build the File and View menus."""
+        """Build the File, Edit and View menus and the toolbar."""
         file_menu = self.menuBar().addMenu("&File")
         self._action(file_menu, "&Open photo...", self._ask_photo, QKeySequence.StandardKey.Open)
         self._action(file_menu, "Open &session...", self._ask_session, "Ctrl+Shift+O")
@@ -183,6 +451,10 @@ class MainWindow(QMainWindow):
         self._action(file_menu, "Save &as...", self._ask_save_as, QKeySequence.StandardKey.SaveAs)
         file_menu.addSeparator()
         self._action(file_menu, "&Quit", self.close, QKeySequence.StandardKey.Quit)
+
+        edit = self.menuBar().addMenu("&Edit")
+        self.undo_action = self._action(edit, "&Undo (go to parent)", self.undo, "Ctrl+Z")
+        self.redo_action = self._action(edit, "&Redo", self.redo, "Ctrl+Shift+Z")
 
         view = self.menuBar().addMenu("&View")
         self._action(view, "Zoom &in", self.canvas.zoom_in, QKeySequence.StandardKey.ZoomIn)
@@ -195,13 +467,21 @@ class MainWindow(QMainWindow):
         view.addSeparator()
         for dock in (self.history_dock, self.inspector_dock, self.options_dock):
             view.addAction(dock.toggleViewAction())
+
+        toolbar = QToolBar("Main", self)
+        toolbar.setObjectName("main_toolbar")
+        toolbar.addAction(self.undo_action)
+        toolbar.addAction(self.redo_action)
+        toolbar.addSeparator()
+        toolbar.addWidget(self.jobs_button)
+        self.addToolBar(toolbar)
         self._fill_layers()
 
     def _action(
         self,
         menu: QMenu,
         text: str,
-        slot: object,
+        slot: Callable[[], object],
         shortcut: QKeySequence.StandardKey | str | None = None,
     ) -> QAction:
         """Add a menu action."""
@@ -233,6 +513,34 @@ class MainWindow(QMainWindow):
                 lambda on, layer_id=layer.id: self.canvas.set_layer_visible(layer_id, on)
             )
             self.layers_menu.addAction(action)
+
+    def node_actions(self, node_id: str) -> QMenu:
+        """Return the right-click menu of a node (the dialogs run when chosen)."""
+        node = self._session().node(node_id)
+        menu = QMenu(self)
+        menu.addAction("Rename...", lambda: self._ask_rename(node_id))
+        menu.addAction("Note...", lambda: self._ask_note(node_id))
+        menu.addAction("Unpin" if node.pinned else "Pin", lambda: self.toggle_pin(node_id))
+        if node.status in ("queued", "running"):
+            menu.addAction("Cancel job", lambda: self.cancel_node(node_id))
+        elif node.status in ("failed", "cancelled"):
+            menu.addAction("Retry", lambda: self.retry_node(node_id))
+        menu.addSeparator()
+        editable = node.parent is not None and node.project is not None
+        branch = menu.addAction("Edit as new branch...", lambda: self._ask_edit(node_id))
+        branch.setEnabled(editable)
+        off = menu.addAction("Disable step", lambda: self._try(self.disable, node_id))
+        off.setEnabled(editable)
+        count = len(self._session().delete_plan(node_id))
+        delete = menu.addAction(
+            f"Delete branch ({count} step{'s' if count != 1 else ''})...",
+            lambda: self._ask_delete(node_id),
+        )
+        delete.setEnabled(node.parent is not None)
+        return menu
+
+    def _node_menu(self, node_id: str, pos: QPoint) -> None:
+        self.node_actions(node_id).exec(pos)
 
     # -- dialogs -------------------------------------------------------------------
 
@@ -270,6 +578,42 @@ class MainWindow(QMainWindow):
         else:
             self._try(self.save)
 
+    def _ask_rename(self, node_id: str) -> None:
+        text, ok = QInputDialog.getText(self, "Rename step", "Name:", text=self._label(node_id))
+        if ok:
+            self.rename_node(node_id, text)
+
+    def _ask_note(self, node_id: str) -> None:
+        note = self._session().node(node_id).note
+        text, ok = QInputDialog.getMultiLineText(self, "Note", "Note on this step:", note)
+        if ok:
+            self.set_note(node_id, text)
+
+    def _ask_edit(self, node_id: str) -> None:
+        changes = self._session().diff(node_id)
+        current = "\n".join(f"{c.key} = {json.dumps(c.after)}" for c in changes)
+        text, ok = QInputDialog.getMultiLineText(
+            self, "Edit as new branch", "Values to set (key = value, one per line):", current
+        )
+        if ok:
+            self._try(lambda: self.edit_as_branch(node_id, parse_values(text)))
+
+    def _ask_delete(self, node_id: str) -> None:
+        count = len(self._session().delete_plan(node_id))
+        answer = QMessageBox.question(
+            self,
+            "Delete branch",
+            f"Delete {self._label(node_id)} and the steps below it ({count})?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.delete_branch(node_id)
+        except SessionError as error:
+            force = QMessageBox.question(self, "Delete branch", f"{error}.\nDelete anyway?")
+            if force == QMessageBox.StandardButton.Yes:
+                self._try(lambda: self.delete_branch(node_id, force=True))
+
     def _try(self, action: Callable[..., T], *args: object) -> T | None:
         """Run an action; show its error in a message box instead of raising."""
         try:
@@ -280,41 +624,37 @@ class MainWindow(QMainWindow):
 
     # -- updates -------------------------------------------------------------------
 
-    def _after_load(self) -> None:
-        """Refresh the history tree and title after the session changed."""
-        self.history.blockSignals(True)
+    def _session(self) -> Session:
+        if self.session is None:
+            raise SessionError("no session is open")
+        return self.session
+
+    def _label(self, node_id: str) -> str:
         try:
-            self._fill_history()
-        finally:
-            self.history.blockSignals(False)
+            node = self._session().node(node_id)
+        except SessionError:
+            return node_id
+        return node.label or node.id
+
+    def _set_session(self, session: Session, folder: Path | None) -> None:
+        """Switch to a session: new job queue, tree, title."""
+        self.session = session
+        self.session_folder = folder
+        self._shown = None
+        self._start_queue()
+        self.history.set_session(session)
         self._fill_layers()
         self._update_title()
+        self._update_jobs_button()
 
-    def _fill_history(self) -> None:
-        """One tree item per node, the active one selected."""
-        self.history.clear()
-        if self.session is None:
-            return
-        items: dict[str, QTreeWidgetItem] = {}
-        for node in self.session:
-            parent = items.get(node.parent) if node.parent else None
-            item = QTreeWidgetItem([node.label or node.id, node.status])
-            item.setData(0, _NODE_ROLE, node.id)
-            if parent is None:
-                self.history.addTopLevelItem(item)
-            else:
-                parent.addChild(item)
-            items[node.id] = item
-        self.history.expandAll()
-        self.history.setCurrentItem(items[self.session.active_id])
+    def _changed(self, node_id: str) -> None:
+        """One node's details changed."""
+        self.history.update_node(node_id)
 
-    def _history_selected(self) -> None:
-        item = self.history.currentItem()
-        if item is not None and self.session is not None:
-            node_id = item.data(0, _NODE_ROLE)
-            if node_id != self.session.active_id:
-                self.session.checkout(node_id)
-            self.show_node(node_id)
+    def _tree_changed(self) -> None:
+        """Nodes were added or removed: rebuild the tree, show the active node."""
+        self.history.refresh()
+        self.show_node(self._session().active_id)
 
     def _show_zoom(self, zoom: float) -> None:
         self.statusBar().showMessage(f"{zoom * 100:.0f} %", 2000)
@@ -331,9 +671,10 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"{self.session_folder.name} - penpath")
 
     def closeEvent(self, event: QCloseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
-        """Save a session that has a folder before closing."""
+        """Save a session that has a folder, stop the jobs, close."""
         self.save()
+        self._stop_queue()
         event.accept()
 
 
-__all__ = ["MainWindow"]
+__all__ = ["DRAWN_KINDS", "MainWindow", "parse_values"]
