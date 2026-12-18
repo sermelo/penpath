@@ -11,10 +11,18 @@ from pathlib import Path
 from PIL import Image
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QLabel, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHeaderView,
+    QLabel,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from penpath.core.image.load import ImageLoadError, load_image
 from penpath.core.session import Node, Session
+from penpath.gui.theme import LIGHT, SPACING_SM, SPACING_XS, Palette
 
 NODE_ROLE = Qt.ItemDataRole.UserRole
 PIN_MARK = "\u2605 "
@@ -22,15 +30,6 @@ PIN_MARK = "\u2605 "
 
 THUMBNAIL_PX = 160
 
-GROUP_COLOURS = ("#dbe9f6", "#fde2c8", "#d9f0d3", "#f3d6e8", "#fff2b3", "#e1dcf2")
-"""Background of a variant group's members, by group (cycled)."""
-
-STATUS_COLOURS = {
-    "failed": "#c0392b",
-    "cancelled": "#8a8a8a",
-    "stale": "#b9770e",
-    "invalid": "#c0392b",
-}
 
 _DIFF_LINES = 12
 
@@ -100,11 +99,17 @@ class HistoryPanel(QWidget):
         self.breadcrumb.linkActivated.connect(self.nodeClicked)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Step", "Status"])
+        self.tree.setIndentation(SPACING_SM * 2)
+        header = self.tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._context)
         self.tree.itemSelectionChanged.connect(self._selected)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setContentsMargins(SPACING_SM, 0, SPACING_SM, SPACING_SM)
+        layout.setSpacing(SPACING_XS)
         layout.addWidget(self.breadcrumb)
         layout.addWidget(self.tree)
         self.session: Session | None = None
@@ -113,6 +118,8 @@ class HistoryPanel(QWidget):
         self._items: dict[str, QTreeWidgetItem] = {}
         self._progress: dict[str, str] = {}
         self._thumbs = _Thumbnails()
+        self.palette_: Palette = LIGHT
+        """Colours of the status text and group tints (from the theme)."""
 
     # -- filling -------------------------------------------------------------------
 
@@ -120,6 +127,11 @@ class HistoryPanel(QWidget):
         """Show a session's tree (or nothing)."""
         self.session = session
         self._progress.clear()
+        self.refresh()
+
+    def set_palette(self, palette: Palette) -> None:
+        """Repaint statuses, group tints and breadcrumb links in a theme's colours."""
+        self.palette_ = palette
         self.refresh()
 
     def refresh(self) -> None:
@@ -178,13 +190,14 @@ class HistoryPanel(QWidget):
         label = node.label or node.id
         item.setText(0, (PIN_MARK if node.pinned else "") + label)
         item.setText(1, status_text(node, self._progress.get(node_id)))
-        colour = STATUS_COLOURS.get(node.status)
+        colour = self.palette_.status_colour(node.status)
         item.setForeground(1, QBrush(QColor(colour)) if colour else QBrush())
         background = QBrush()
         if node.group is not None:
             groups = [g.id for g in self.session.groups]
             index = groups.index(node.group) if node.group in groups else 0
-            background = QBrush(QColor(GROUP_COLOURS[index % len(GROUP_COLOURS)]))
+            tints = self.palette_.group_colours()
+            background = QBrush(QColor(tints[index % len(tints)]))
         item.setBackground(0, background)
         tooltip = self.tooltip(node)
         item.setToolTip(0, tooltip)
@@ -217,12 +230,15 @@ class HistoryPanel(QWidget):
             self.breadcrumb.setText("")
             return
         path = self.session.path(self.session.active_id)
+        link = f"color: {self.palette_.primary}; text-decoration: none"
         links = [
-            f'<a href="{node.id}">{html.escape(node.label or node.id)}</a>' for node in path[:-1]
+            f'<a href="{node.id}" style="{link}">{html.escape(node.label or node.id)}</a>'
+            for node in path[:-1]
         ]
         last = path[-1]
         links.append(f"<b>{html.escape(last.label or last.id)}</b>")
-        self.breadcrumb.setText(" \u203a ".join(links))
+        separator = f' <span style="color: {self.palette_.outline}">\u203a</span> '
+        self.breadcrumb.setText(separator.join(links))
 
     # -- events --------------------------------------------------------------------
 
