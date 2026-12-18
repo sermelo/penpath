@@ -838,6 +838,15 @@ and computing drawings come in later releases (#237).
 - **Plot numbers** (status bar, right): ink length, pen lifts and pens of the
   drawing shown, and the plot time on the last profile exported to (hover for
   strokes, pen-up travel and bed warnings).
+- **Style gallery** (View > Style gallery, Ctrl+G, or the toolbar): every style and
+  preset (as in `penpath compare`) drawn as a quick draft on the active step's
+  picture, the cards in view first, the rest as you scroll. A search box (names and
+  descriptions) and a family filter (lines and outlines, hatching, dots and meshes,
+  one line) narrow the grid; clicking a card shows it larger with its description.
+  **Use** (or double-click) adds a drawing step in that style; **Use & edit** puts
+  it in the Inspector as a draft to tune before Apply; tick several cards and
+  **Try in parallel** to make a variant group, one branch per style (more than 12
+  asks first). The cards follow the active step: selecting another step redraws them.
 
 ```bash
 penpath gui                     # empty window
