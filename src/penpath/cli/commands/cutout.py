@@ -22,15 +22,13 @@ from penpath.core.image.load import ImageLoadError, load_image
 from penpath.core.image.prompt_mask import (
     DECODER_MODEL,
     ENCODER_MODEL,
+    MASK_SIZE,
     PARTS,
     Part,
     prompt_mask,
 )
 
 console = Console(stderr=True)
-
-_PROMPT_MASK_SIZE = 256
-"""Resolution of SAM's masks before upscaling (sets the edge refinement window)."""
 
 
 @click.command(name="cutout")
@@ -164,7 +162,7 @@ def cutout_cmd(
             if not no_clean:
                 mask = clean_mask(mask)
             if not no_refine:
-                mask = refine_edges(mask, photo, model_size=_PROMPT_MASK_SIZE)
+                mask = refine_edges(mask, photo, model_size=MASK_SIZE)
         else:
             mask = subject_mask(
                 photo,

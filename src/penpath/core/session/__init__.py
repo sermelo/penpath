@@ -3,7 +3,9 @@
 :mod:`penpath.core.session.tree` holds the history; :mod:`penpath.core.session.store`
 saves it as a session folder and reads and writes project YAML;
 :mod:`penpath.core.session.variants` turns one step into a group of sibling
-branches. Replay, the stage cache and the job queue come in later modules.
+branches; :mod:`penpath.core.session.image_steps` (crop/rotate, cutout, erase,
+upscale, denoise) stores new pictures as session assets. Replay, the stage
+cache and the job queue come in later modules.
 """
 
 from penpath.core.session.store import (

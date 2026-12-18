@@ -95,6 +95,12 @@ def _atomic_path(path: Path) -> Generator[Path]:
         Path(tmp).unlink(missing_ok=True)
 
 
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """Write bytes through a temporary file next to ``path``, then rename it."""
+    with _atomic_path(path) as tmp:
+        tmp.write_bytes(data)
+
+
 def _write_text_atomic(path: Path, text: str) -> None:
     """Write UTF-8 text with LF endings through a temporary file."""
     with _atomic_path(path) as tmp:
@@ -477,4 +483,5 @@ __all__ = [
     "parse_session_json",
     "save_session",
     "session_json",
+    "write_bytes_atomic",
 ]

@@ -58,6 +58,9 @@ Part = Literal["auto", "whole", "part", "detail"]
 PARTS: tuple[Part, ...] = ("auto", "whole", "part", "detail")
 """Which candidate a single point gives, see :func:`prompt_mask`."""
 
+MASK_SIZE = 256
+"""Resolution of SAM's masks before upscaling (sets the edge refinement window)."""
+
 Point = tuple[float, float]
 Box = tuple[float, float, float, float]
 
@@ -231,6 +234,7 @@ __all__ = [
     "DECODER_MODEL",
     "ENCODER_MODEL",
     "INPUT_SIZE",
+    "MASK_SIZE",
     "PARTS",
     "Box",
     "ModelError",
