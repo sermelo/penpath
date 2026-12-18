@@ -35,6 +35,7 @@ from penpath.core.session.jobs import (
     JobQueue,
     apply_event,
     big_models,
+    compute_now,
 )
 from penpath.core.session.recovery import (
     crashed,
@@ -91,6 +92,8 @@ from penpath.core.session.variants import (
     apply_variants,
     copy_steps,
     plan_variants,
+    step_kind,
+    step_label,
     vary_range,
     with_values,
 )
@@ -132,6 +135,7 @@ __all__ = [
     "apply_event",
     "apply_variants",
     "big_models",
+    "compute_now",
     "convert_command",
     "copy_session",
     "copy_steps",
@@ -156,6 +160,8 @@ __all__ = [
     "replay_onto",
     "save_session",
     "stage_keys",
+    "step_kind",
+    "step_label",
     "unfinished",
     "unlock",
     "vary_range",
