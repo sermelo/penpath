@@ -8,6 +8,7 @@ running penpath has open is not written to unless ``--force``.
 
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -238,7 +239,20 @@ def add_group(ctx: click.Context, folder: Path) -> None:
     Picture steps (cutout, erase, upscale, denoise) store a new photo in the
     session's assets/.
     """
-    ctx.obj = folder
+    ctx.meta[_FOLDER_KEY] = folder
+
+
+_FOLDER_KEY = "penpath.session.folder"
+
+
+def _pass_folder(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Pass ``add``'s SESSION folder as the first argument of its subcommands."""
+
+    @functools.wraps(function)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        return function(click.get_current_context().meta[_FOLDER_KEY], *args, **kwargs)
+
+    return wrapper
 
 
 def _step_options(function: F) -> F:
@@ -260,7 +274,7 @@ def _add_settings(kind: StepKind) -> click.Command:
         help="Set a dotted project key (repeatable).",
     )
     @_step_options
-    @click.pass_obj
+    @_pass_folder
     def command(
         folder: Path, sets: tuple[str, ...], at: str | None, label: str | None, force: bool
     ) -> None:
@@ -360,7 +374,7 @@ def _picture_step(
 @click.option("--no-refine", is_flag=True, help="Keep the model's soft edge.")
 @click.option("--no-download", is_flag=True, help="Fail instead of downloading a missing model.")
 @_step_options
-@click.pass_obj
+@_pass_folder
 def add_cutout(
     folder: Path,
     subject: str,
@@ -441,7 +455,7 @@ def add_cutout(
 )
 @click.option("--no-download", is_flag=True, help="Fail instead of downloading a missing model.")
 @_step_options
-@click.pass_obj
+@_pass_folder
 def add_erase(
     folder: Path,
     points: list[tuple[float, float]],
@@ -496,7 +510,7 @@ def add_erase(
 @add_group.command(name="upscale")
 @click.option("--no-download", is_flag=True, help="Fail instead of downloading a missing model.")
 @_step_options
-@click.pass_obj
+@_pass_folder
 def add_upscale(
     folder: Path, no_download: bool, at: str | None, label: str | None, force: bool
 ) -> None:
@@ -518,7 +532,7 @@ def add_upscale(
     "--chroma", type=float, default=2.0, show_default=True, help="Extra colour smoothing."
 )
 @_step_options
-@click.pass_obj
+@_pass_folder
 def add_denoise(
     folder: Path,
     strength: float,
