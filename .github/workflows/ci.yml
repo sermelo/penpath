@@ -157,6 +157,10 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Install Qt's EGL library
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0
+
       - name: Sync dependencies
         run: uv sync --python 3.13 --extra dev --extra gui
 
