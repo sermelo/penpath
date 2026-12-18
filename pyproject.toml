@@ -189,6 +189,7 @@ ignore_names = [
     "draft",
     "new_group",
     "pin",
+    "problems",
     "redo",
     "resolve_group",
     "set_label",

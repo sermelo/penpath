@@ -12,7 +12,15 @@ from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_stipple import StippleSettings
 from penpath.core.image.pipeline import FilterPipeline
 from penpath.core.models import ImageRef, Paper, Pen, Project, make_pfm_settings
-from penpath.core.session import ABSENT, Change, Session, SessionError, diff_projects
+from penpath.core.session import (
+    ABSENT,
+    Change,
+    Group,
+    Session,
+    SessionError,
+    SessionState,
+    diff_projects,
+)
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures"
 CIRCLE = FIXTURES / "images" / "reference" / "circle.png"
@@ -400,3 +408,56 @@ def test_session_package_imports_no_qt() -> None:
                 else []
             )
             assert not any(name.split(".")[0] in {"PySide6", "PyQt6", "qtpy"} for name in names)
+
+
+# -- state -------------------------------------------------------------------
+
+
+def test_state_round_trip() -> None:
+    """from_state(state()) rebuilds the same tree, active node and redo path."""
+    session = _session()
+    gid, members = _density_group(session)
+    session.checkout(members[1])
+    session.checkout("n1")
+
+    copy = Session.from_state(session.state())
+
+    assert [n.id for n in copy] == [n.id for n in session]
+    assert copy.active_id == "n1"
+    assert [n.id for n in copy.members(gid)] == members
+    copy.redo()
+    assert copy.redo().id == members[1]  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        (lambda s: s.nodes.reverse(), "before its parent|root"),
+        (lambda s: s.nodes.append(s.nodes[1]), "twice"),
+        (lambda s: setattr(s, "active_id", "n99"), "active node"),
+        (lambda s: setattr(s, "groups", []), "unknown group"),
+        (lambda s: setattr(s, "nodes", []), "root node"),
+    ],
+)
+def test_from_state_refuses_broken_trees(change: object, match: str) -> None:
+    """A state that is not one tree in parent-first order is refused."""
+    session = _session()
+    _density_group(session)
+    state = session.state()
+    change(state)  # type: ignore[operator]
+
+    with pytest.raises(SessionError, match=match):
+        Session.from_state(state)
+
+
+def test_from_state_drops_stale_redo_entries() -> None:
+    """A last-child entry that is no longer a child is ignored."""
+    session = _session()
+    _step(session, 2)
+    state = session.state()
+    state.last_child = {"n1": "n42"}
+    state.active_id = "n1"
+
+    assert Session.from_state(state).redo().id == "n2"  # type: ignore[union-attr]
+    assert isinstance(state, SessionState)
+    assert all(isinstance(g, Group) for g in state.groups)
