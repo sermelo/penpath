@@ -6,10 +6,19 @@ saves it as a session folder and reads and writes project YAML;
 branches; :mod:`penpath.core.session.image_steps` (crop/rotate, cutout, erase,
 upscale, denoise) stores new pictures as session assets;
 :mod:`penpath.core.session.replay` edits a step in the middle or leaves one out
-and rebuilds the later steps. The stage cache and the job queue come in later
-modules.
+and rebuilds the later steps; :mod:`penpath.core.session.cache` keys each
+stage of a result and keeps the results with a size limit. The job queue comes
+in a later module.
 """
 
+from penpath.core.session.cache import (
+    CacheError,
+    StageCache,
+    StageKeys,
+    protected_nodes,
+    recolour,
+    stage_keys,
+)
 from penpath.core.session.replay import (
     Replayed,
     ReplayError,
@@ -64,6 +73,7 @@ __all__ = [
     "DEFAULT_CAP",
     "NODE_STATUSES",
     "STEP_KINDS",
+    "CacheError",
     "Change",
     "Group",
     "LoadedSession",
@@ -76,6 +86,8 @@ __all__ = [
     "SessionLoadError",
     "SessionState",
     "SnapshotProblem",
+    "StageCache",
+    "StageKeys",
     "Step",
     "StepKind",
     "Variant",
@@ -95,9 +107,12 @@ __all__ = [
     "import_project",
     "load_session",
     "plan_variants",
+    "protected_nodes",
+    "recolour",
     "replay_info",
     "replay_onto",
     "save_session",
+    "stage_keys",
     "vary_range",
     "with_values",
 ]
