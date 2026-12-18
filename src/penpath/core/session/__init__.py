@@ -1,8 +1,9 @@
 """Headless core of the GUI (#237): the session history tree, no Qt import.
 
 :mod:`penpath.core.session.tree` holds the history; :mod:`penpath.core.session.store`
-saves it as a session folder and reads and writes project YAML. Replay,
-variants, the stage cache and the job queue come in later modules.
+saves it as a session folder and reads and writes project YAML;
+:mod:`penpath.core.session.variants` turns one step into a group of sibling
+branches. Replay, the stage cache and the job queue come in later modules.
 """
 
 from penpath.core.session.store import (
@@ -30,9 +31,25 @@ from penpath.core.session.tree import (
     StepKind,
     diff_projects,
 )
+from penpath.core.session.variants import (
+    DEFAULT_CAP,
+    Step,
+    Variant,
+    VariantCapError,
+    VariantError,
+    VariantPlan,
+    Vary,
+    apply_chains,
+    apply_variants,
+    copy_steps,
+    plan_variants,
+    vary_range,
+    with_values,
+)
 
 __all__ = [
     "ABSENT",
+    "DEFAULT_CAP",
     "NODE_STATUSES",
     "STEP_KINDS",
     "Change",
@@ -45,12 +62,24 @@ __all__ = [
     "SessionLoadError",
     "SessionState",
     "SnapshotProblem",
+    "Step",
     "StepKind",
+    "Variant",
+    "VariantCapError",
+    "VariantError",
+    "VariantPlan",
+    "Vary",
+    "apply_chains",
+    "apply_variants",
     "convert_command",
+    "copy_steps",
     "create_session",
     "diff_projects",
     "export_project",
     "import_project",
     "load_session",
+    "plan_variants",
     "save_session",
+    "vary_range",
+    "with_values",
 ]
