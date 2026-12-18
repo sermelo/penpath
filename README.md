@@ -493,9 +493,9 @@ filters are unavailable).
   The small open models are downloaded on first use into penpath's cache folder
   (see below).
 - `gui` adds PySide6 for `penpath gui`, the desktop app (early: open a photo,
-  a session or a drawing; zoom, pan, layers, travel; light and dark themes,
-  with the Inter and Hanken Grotesk fonts, SIL OFL). Editing comes in later
-  releases.
+  a session or a drawing; zoom, pan, layers, travel; edit steps in the
+  Inspector; export SVG, G-code and project files; light and dark themes,
+  with the Inter and Hanken Grotesk fonts, SIL OFL).
 - Latest unreleased code:
   `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
 
