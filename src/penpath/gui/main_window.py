@@ -41,7 +41,9 @@ from penpath.core.session import (
     SessionError,
     StageCache,
     VariantError,
+    Vary,
     apply_event,
+    apply_variants,
     create_session,
     disable_step,
     edit_step,
@@ -64,9 +66,11 @@ from penpath.core.session.recovery import (
     unlock,
 )
 from penpath.core.session.store import LoadedSession, SnapshotProblem, copy_session
+from penpath.core.session.variants import VariantCapError, with_values
 from penpath.gui.canvas import PreviewCanvas
 from penpath.gui.export import PROFILE_KEY, ExportDialog, PlotNumbersLabel, saved_profile
 from penpath.gui.fields import step_label
+from penpath.gui.gallery import GALLERY_PREFIX, StyleGallery
 from penpath.gui.history import HistoryPanel
 from penpath.gui.inspector import PALETTE_KEY, Inspector
 from penpath.gui.recovery import UpgradeReport, version_note
@@ -227,6 +231,9 @@ class MainWindow(QMainWindow):
         self.plot_numbers = PlotNumbersLabel(self)
         self.statusBar().addPermanentWidget(self.plot_numbers)
         self.export_dialog: ExportDialog | None = None
+        self.gallery: StyleGallery | None = None
+        self.ask_many: Callable[[int], bool] = self._ask_many
+        """Asks whether to make more variants than the cap (12) at once."""
         self.resize(1200, 800)
         self._update_title()
 
@@ -471,6 +478,8 @@ class MainWindow(QMainWindow):
         node = self.session.node(node_id)
         self._shown = None
         self.plot_numbers.show_svg(None, None)
+        if self.gallery is not None:
+            self.gallery.set_base(node)
         if self.inspector.base is not node:
             self.inspector.set_base(node)
             self._drop_draft()
@@ -571,6 +580,83 @@ class MainWindow(QMainWindow):
             self.queue.cancel(DRAFT_ID)
         self._draft = None
         self._draft_job = None
+
+    # -- styles (gallery) --------------------------------------------------------------
+
+    def use_style(self, pfm: str) -> Node | None:
+        """Add a drawing step in style ``pfm`` (a PFM id, ``flow_hatch:single``) and show it.
+
+        Returns ``None`` when the Inspector's draft was kept (Stay) or the style
+        does not validate (the reason is in the status bar).
+        """
+        if self.session is None or not self.leave_draft():
+            return None
+        base = self.session.active
+        if base.project is None:
+            return None
+        try:
+            project = with_values(base.project, {"pfm": pfm})
+        except VariantError as error:
+            self.statusBar().showMessage(str(error))
+            return None
+        node = self.session.apply("draw", project, {"set": {"pfm": pfm}}, label=pfm)
+        self._tree_changed()
+        return node
+
+    def edit_style(self, pfm: str) -> None:
+        """Put style ``pfm`` in the Inspector as a draft and show its Style tab."""
+        if self.session is None or self.session.active.project is None:
+            return
+        self.inspector.edit("pfm", pfm)
+        self.inspector_dock.show()
+        self.inspector_dock.raise_()
+        for index in range(self.inspector.tabs.count()):
+            if self.inspector.tabs.tabText(index).startswith("Style"):
+                self.inspector.tabs.setCurrentIndex(index)
+
+    def try_styles(self, pfms: list[str]) -> list[Node]:
+        """Make a variant group, one drawing step per style, under the active step; queue it.
+
+        More than the cap (12) asks first (:attr:`ask_many`).
+        """
+        if self.session is None or not pfms or not self.leave_draft():
+            return []
+        axes = [Vary("pfm", pfms)]
+        name = "styles: " + ", ".join(pfms)
+        try:
+            group, nodes = apply_variants(self.session, "draw", axes, name=name)
+        except VariantCapError:
+            if not self.ask_many(len(pfms)):
+                return []
+            group, nodes = apply_variants(self.session, "draw", axes, name=name, confirm=True)
+        except VariantError as error:
+            self.statusBar().showMessage(str(error))
+            return []
+        if self.queue is not None:
+            self.queue.submit_group(self.session, group.id)
+        self._tree_changed()
+        return nodes
+
+    def show_gallery(self) -> StyleGallery | None:
+        """Open the style gallery (one at a time) on the active step; return it."""
+        if self.session is None:
+            self.statusBar().showMessage("Open a photo first")
+            return None
+        if self.gallery is None:
+            self.gallery = StyleGallery(self)
+            self.gallery.finished.connect(self._gallery_closed)
+        self.gallery.show()
+        self.gallery.raise_()
+        return self.gallery
+
+    def _gallery_closed(self) -> None:
+        self.gallery = None
+
+    def _ask_many(self, count: int) -> bool:
+        answer = QMessageBox.question(
+            self, "Many variants", f"Make {count} variants? Each one is drawn in the background."
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def run_image_step(self, name: str, **kwargs: object) -> Node:
         """Run an image step (``cutout``, ``upscale``, ``denoise``) on the active node.
@@ -799,6 +885,10 @@ class MainWindow(QMainWindow):
         if event.node_id == DRAFT_ID:
             self._draft_event(event)
             return
+        if event.node_id.startswith(GALLERY_PREFIX):
+            if self.gallery is not None:
+                self.gallery.job_event(event)
+            return
         apply_event(self.session, event)
         if not event.draft and event.status != "progress":
             self._pending = True
@@ -900,6 +990,8 @@ class MainWindow(QMainWindow):
         self._action(view, "&Fit", self.canvas.fit, "Ctrl+0")
         self._action(view, "&Actual size", self.canvas.actual_size, "Ctrl+1")
         view.addSeparator()
+        self.gallery_action = self._action(view, "Style &gallery...", self.show_gallery, "Ctrl+G")
+        view.addSeparator()
         view.addAction(self.travel_action)
         view.addMenu(self.layers_menu)
         view.addSeparator()
@@ -928,6 +1020,7 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.redo_action)
         toolbar.addSeparator()
         toolbar.addAction(self.export_action)
+        toolbar.addAction(self.gallery_action)
         toolbar.addSeparator()
         toolbar.addWidget(self.jobs_button)
         self.addToolBar(toolbar)
@@ -948,6 +1041,7 @@ class MainWindow(QMainWindow):
         self.undo_action.setIcon(icon("undo", palette))
         self.redo_action.setIcon(icon("redo", palette))
         self.export_action.setIcon(icon("export", palette))
+        self.gallery_action.setIcon(icon("gallery", palette))
         self.jobs_button.setIcon(icon("jobs", palette))
         self.jobs_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
@@ -1261,6 +1355,8 @@ class MainWindow(QMainWindow):
         self._release(discard=True)  # settled: a recovery folder left is not wanted
         if self.export_dialog is not None:
             self.export_dialog.close()
+        if self.gallery is not None:
+            self.gallery.close()
         self._stop_queue()
         self.plot_numbers.close_pool()
         event.accept()
