@@ -784,6 +784,29 @@ and computing drawings come in later releases (#237).
   (asks first, shows how many steps go; pinned steps and open variant groups
   need a second confirmation).
 - **Edit**: Undo goes to the parent step (Ctrl+Z), Redo back down (Ctrl+Shift+Z).
+- **Inspector** dock: the active step's settings in five tabs, made from the
+  project models, so every option the CLI has shows up here too.
+  - **Image**: the filter chain (add, move up/down, switch on/off, arguments as
+    `key=value, ...`, remove), image steps (Cut out people / any subject, Upscale 4x,
+    Denoise with a strength; each makes a new step with its picture stored in the
+    session, so save the session first), and the image options.
+  - **Style**: the drawing style and a preset, then its settings.
+  - **Pens**: a single pen (colour picker, width, type) or a palette, each pen's
+    colour, name and width.
+  - **Page**: a paper size, then width, height, margin (one number, or four),
+    background colour and fit.
+  - **Text**: texts on the page (text, font, size, anchor, ...), add and remove.
+
+  Numbers have a slider when their range is closed; a seed has a dice (new
+  random seed) and *auto* (a new drawing every run). A changed field turns blue
+  with a reset button, its tab gets a dot, and rarely used settings are folded
+  under *Advanced*. The search box shows only the matching settings in every tab.
+  Edits are a draft: after a short pause a low-resolution preview is computed
+  and shown; **Apply** (Ctrl+Return) records all the changes as one new step
+  (an image, drawing or text step, by what changed) and **Discard** drops them.
+  Leaving the step with a draft (selecting another step, undo, opening a file,
+  closing) asks: Apply, Discard or Stay. A setting that does not validate shows
+  why (e.g. *max_spacing must be at least spacing*) and Apply waits.
 - **Jobs** (toolbar): running and queued jobs with Cancel; failed or cancelled
   steps with Retry and Details.
 

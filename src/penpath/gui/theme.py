@@ -365,6 +365,7 @@ QLabel[class="label-md"] {{
 QLabel[class="muted"] {{ color: {p.on_surface_variant}; }}
 QLabel[class="error"] {{ color: {p.error}; font-size: {TYPO_BODY_SM[0]}px; }}
 QLabel[class="placeholder"] {{ color: {p.on_surface_variant}; }}
+QLabel[changed="true"] {{ color: {p.primary}; font-weight: 600; }}
 QLabel a {{ color: {p.primary}; }}
 
 /* Trees and lists (history, filter chain) */
@@ -428,6 +429,10 @@ QTabWidget::pane {{
     background: {p.surface_lowest};
     top: -1px;
 }}
+QTabWidget[documentMode="true"]::pane {{ border: none; background: transparent; }}
+QTabBar {{ qproperty-drawBase: 0; border-bottom: 1px solid {p.outline_variant}; }}
+QScrollArea {{ background: transparent; border: none; }}
+QWidget#scrollPage {{ background: transparent; }}
 QTabBar::tab {{
     padding: {SPACING_SM}px {SPACING_MD}px;
     font-size: {TYPO_LABEL_MD[0]}px;

@@ -1,0 +1,986 @@
+"""The Inspector dock: forms for the active step's settings, edited as a draft.
+
+Edits never change the session directly. They collect in a draft (dotted keys
+of the project dump, as :func:`penpath.core.session.with_values` takes them);
+after a short pause the window computes a low-resolution preview of the draft,
+and **Apply** records it as one child step of the active node. Tabs: Image
+(filter chain, image steps, image options), Style (PFM, preset, settings),
+Pens, Page and Text. A search box filters the fields of every tab.
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Mapping, Sequence
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import ValidationError
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QPushButton,
+    QScrollArea,
+    QTabWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from penpath.core.drawing.registry import get_pfm, list_pfms
+from penpath.core.image.pipeline import list_filters
+from penpath.core.models import ImageRef, Paper, Pen, Project, TextItem
+from penpath.core.session import Node, VariantError, with_values
+from penpath.gui.fields import (
+    FieldSpec,
+    get_key,
+    model_specs,
+    same_value,
+    step_kind,
+)
+from penpath.gui.form import ColourEditor, Form, set_error
+from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
+from penpath.presets.palettes import get_palette, list_palettes
+from penpath.presets.papers import get_paper, list_papers
+from penpath.presets.pfms import list_pfm_preset_ids_for_pfm
+
+DRAFT_DELAY_MS = 400
+"""Pause after the last edit before the draft preview is asked for."""
+
+IMAGE_BASIC = (
+    "remove_background",
+    "upscale",
+    "auto_equalize",
+    "saturation",
+    "max_coverage",
+    "background",
+)
+"""Image options shown unfolded; the rest are under Advanced."""
+STYLE_BASIC = 6
+"""A style's first settings shown unfolded."""
+TEXT_BASIC = ("text", "font", "size_mm", "at")
+
+ANCHORS = tuple(
+    f"{h},{v}" for v in ("top", "middle", "bottom") for h in ("left", "center", "right")
+)
+FONTS_DIR = Path(__file__).resolve().parent.parent / "presets" / "fonts"
+SINGLE_PEN = "single pen"
+PALETTE_KEY = "palette"
+"""Not a project key: choosing a palette sets ``pens`` and remembers the palette's name."""
+
+
+def hershey_fonts() -> tuple[str, ...]:
+    """Names of the bundled text fonts."""
+    return tuple(sorted(p.name.removesuffix(".json.gz") for p in FONTS_DIR.glob("*.json.gz")))
+
+
+def _section(title: str) -> tuple[QFrame, QVBoxLayout]:
+    """Return a card with a heading (the design system's settings section)."""
+    card = QFrame()
+    card.setProperty("class", "card")
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(SPACING_MD, SPACING_MD, SPACING_MD, SPACING_MD)
+    layout.setSpacing(SPACING_SM)
+    heading = QLabel(title)
+    heading.setProperty("class", "headline-sm")
+    layout.addWidget(heading)
+    return card, layout
+
+
+def _page(*cards: QWidget) -> QScrollArea:
+    """Return a scrolling tab page of cards."""
+    page = QWidget()
+    page.setObjectName("scrollPage")
+    layout = QVBoxLayout(page)
+    layout.setContentsMargins(SPACING_SM, SPACING_SM, SPACING_SM, SPACING_SM)
+    layout.setSpacing(SPACING_MD)
+    for card in cards:
+        layout.addWidget(card)
+    layout.addStretch()
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setWidget(page)
+    area.viewport().setAutoFillBackground(False)
+    return area
+
+
+def _icon_button(name: str, tip: str, palette: Palette) -> QToolButton:
+    button = QToolButton()
+    button.setIcon(icon(name, palette))
+    button.setToolTip(tip)
+    return button
+
+
+# -- filter chain -----------------------------------------------------------------------
+
+
+def format_kwargs(kwargs: Mapping[str, object]) -> str:
+    """Show a filter's arguments as ``key=value, key=value``."""
+    return ", ".join(
+        f"{k}={yaml.safe_dump(v, default_flow_style=True).strip()}" for k, v in kwargs.items()
+    ).replace("\n...", "")
+
+
+def _top_level_parts(text: str) -> list[str]:
+    """Split on commas outside brackets and quotes (``b=[1, 2]`` stays whole)."""
+    parts: list[str] = []
+    depth = 0
+    quote = ""
+    current: list[str] = []
+    for char in text:
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char in "[{(":
+            depth += 1
+        elif char in "]})":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    parts.append("".join(current))
+    return parts
+
+
+def parse_kwargs(text: str) -> dict[str, object]:
+    """Parse ``key=value, key=value`` (values in YAML).
+
+    Raises
+    ------
+    ValueError
+        For a part without ``=`` or a value that is not valid YAML.
+    """
+    result: dict[str, object] = {}
+    for part in (p.strip() for p in _top_level_parts(text)):
+        if not part:
+            continue
+        key, separator, value = part.partition("=")
+        if not separator or not key.strip():
+            raise ValueError(f"{part!r}: write key=value")
+        try:
+            result[key.strip()] = yaml.safe_load(value) if value.strip() else ""
+        except yaml.YAMLError as error:
+            raise ValueError(f"{part!r}: {error}") from None
+    return result
+
+
+class FilterChain(QWidget):
+    """The image's filter steps as an ordered list: add, reorder, on/off, arguments, delete.
+
+    Signals
+    -------
+    changed(object)
+        The new ``image.filters`` value (``{"steps": [...]}``).
+    """
+
+    changed = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None, palette: Palette = LIGHT) -> None:
+        super().__init__(parent)
+        self.list = QListWidget()
+        self.list.setMinimumHeight(120)
+        self.list.itemChanged.connect(self._toggled)
+        self.list.currentRowChanged.connect(self._selected)
+        self.args = QLineEdit()
+        self.args.setPlaceholderText("arguments: key=value, key=value")
+        self.args.editingFinished.connect(self._args_edited)
+        self.add_menu = QMenu(self)
+        for name in list_filters():
+            self.add_menu.addAction(name, partial(self.add, name))
+        self.add_button = _icon_button("add", "Add a filter at the end", palette)
+        self.add_button.setText("Add")
+        self.add_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.add_button.setMenu(self.add_menu)
+        self.up = _icon_button("chevron-up", "Move up (runs earlier)", palette)
+        self.down = _icon_button("chevron-down", "Move down (runs later)", palette)
+        self.remove = _icon_button("delete", "Remove the filter", palette)
+        self.up.clicked.connect(lambda: self.move_step(-1))
+        self.down.clicked.connect(lambda: self.move_step(1))
+        self.remove.clicked.connect(self.delete)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(SPACING_XS)
+        buttons.addWidget(self.add_button)
+        buttons.addStretch()
+        for button in (self.up, self.down, self.remove):
+            buttons.addWidget(button)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(SPACING_SM)
+        layout.addWidget(self.list)
+        layout.addWidget(self.args)
+        layout.addLayout(buttons)
+        self.steps: list[dict[str, Any]] = []
+        self._update_buttons()
+
+    def set_steps(self, steps: Sequence[Mapping[str, Any]]) -> None:
+        """Show steps (``name``, ``kwargs``, ``enabled``) without emitting ``changed``."""
+        self.steps = [copy.deepcopy(dict(s)) for s in steps]
+        row = self.list.currentRow()
+        self._fill(row)
+
+    def _fill(self, row: int) -> None:
+        self.list.blockSignals(True)
+        self.list.clear()
+        for step in self.steps:
+            text = step["name"]
+            if step.get("kwargs"):
+                text += f"  ({format_kwargs(step['kwargs'])})"
+            item = QListWidgetItem(text)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Checked if step.get("enabled", True) else Qt.CheckState.Unchecked
+            )
+            self.list.addItem(item)
+        self.list.blockSignals(False)
+        self.list.setCurrentRow(min(row, len(self.steps) - 1))
+        self._selected(self.list.currentRow())
+
+    def _emit(self, row: int | None = None) -> None:
+        self._fill(self.list.currentRow() if row is None else row)
+        self.changed.emit({"steps": copy.deepcopy(self.steps)})
+
+    def add(self, name: str) -> None:
+        """Add a filter at the end with its default arguments."""
+        self.steps.append({"name": name, "kwargs": {}, "enabled": True})
+        self._emit(len(self.steps) - 1)
+
+    def move_step(self, offset: int) -> None:
+        """Move the selected filter up (-1) or down (+1)."""
+        row = self.list.currentRow()
+        target = row + offset
+        if 0 <= row < len(self.steps) and 0 <= target < len(self.steps):
+            self.steps[row], self.steps[target] = self.steps[target], self.steps[row]
+            self._emit(target)
+
+    def delete(self) -> None:
+        """Remove the selected filter."""
+        row = self.list.currentRow()
+        if 0 <= row < len(self.steps):
+            del self.steps[row]
+            self._emit(max(0, row - 1))
+
+    def set_enabled(self, row: int, enabled: bool) -> None:
+        """Turn a filter on or off."""
+        self.steps[row]["enabled"] = enabled
+        self._emit(row)
+
+    def set_arguments(self, row: int, text: str) -> None:
+        """Set a filter's arguments from ``key=value, ...`` text.
+
+        Raises
+        ------
+        ValueError
+            If the text does not parse.
+        """
+        self.steps[row]["kwargs"] = parse_kwargs(text)
+        self._emit(row)
+
+    def _toggled(self, item: QListWidgetItem) -> None:
+        row = self.list.row(item)
+        self.set_enabled(row, item.checkState() == Qt.CheckState.Checked)
+
+    def _selected(self, row: int) -> None:
+        valid = 0 <= row < len(self.steps)
+        self.args.setEnabled(valid)
+        self.args.setText(format_kwargs(self.steps[row].get("kwargs", {})) if valid else "")
+        set_error(self.args, False)
+        self._update_buttons()
+
+    def _args_edited(self) -> None:
+        row = self.list.currentRow()
+        if not 0 <= row < len(self.steps):
+            return
+        if self.args.text() == format_kwargs(self.steps[row].get("kwargs", {})):
+            return
+        try:
+            self.set_arguments(row, self.args.text())
+        except ValueError as error:
+            set_error(self.args, True)
+            self.args.setToolTip(str(error))
+
+    def _update_buttons(self) -> None:
+        row = self.list.currentRow()
+        self.up.setEnabled(row > 0)
+        self.down.setEnabled(0 <= row < len(self.steps) - 1)
+        self.remove.setEnabled(0 <= row < len(self.steps))
+
+
+# -- pens -----------------------------------------------------------------------------------
+
+
+class PenList(QWidget):
+    """A palette's pens, one row each: colour, name and width.
+
+    Signals
+    -------
+    changed(object)
+        The new ``pens`` list (pen dumps).
+    """
+
+    changed = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(SPACING_SM)
+        self.grid.setColumnStretch(1, 1)
+        self.pens: list[dict[str, Any]] = []
+        self._widgets: list[QWidget] = []
+
+    def set_pens(self, pens: Sequence[Mapping[str, Any]]) -> None:
+        """Show pens without emitting ``changed``."""
+        self.pens = [dict(p) for p in pens]
+        for widget in self._widgets:
+            widget.deleteLater()
+        self._widgets = []
+        colour_spec = FieldSpec("color", "Colour", "colour")
+        for row, pen in enumerate(self.pens):
+            colour = ColourEditor(colour_spec)
+            colour.text.setVisible(False)
+            colour.set_value(pen["color"])
+            colour.valueChanged.connect(lambda v, i=row: self._set(i, "color", v))
+            name = QLineEdit(pen["name"])
+            name.editingFinished.connect(lambda i=row, w=name: self._set(i, "name", w.text()))
+            width = QDoubleSpinBox()
+            width.setRange(0.01, 10.0)
+            width.setDecimals(2)
+            width.setSingleStep(0.05)
+            width.setSuffix(" mm")
+            width.setKeyboardTracking(False)
+            width.setValue(float(pen["width_mm"]))
+            width.valueChanged.connect(lambda v, i=row: self._set(i, "width_mm", float(v)))
+            for column, widget in enumerate((colour, name, width)):
+                self.grid.addWidget(widget, row, column)
+                self._widgets.append(widget)
+
+    def _set(self, row: int, key: str, value: object) -> None:
+        if self.pens[row].get(key) == value or (key == "name" and not value):
+            return
+        self.pens[row][key] = value
+        self.changed.emit(copy.deepcopy(self.pens))
+
+
+# -- text -----------------------------------------------------------------------------------
+
+
+def text_specs(index: int) -> list[FieldSpec]:
+    """Fields of one text item, with drop-downs for the font and the anchor."""
+    specs = []
+    for spec in model_specs(TextItem, f"text.{index}", basic=TEXT_BASIC):
+        if spec.name == "font":
+            specs.append(
+                FieldSpec(spec.key, spec.label, "choice", spec.help, choices=hershey_fonts())
+            )
+        elif spec.name == "at":
+            specs.append(FieldSpec(spec.key, "Anchor", "choice", spec.help, choices=ANCHORS))
+        else:
+            specs.append(spec)
+    return specs
+
+
+class TextList(QWidget):
+    """The texts written on the page, each a small form; add and remove.
+
+    Signals
+    -------
+    changed(object)
+        The new ``text`` list (text item dumps).
+    """
+
+    changed = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None, palette: Palette = LIGHT) -> None:
+        super().__init__(parent)
+        self._palette = palette
+        self.layout_ = QVBoxLayout(self)
+        self.layout_.setContentsMargins(0, 0, 0, 0)
+        self.layout_.setSpacing(SPACING_MD)
+        self.items: list[dict[str, Any]] = []
+        self.forms: list[Form] = []
+        self._holder = QWidget()
+        self._holder_layout = QVBoxLayout(self._holder)
+        self._holder_layout.setContentsMargins(0, 0, 0, 0)
+        self._holder_layout.setSpacing(SPACING_MD)
+        self.add_button = QPushButton("Add text")
+        self.add_button.setIcon(icon("add", palette))
+        self.add_button.clicked.connect(self.add)
+        self.layout_.addWidget(self._holder)
+        self.layout_.addWidget(self.add_button, 0, Qt.AlignmentFlag.AlignLeft)
+
+    def set_items(self, items: Sequence[Mapping[str, Any]]) -> None:
+        """Show text items without emitting ``changed``."""
+        self.items = [dict(i) for i in items]
+        for form in self.forms:
+            card = form.parentWidget()
+            if card is not None:
+                card.deleteLater()
+        self.forms = []
+        for index, item in enumerate(self.items):
+            card, layout = _section(f"Text {index + 1}")
+            form = Form(text_specs(index), palette=self._palette)
+            form.set_values({f"text.{index}.{k}": v for k, v in item.items()})
+            form.edited.connect(self._edited)
+            remove = QPushButton("Remove")
+            remove.setProperty("class", "ghost")
+            remove.setIcon(icon("delete", self._palette))
+            remove.clicked.connect(lambda _=False, i=index: self.remove(i))
+            layout.addWidget(form)
+            layout.addWidget(remove, 0, Qt.AlignmentFlag.AlignRight)
+            self._holder_layout.addWidget(card)
+            self.forms.append(form)
+
+    def add(self) -> None:
+        """Add a text (bottom right, the default anchor)."""
+        self.items.append(TextItem(text="Text").model_dump(mode="json"))
+        self.set_items(self.items)
+        self.changed.emit(copy.deepcopy(self.items))
+
+    def remove(self, index: int) -> None:
+        """Remove a text."""
+        del self.items[index]
+        self.set_items(self.items)
+        self.changed.emit(copy.deepcopy(self.items))
+
+    def _edited(self, key: str, value: object) -> None:
+        _, index, name = key.split(".", 2)
+        self.items[int(index)][name] = value
+        self.changed.emit(copy.deepcopy(self.items))
+
+    def search(self, text: str) -> int:
+        """Filter the rows of every text form."""
+        return sum(form.search(text) for form in self.forms)
+
+
+# -- the inspector ---------------------------------------------------------------------------
+
+
+class Inspector(QWidget):
+    """Tabs of forms for the active step, edited as a draft.
+
+    Signals
+    -------
+    draftChanged(object)
+        The draft project after the edits settled, or ``None`` when the draft
+        was discarded, applied or became invalid.
+    applyRequested()
+        Apply was clicked: record :meth:`draft_project` as a child step.
+    imageStepRequested(str, object)
+        An image step button: its name (``cutout``, ``upscale``, ``denoise``)
+        and keyword arguments.
+    """
+
+    draftChanged = Signal(object)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
+    applyRequested = Signal()  # ruff: ignore[mixed-case-variable-in-class-scope]
+    imageStepRequested = Signal(str, object)  # ruff: ignore[mixed-case-variable-in-class-scope]
+
+    TABS = ("Image", "Style", "Pens", "Page", "Text")
+
+    def __init__(self, parent: QWidget | None = None, palette: Palette = LIGHT) -> None:
+        super().__init__(parent)
+        self._palette = palette
+        self.base: Node | None = None
+        self.values: dict[str, object] = {}
+        """The draft: dotted keys set on the base step's project."""
+        self.palette_name: str | None = None
+        self._dump: dict[str, Any] = {}
+        self._base_dump: dict[str, Any] = {}
+        self.forms: dict[str, Form] = {}
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(DRAFT_DELAY_MS)
+        self.timer.timeout.connect(self.emit_draft)
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search settings")
+        self.search.addAction(icon("search", palette), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.apply_search)
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.empty = QLabel("Open a photo or a session to edit its steps.")
+        self.empty.setProperty("class", "placeholder")
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setWordWrap(True)
+        self.summary = QLabel()
+        self.summary.setProperty("class", "muted")
+        self.error = QLabel()
+        self.error.setProperty("class", "error")
+        self.error.setWordWrap(True)
+        self.error.setVisible(False)
+        self.discard_button = QPushButton("Discard")
+        self.discard_button.clicked.connect(self.discard)
+        self.apply_button = QPushButton("Apply")
+        self.apply_button.setProperty("class", "primary")
+        self.apply_button.setToolTip("Record the changes as a new step (Ctrl+Return)")
+        self.apply_button.setShortcut("Ctrl+Return")
+        self.apply_button.clicked.connect(self._apply_clicked)
+        footer = QHBoxLayout()
+        footer.setSpacing(SPACING_SM)
+        footer.addWidget(self.summary, 1)
+        footer.addWidget(self.discard_button)
+        footer.addWidget(self.apply_button)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(SPACING_SM, 0, SPACING_SM, SPACING_SM)
+        layout.setSpacing(SPACING_SM)
+        layout.addWidget(self.search)
+        layout.addWidget(self.tabs, 1)
+        layout.addWidget(self.empty, 1)
+        layout.addWidget(self.error)
+        layout.addLayout(footer)
+        self.set_base(None)
+
+    # -- state ---------------------------------------------------------------------------
+
+    @property
+    def has_draft(self) -> bool:
+        """Whether there are edits not applied yet."""
+        return bool(self.values)
+
+    def set_base(self, node: Node | None) -> None:
+        """Edit a node's settings (drops any draft)."""
+        self.timer.stop()
+        self.base = node if node is not None and node.project is not None else None
+        self.values = {}
+        self.palette_name = None
+        self.invalid = False
+        """Whether the draft's values do not validate (the error label says why)."""
+        self.error.setVisible(False)
+        self._base_dump = (
+            self.base.project.model_dump(mode="json") if self.base and self.base.project else {}
+        )
+        self._dump = copy.deepcopy(self._base_dump)
+        self.tabs.setVisible(self.base is not None)
+        self.empty.setVisible(self.base is None)
+        self.search.setEnabled(self.base is not None)
+        self._build()
+        self._update_footer()
+
+    def set_palette(self, palette: Palette) -> None:
+        """Rebuild with a theme's icons (keeps the draft)."""
+        self._palette = palette
+        self.search.actions()[0].setIcon(icon("search", palette)) if self.search.actions() else None
+        self._build()
+
+    def draft_project(self) -> Project:
+        """Return the base project with the draft's values.
+
+        Raises
+        ------
+        VariantError
+            If a value does not validate (the message says which).
+        """
+        if self.base is None or self.base.project is None:
+            raise VariantError("no step to edit")
+        values = {k: v for k, v in self.values.items() if k != PALETTE_KEY}
+        project = with_values(self.base.project, values)
+        if PALETTE_KEY in self.values:
+            project.palette_name = self.palette_name
+        return project
+
+    def step_kind(self) -> str:
+        """Return the kind of step Apply records (``image``, ``draw`` or ``finish``)."""
+        return step_kind(k for k in self.values if k != PALETTE_KEY)
+
+    def discard(self) -> None:
+        """Drop the draft and show the base step's values again."""
+        had = self.has_draft
+        self.set_base(self.base)
+        if had:
+            self.draftChanged.emit(None)
+
+    def edit(self, key: str, value: object) -> None:
+        """Set one value in the draft (as if typed in its field)."""
+        self.edit_many({key: value})
+
+    def edit_many(self, values: Mapping[str, object]) -> None:
+        """Set several values at once (one refresh; e.g. a palette sets ``pen`` and ``pens``)."""
+        for key, value in values.items():
+            self._store(key, value)
+        self._refresh(rebuild_style="pfm" in values)
+
+    def _store(self, key: str, value: object) -> None:
+        """Keep a value in the draft, or drop it when it equals the base step's."""
+        if key == PALETTE_KEY:
+            base_name = self.base.project.palette_name if self.base and self.base.project else None
+            self.palette_name = value if isinstance(value, str) else None
+            if value == base_name:
+                self.values.pop(key, None)
+            else:
+                self.values[key] = value
+            return
+        if key == "pfm":
+            self.values = {
+                k: v for k, v in self.values.items() if not k.startswith("pfm.") and k != "style"
+            }
+        base = get_key(self._base_dump, key, _MISSING)
+        if key == "pfm" and value == get_key(self._base_dump, "pfm.pfm_type"):
+            self.values.pop("pfm", None)
+        elif base is not _MISSING and same_value(base, value):
+            self.values.pop(key, None)
+        else:
+            self.values[key] = value
+
+    def reset(self, key: str) -> None:
+        """Drop one key from the draft (its field shows the base value again)."""
+        self.values.pop(key, None)
+        self._refresh(rebuild_style=False)
+
+    def emit_draft(self) -> None:
+        """Ask for the draft preview now (normally after :data:`DRAFT_DELAY_MS`)."""
+        self.timer.stop()
+        if not self.has_draft:
+            self.draftChanged.emit(None)
+            return
+        try:
+            project = self.draft_project()
+        except VariantError:
+            self.draftChanged.emit(None)
+            return
+        self.draftChanged.emit(project)
+
+    def _refresh(self, *, rebuild_style: bool) -> None:
+        """After an edit: recompute the draft dump, markers, errors; restart the timer."""
+        try:
+            project = self.draft_project() if self.base else None
+            self.invalid = False
+            self.error.setVisible(False)
+            if project is not None:
+                self._dump = project.model_dump(mode="json")
+        except VariantError as error:
+            self.invalid = True
+            self.error.setText(self._explain(error))
+            self.error.setVisible(True)
+        if rebuild_style:
+            self._build()
+        else:
+            self._show_values()
+        self._update_footer()
+        self.timer.start()
+
+    def _explain(self, error: VariantError) -> str:
+        """Say what is wrong in the style's own words.
+
+        A bad style setting fails the whole PFM union, whose first message is
+        about another style ("Input should be 'sketch_lines'"); validating the
+        settings model alone gives the real reason (``max_spacing must be at
+        least spacing``).
+        """
+        settings = {k: v for k, v in self.values.items() if k.startswith("pfm.settings.")}
+        if not settings or self.base is None or self.base.project is None:
+            return str(error)
+        try:
+            start = self.base.project
+            if "pfm" in self.values:
+                start = with_values(start, {"pfm": self.values["pfm"]})
+            model = type(start.pfm.settings)
+            data = start.pfm.settings.model_dump(mode="json")
+            data.update({k.removeprefix("pfm.settings."): v for k, v in settings.items()})
+            model.model_validate(data)
+        except ValidationError as detail:
+            first = detail.errors()[0]
+            where = ".".join(str(part) for part in first["loc"])
+            message = str(first["msg"]).removeprefix("Value error, ")
+            return f"{where}: {message}" if where else message
+        except (VariantError, AttributeError):
+            pass
+        return str(error)
+
+    def _update_footer(self) -> None:
+        count = len(self.values)
+        self.apply_button.setEnabled(count > 0 and not self.invalid)
+        self.discard_button.setEnabled(count > 0)
+        self.summary.setText(
+            f"{count} change{'s' if count != 1 else ''} ({self.step_kind()} step)" if count else ""
+        )
+        for button in getattr(self, "step_buttons", ()):
+            button.setEnabled(not count)
+            button.setToolTip("Apply or discard the changes first" if count else button.whatsThis())
+
+    def _apply_clicked(self) -> None:
+        if self.has_draft and not self.invalid:
+            self.timer.stop()
+            self.applyRequested.emit()
+
+    # -- building the tabs ----------------------------------------------------------------
+
+    def _build(self) -> None:
+        """Rebuild every tab from the current draft dump."""
+        current = self.tabs.currentIndex()
+        self.tabs.clear()
+        self.forms = {}
+        self.step_buttons: list[QPushButton] = []
+        if self.base is not None:
+            self.tabs.addTab(self._image_tab(), "Image")
+            self.tabs.addTab(self._style_tab(), "Style")
+            self.tabs.addTab(self._pens_tab(), "Pens")
+            self.tabs.addTab(self._page_tab(), "Page")
+            self.tabs.addTab(self._text_tab(), "Text")
+            self.tabs.setCurrentIndex(max(current, 0))
+            self._show_values()
+        self.apply_search(self.search.text())
+
+    def _form(self, name: str, specs: list[FieldSpec]) -> Form:
+        form = Form(specs, palette=self._palette)
+        form.edited.connect(self.edit)
+        form.resetRequested.connect(self.reset)
+        self.forms[name] = form
+        return form
+
+    def _image_tab(self) -> QWidget:
+        filters_card, filters_layout = _section("Filters")
+        self.filters = FilterChain(palette=self._palette)
+        self.filters.changed.connect(lambda value: self.edit("image.filters", value))
+        filters_layout.addWidget(self.filters)
+        steps_card, steps_layout = _section("Image steps")
+        note = QLabel("Make a new picture from the current one (a new step, saved in the session).")
+        note.setProperty("class", "muted")
+        note.setWordWrap(True)
+        steps_layout.addWidget(note)
+        grid = QGridLayout()
+        grid.setSpacing(SPACING_SM)
+        steps: tuple[tuple[str, str, dict[str, object], str], ...] = (
+            (
+                "Cut out people",
+                "cutout",
+                {"subject": "people"},
+                "Remove the background around people",
+            ),
+            (
+                "Cut out any subject",
+                "cutout",
+                {"subject": "any"},
+                "Remove the background around the main subject",
+            ),
+            ("Upscale 4x", "upscale", {}, "Enlarge a small photo with a model"),
+        )
+        for index, (text, name, kwargs, tip) in enumerate(steps):
+            button = QPushButton(text)
+            button.setWhatsThis(tip)
+            button.setToolTip(tip)
+            button.clicked.connect(
+                lambda _=False, n=name, k=kwargs: self.imageStepRequested.emit(n, dict(k))
+            )
+            grid.addWidget(button, index // 2, index % 2)
+            self.step_buttons.append(button)
+        self.denoise_strength = QDoubleSpinBox()
+        self.denoise_strength.setRange(0.1, 3.0)
+        self.denoise_strength.setSingleStep(0.1)
+        self.denoise_strength.setValue(1.0)
+        self.denoise_strength.setPrefix("strength ")
+        denoise = QPushButton("Denoise")
+        denoise.setWhatsThis("Remove grain (NL-means; strength from the measured noise x this)")
+        denoise.setToolTip(denoise.whatsThis())
+        denoise.clicked.connect(
+            lambda: self.imageStepRequested.emit(
+                "denoise", {"strength": self.denoise_strength.value()}
+            )
+        )
+        self.step_buttons.append(denoise)
+        row = QHBoxLayout()
+        row.addWidget(denoise)
+        row.addWidget(self.denoise_strength, 1)
+        steps_layout.addLayout(grid)
+        steps_layout.addLayout(row)
+        options_card, options_layout = _section("Options")
+        specs = model_specs(
+            ImageRef, "image", skip=("path", "filters", "points", "dpi"), basic=IMAGE_BASIC
+        )
+        options_layout.addWidget(self._form("image", specs))
+        return _page(filters_card, steps_card, options_card)
+
+    def _style_tab(self) -> QWidget:
+        card, layout = _section("Style")
+        pfm_type = str(get_key(self._dump, "pfm.pfm_type", ""))
+        self.pfm_combo = QComboBox()
+        for name in list_pfms():
+            self.pfm_combo.addItem(name.replace("_", " "), name)
+        self.pfm_combo.setCurrentIndex(max(0, self.pfm_combo.findData(pfm_type)))
+        self.pfm_combo.currentIndexChanged.connect(
+            lambda _i: self.edit("pfm", self.pfm_combo.currentData())
+        )
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItem("choose a preset...", None)
+        for preset in list_pfm_preset_ids_for_pfm(pfm_type) if pfm_type else ():
+            self.preset_combo.addItem(preset.split(":", 1)[-1], preset)
+        self.preset_combo.currentIndexChanged.connect(self._preset_chosen)
+        grid = QGridLayout()
+        grid.setSpacing(SPACING_SM)
+        grid.setColumnStretch(1, 1)
+        grid.addWidget(QLabel("Type"), 0, 0)
+        grid.addWidget(self.pfm_combo, 0, 1)
+        grid.addWidget(QLabel("Preset"), 1, 0)
+        grid.addWidget(self.preset_combo, 1, 1)
+        layout.addLayout(grid)
+        settings_card, settings_layout = _section("Settings")
+        try:
+            _fn, model = get_pfm(pfm_type)
+        except (KeyError, ValueError):
+            model = None
+        if model is not None:
+            settings_layout.addWidget(
+                self._form("style", model_specs(model, "pfm.settings", basic=STYLE_BASIC))
+            )
+        return _page(card, settings_card)
+
+    def _preset_chosen(self, _index: int) -> None:
+        preset = self.preset_combo.currentData()
+        if preset is not None:
+            self.edit("pfm", preset)
+
+    def _pens_tab(self) -> QWidget:
+        card, layout = _section("Pens")
+        self.palette_combo = QComboBox()
+        self.palette_combo.addItem(SINGLE_PEN, None)
+        for name in list_palettes():
+            self.palette_combo.addItem(f"palette: {name}", name)
+        pens = get_key(self._dump, "pens", []) or []
+        chosen = (
+            self.palette_name
+            if PALETTE_KEY in self.values
+            else (self.base.project.palette_name if self.base and self.base.project else None)
+        )
+        if pens and self.palette_combo.findData(chosen) < 0:
+            self.palette_combo.addItem("custom pens", "")
+            chosen = ""
+        self.palette_combo.setCurrentIndex(
+            max(0, self.palette_combo.findData(chosen if pens else None))
+        )
+        self.palette_combo.currentIndexChanged.connect(self._palette_chosen)
+        layout.addWidget(self.palette_combo)
+        if pens:
+            self.pen_list = PenList()
+            self.pen_list.set_pens(pens)  # type: ignore[arg-type]
+            self.pen_list.changed.connect(lambda value: self.edit("pens", value))
+            layout.addWidget(self.pen_list)
+        else:
+            layout.addWidget(self._form("pen", model_specs(Pen, "pen")))
+        return _page(card)
+
+    def _palette_chosen(self, _index: int) -> None:
+        name = self.palette_combo.currentData()
+        if name == "":
+            return
+        if name is None:
+            pens: list[dict[str, Any]] = get_key(self._dump, "pens", []) or []  # type: ignore[assignment]
+            pen = get_key(self._dump, "pen") or (dict(pens[-1]) if pens else None)
+            self.edit_many({PALETTE_KEY: None, "pens": [], "pen": pen})
+        else:
+            palette = get_palette(name)
+            pens = [p.model_dump(mode="json") for p in palette.pens]
+            self.edit_many({PALETTE_KEY: name, "pen": None, "pens": pens})
+        self._build()
+
+    def _page_tab(self) -> QWidget:
+        card, layout = _section("Paper")
+        self.paper_combo = QComboBox()
+        self.paper_combo.addItem("choose a size...", None)
+        for name in list_papers():
+            self.paper_combo.addItem(name, name)
+        self.paper_combo.currentIndexChanged.connect(self._paper_chosen)
+        layout.addWidget(self.paper_combo)
+        layout.addWidget(
+            self._form(
+                "page",
+                model_specs(
+                    Paper, "paper", basic=("name", "width_mm", "height_mm", "margin_mm", "fit")
+                ),
+            )
+        )
+        return _page(card)
+
+    def _paper_chosen(self, _index: int) -> None:
+        name = self.paper_combo.currentData()
+        if name is None:
+            return
+        paper = get_paper(name)
+        for key, value in (
+            ("paper.name", paper.name),
+            ("paper.width_mm", paper.width),
+            ("paper.height_mm", paper.height),
+            ("paper.margin_mm", paper.margin),
+        ):
+            self.edit(key, value)
+
+    def _text_tab(self) -> QWidget:
+        card, layout = _section("Text")
+        self.text_list = TextList(palette=self._palette)
+        self.text_list.set_items(get_key(self._dump, "text", []) or [])  # type: ignore[arg-type]
+        self.text_list.changed.connect(lambda value: self.edit("text", value))
+        layout.addWidget(self.text_list)
+        return _page(card)
+
+    def _show_values(self) -> None:
+        """Put the draft's values in every field and mark the changed ones."""
+        for form in self.forms.values():
+            for key, row in form.rows.items():
+                row.editor.set_value(get_key(self._dump, key))
+                row.set_changed(key in self.values)
+        if hasattr(self, "filters"):
+            self.filters.set_steps(get_key(self._dump, "image.filters.steps", []) or [])  # type: ignore[arg-type]
+        for index, name in enumerate(self.TABS):
+            changed = any(_tab_of(k) == name for k in self.values)
+            self.tabs.setTabText(
+                index, f"{name} \u2022" if changed else name
+            ) if index < self.tabs.count() else None
+
+    def apply_search(self, text: str) -> None:
+        """Show only the fields matching the search, in every tab."""
+        for name, form in self.forms.items():
+            found = form.search(text)
+            index = self.TABS.index(_FORM_TAB[name])
+            if index < self.tabs.count() and text.strip():
+                self.tabs.setTabText(index, f"{_FORM_TAB[name]} ({found})")
+        if hasattr(self, "text_list"):
+            self.text_list.search(text)
+        if not text.strip() and self.base is not None:
+            self._show_values()
+
+
+_MISSING = object()
+
+_FORM_TAB = {"image": "Image", "style": "Style", "pen": "Pens", "page": "Page"}
+
+
+def _tab_of(key: str) -> str:
+    """Return the tab a draft key is edited on."""
+    top = key.split(".", 1)[0]
+    return {
+        "image": "Image",
+        "pfm": "Style",
+        "style": "Style",
+        "pen": "Pens",
+        "pens": "Pens",
+        PALETTE_KEY: "Pens",
+        "paper": "Page",
+        "text": "Text",
+    }.get(top, "Style")
+
+
+__all__ = [
+    "DRAFT_DELAY_MS",
+    "FilterChain",
+    "Inspector",
+    "PenList",
+    "TextList",
+    "format_kwargs",
+    "hershey_fonts",
+    "parse_kwargs",
+    "text_specs",
+]
