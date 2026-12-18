@@ -6,18 +6,21 @@ import inspect
 
 from pydantic import BaseModel
 
+_SECTIONS = ("Parameters", "Attributes")
+"""Numpydoc sections documenting fields (settings models use the first, core models the second)."""
+
 
 def _parameters_section(docstring: str) -> list[str]:
-    """Return the lines of a numpydoc ``Parameters`` section, without its header."""
+    """Return the lines of the first ``Parameters`` or ``Attributes`` section, no header."""
     lines = inspect.cleandoc(docstring).splitlines()
     for index in range(len(lines) - 1):
-        if lines[index].strip() == "Parameters" and set(lines[index + 1].strip()) == {"-"}:
+        if lines[index].strip() in _SECTIONS and set(lines[index + 1].strip()) == {"-"}:
             return lines[index + 2 :]
     return []
 
 
 def field_help(model: type[BaseModel]) -> dict[str, str]:
-    """Read a settings model's numpydoc ``Parameters`` section into field help.
+    """Read a model's numpydoc ``Parameters`` (or ``Attributes``) section into field help.
 
     Each documented field maps to its description with multi-line text joined
     by spaces. Fields without a doc entry are simply absent from the result,

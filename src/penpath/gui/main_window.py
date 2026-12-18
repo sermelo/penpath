@@ -11,7 +11,7 @@ from typing import TypeVar
 
 import yaml
 from PySide6.QtCore import QObject, QPoint, Qt, Signal
-from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QCursor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
@@ -26,7 +26,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from penpath.core.image.depth_model import ModelError
 from penpath.core.image.load import ImageLoadError
+from penpath.core.models import Project
 from penpath.core.preview import PreviewError
 from penpath.core.resolve import build_project
 from penpath.core.session import (
@@ -36,21 +38,27 @@ from penpath.core.session import (
     Session,
     SessionError,
     StageCache,
+    VariantError,
     apply_event,
     create_session,
     disable_step,
     edit_step,
+    image_steps,
     load_session,
     save_session,
 )
 from penpath.gui.canvas import PreviewCanvas
+from penpath.gui.fields import step_label
 from penpath.gui.history import HistoryPanel
+from penpath.gui.inspector import PALETTE_KEY, Inspector
 from penpath.gui.theme import SPACING_MD, THEMES, Palette, ThemeManager, ThemeName, icon
 
 PHOTO_FILTER = "Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;All files (*)"
 DRAWING_FILTER = "Drawings (*.svg *.gcode);;All files (*)"
 SESSION_SUFFIX = ".penpath"
 DRAWN_KINDS = ("draw", "finish")
+DRAFT_ID = "draft"
+"""Job-queue id of the Inspector's draft preview (never a session node id)."""
 """Steps whose node has a drawing to compute (``open`` and ``image`` show a picture)."""
 T = TypeVar("T")
 
@@ -142,7 +150,15 @@ class MainWindow(QMainWindow):
         self.history.preview_of = self._preview_of
         self.history.nodeClicked.connect(self.checkout)
         self.history.contextRequested.connect(self._node_menu)
-        self.inspector = _placeholder("Settings of the selected step will show here.")
+        self.inspector = Inspector()
+        self.inspector.draftChanged.connect(self._draft_changed)
+        self.inspector.applyRequested.connect(self.apply_draft)
+        self.inspector.imageStepRequested.connect(self._image_step_clicked)
+        self._draft: Node | None = None
+        """The draft being previewed (not in the session)."""
+        self._draft_job: int | None = None
+        self.ask_leave: Callable[[], str] = self._ask_leave
+        """Asks what to do with a draft when leaving the step: apply, discard or stay."""
         self.options = _placeholder("Style options and variants will show here.")
         self.history_dock = self._dock(
             "History", self.history, Qt.DockWidgetArea.LeftDockWidgetArea
@@ -244,8 +260,11 @@ class MainWindow(QMainWindow):
     # -- moving around the tree ----------------------------------------------------
 
     def checkout(self, node_id: str) -> None:
-        """Make a node active and show it."""
+        """Make a node active and show it (asks first if the Inspector has a draft)."""
         if self.session is None:
+            return
+        if node_id != self.session.active_id and not self.leave_draft():
+            self.history.select_active()
             return
         self.session.checkout(node_id)
         self.history.select_active()
@@ -253,13 +272,13 @@ class MainWindow(QMainWindow):
 
     def undo(self) -> None:
         """Go to the parent step."""
-        if self.session is not None and self.session.undo() is not None:
+        if self.session is not None and self.leave_draft() and self.session.undo() is not None:
             self.history.select_active()
             self.show_node(self.session.active_id)
 
     def redo(self) -> None:
         """Go back down the last-used child."""
-        if self.session is not None and self.session.redo() is not None:
+        if self.session is not None and self.leave_draft() and self.session.redo() is not None:
             self.history.select_active()
             self.show_node(self.session.active_id)
 
@@ -273,6 +292,9 @@ class MainWindow(QMainWindow):
             return
         node = self.session.node(node_id)
         self._shown = None
+        if self.inspector.base is not node:
+            self.inspector.set_base(node)
+            self._drop_draft()
         if node.project is None:
             self.canvas.clear()
             self.statusBar().showMessage(f"{node.label or node.id}: {node.problem}")
@@ -294,6 +316,121 @@ class MainWindow(QMainWindow):
         else:
             self.canvas.show_photo(node.project.image.path)
         self._fill_layers()
+
+    # -- the draft (Inspector) ---------------------------------------------------------
+
+    def leave_draft(self) -> bool:
+        """Settle a draft before leaving the step: apply, discard or stay (``False``)."""
+        if not self.inspector.has_draft:
+            return True
+        answer = self.ask_leave()
+        if answer == "apply":
+            return self.apply_draft() is not None
+        if answer == "discard":
+            self.inspector.discard()
+            return True
+        return False
+
+    def apply_draft(self) -> Node | None:
+        """Record the Inspector's draft as one child step of the active node and show it."""
+        if self.session is None or not self.inspector.has_draft:
+            return None
+        try:
+            project = self.inspector.draft_project()
+        except VariantError as error:
+            self.statusBar().showMessage(str(error))
+            return None
+        values = dict(self.inspector.values)
+        params: dict[str, object] = {"set": {k: v for k, v in values.items() if k != PALETTE_KEY}}
+        if PALETTE_KEY in values:
+            params["palette"] = values[PALETTE_KEY]
+        label = step_label({k: v for k, v in values.items() if k != PALETTE_KEY}) or str(
+            values.get(PALETTE_KEY)
+        )
+        node = self.session.apply(self.inspector.step_kind(), project, params, label=label)  # type: ignore[arg-type]
+        self._drop_draft()
+        self._tree_changed()
+        return node
+
+    def _draft_changed(self, project: Project | None) -> None:
+        """Preview a draft at low resolution (``None``: back to the step's own view)."""
+        if self.session is None:
+            return
+        self._drop_draft()
+        if project is None:
+            self.show_node(self.session.active_id)
+            return
+        node = Node(
+            id=DRAFT_ID,
+            parent=self.session.active_id,
+            kind=self.inspector.step_kind(),  # type: ignore[arg-type]
+            params={},
+            project=project,
+            label="draft",
+        )
+        self._draft = node
+        if self.queue is None:
+            return
+        self.queue.set_focus(editing=DRAFT_ID, viewing=DRAFT_ID)
+        cached = self.queue.result(node, draft=True)
+        if cached is not None:
+            self._show_result(DRAFT_ID, True, cached.svg)
+            return
+        self._draft_job = self.queue.submit(node, draft=True)
+        self.statusBar().showMessage("computing the draft preview...")
+
+    def _drop_draft(self) -> None:
+        """Forget the previewed draft and cancel its job."""
+        if self._draft is not None and self.queue is not None:
+            self.queue.cancel(DRAFT_ID)
+        self._draft = None
+        self._draft_job = None
+
+    def run_image_step(self, name: str, **kwargs: object) -> Node:
+        """Run an image step (``cutout``, ``upscale``, ``denoise``) on the active node.
+
+        The new picture is stored in the session folder, so the session must
+        have been saved. Runs on this thread (a few seconds; the window waits).
+
+        Raises
+        ------
+        SessionError
+            Without a session folder.
+        penpath.core.image.depth_model.ModelError
+            If the model or the ``ml`` extra is missing.
+        """
+        if self.session is None or self.session_folder is None:
+            raise SessionError("save the session first: image steps store their picture in it")
+        step = getattr(image_steps, name)
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+        try:
+            node: Node = step(self.session, self.session_folder, **kwargs)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.save()
+        self._tree_changed()
+        return node
+
+    def _image_step_clicked(self, name: str, kwargs: dict[str, object]) -> None:
+        if self.session is not None and self.session_folder is None:
+            QMessageBox.information(
+                self, "Save first", "Image steps store their picture in the session folder."
+            )
+            self._ask_save_as()
+            if self.session_folder is None:
+                return
+        self._try(lambda: self.run_image_step(name, **kwargs))
+
+    def _ask_leave(self) -> str:
+        box = QMessageBox(self)
+        box.setWindowTitle("Unapplied changes")
+        box.setText("The Inspector has changes that are not applied yet.")
+        apply = box.addButton("Apply", QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Stay", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        return "apply" if clicked is apply else "discard" if clicked is discard else "stay"
 
     # -- node actions (no dialogs) -------------------------------------------------
 
@@ -396,6 +533,9 @@ class MainWindow(QMainWindow):
         """Apply a job event on the GUI thread: status, progress, and the canvas."""
         if self.session is None:
             return
+        if event.node_id == DRAFT_ID:
+            self._draft_event(event)
+            return
         apply_event(self.session, event)
         if event.status == "progress":
             if not event.draft:
@@ -409,6 +549,16 @@ class MainWindow(QMainWindow):
             return
         self._show_result(event.node_id, event.draft, event.output.svg)
         self.history.update_node(event.node_id)
+
+    def _draft_event(self, event: JobEvent) -> None:
+        """Show the draft preview when its (latest) job is done."""
+        if self._draft is None or event.job_id != self._draft_job:
+            return
+        if event.status == "ready" and event.output is not None:
+            self._show_result(DRAFT_ID, True, event.output.svg)
+            self.statusBar().showMessage("draft preview (Apply to keep it)")
+        elif event.status in ("failed", "cancelled"):
+            self.statusBar().showMessage(f"draft preview {event.status}: {event.message}")
 
     def _show_result(self, node_id: str, draft: bool, svg: Path) -> None:
         """Put a node's drawing on the canvas, keeping the zoom when it replaces its draft."""
@@ -522,6 +672,7 @@ class MainWindow(QMainWindow):
         """Repaint what is drawn with theme colours rather than the stylesheet."""
         self.canvas.set_palette(palette)
         self.history.set_palette(palette)
+        self.inspector.set_palette(palette)
         self.undo_action.setIcon(icon("undo", palette))
         self.redo_action.setIcon(icon("redo", palette))
         self.jobs_button.setIcon(icon("jobs", palette))
@@ -595,11 +746,15 @@ class MainWindow(QMainWindow):
     # -- dialogs -------------------------------------------------------------------
 
     def _ask_photo(self) -> None:
+        if not self.leave_draft():
+            return
         path, _ = QFileDialog.getOpenFileName(self, "Open photo", "", PHOTO_FILTER)
         if path:
             self._try(self.open_photo, path)
 
     def _ask_session(self) -> None:
+        if not self.leave_draft():
+            return
         folder = QFileDialog.getExistingDirectory(self, "Open session folder (NAME.penpath)")
         if folder:
             problems = self._try(self.open_session, folder)
@@ -607,6 +762,8 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Some steps no longer load", "\n".join(problems))
 
     def _ask_drawing(self) -> None:
+        if not self.leave_draft():
+            return
         path, _ = QFileDialog.getOpenFileName(self, "Open drawing", "", DRAWING_FILTER)
         if path:
             self._try(self.open_drawing, path)
@@ -668,7 +825,7 @@ class MainWindow(QMainWindow):
         """Run an action; show its error in a message box instead of raising."""
         try:
             return action(*args)
-        except (ImageLoadError, PreviewError, SessionError, OSError) as error:
+        except (ImageLoadError, ModelError, PreviewError, SessionError, OSError) as error:
             QMessageBox.warning(self, "penpath", str(error))
             return None
 
@@ -693,6 +850,7 @@ class MainWindow(QMainWindow):
         self._shown = None
         self._start_queue()
         self.history.set_session(session)
+        self.inspector.set_base(session.active)
         self._fill_layers()
         self._update_title()
         self._update_jobs_button()
@@ -721,10 +879,13 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"{self.session_folder.name} - penpath")
 
     def closeEvent(self, event: QCloseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
-        """Save a session that has a folder, stop the jobs, close."""
+        """Settle a draft, save a session that has a folder, stop the jobs, close."""
+        if not self.leave_draft():
+            event.ignore()
+            return
         self.save()
         self._stop_queue()
         event.accept()
 
 
-__all__ = ["DRAWN_KINDS", "MainWindow", "parse_values"]
+__all__ = ["DRAFT_ID", "DRAWN_KINDS", "MainWindow", "parse_values"]

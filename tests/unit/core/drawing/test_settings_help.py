@@ -72,3 +72,19 @@ class TestFieldHelp:
             value: int = 1
 
         assert field_help(Undocumented) == {}
+
+
+def test_attributes_sections_are_read_too() -> None:
+    class Documented(BaseModel):
+        """A core model documented with Attributes.
+
+        Attributes
+        ----------
+        width_mm : float
+            Line width
+            in millimetres.
+        """
+
+        width_mm: float = 0.3
+
+    assert field_help(Documented) == {"width_mm": "Line width in millimetres."}
