@@ -131,7 +131,8 @@ def test_missing_photo_is_refused(tmp_path: Path) -> None:
 
 def test_drawing_only_fields_do_not_change_the_prepared_images() -> None:
     """Guard for the key split: the image stage really ignores these options."""
-    base = _project()
+    # A mask file as the subject, so no cut-out model runs (CI has no onnxruntime).
+    base = with_values(_project(), {"image.background_subject": str(CIRCLE)})
     reference = prepare_images(base, max_resolution_px=120)
     changes: dict[str, object] = {
         "background_density": 0.5,
