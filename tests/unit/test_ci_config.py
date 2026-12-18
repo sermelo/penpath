@@ -255,12 +255,51 @@ def test_windows_and_macos_jobs_run_unit_and_integration() -> None:
 
 
 def test_windows_and_macos_jobs_smoke_test_the_cli() -> None:
-    """The non-Linux jobs run a real convert + gcode and check the output bytes."""
+    """The non-Linux jobs run the smoke script (convert + gcode, output bytes checked)."""
     job = _ci_jobs()["test-windows-macos"]
     smoke = _run_command(job, "Smoke test (convert + gcode)")
-    assert "penpath convert" in smoke
-    assert "penpath gcode" in smoke
-    assert "scripts/smoke_check.py" in smoke
+    assert "scripts/smoke_test.py" in smoke
+
+
+def test_installed_wheel_job_runs_penpath_from_a_clean_unactivated_venv() -> None:
+    """All three OSes pip install the built wheel and run it with vpype hidden from PATH."""
+    job = _ci_jobs()["installed-wheel"]
+
+    assert job["strategy"]["matrix"]["os"] == ["ubuntu-latest", "windows-latest", "macos-latest"]
+    assert _job_python_versions(job) == ["3.13"]
+    assert "uv build" in _run_command(job, "Build the wheel")
+    command = _run_command(job, "Install the wheel into a clean venv and smoke test it")
+    assert "python -m venv" in command
+    assert "[vpype]" in command
+    assert "scripts/smoke_test.py" in command
+    assert "--isolated-path" in command
+    assert "--penpath" in command
+    assert "activate" not in command
+    assert "uv run" not in command
+
+
+def test_ml_job_runs_the_models_on_every_os_with_a_model_cache() -> None:
+    """The ml job installs the extra, caches the platform cache folder and runs --ml."""
+    job = _ci_jobs()["ml-models"]
+
+    assert "workflow_dispatch" in job["if"]
+    assert "refs/heads/main" in job["if"]
+    caches = {entry["os"]: entry["cache"] for entry in job["strategy"]["matrix"]["include"]}
+    assert caches == {
+        "ubuntu-latest": "~/.cache/penpath",
+        "windows-latest": "~/AppData/Local/penpath/Cache",
+        "macos-latest": "~/Library/Caches/penpath",
+    }
+    assert "--extra ml" in _run_command(job, "Sync dependencies")
+    cache_step = next(step for step in job["steps"] if step.get("name") == "Cache the models")
+    assert cache_step["uses"].startswith("actions/cache@")
+    assert cache_step["with"]["path"] == "${{ matrix.cache }}"
+    command = _run_command(job, "Run the model-backed commands")
+    assert "scripts/smoke_test.py --ml" in command
+    assert "--expect-cache" in command
+    env = job.get("env", {})
+    assert "PENPATH_CACHE_DIR" not in env
+    assert "XDG_CACHE_HOME" not in env
 
 
 def test_platform_specific_jobs_keep_lint_and_slow_gates_on_linux() -> None:
