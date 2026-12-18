@@ -25,6 +25,8 @@ import numpy as np
 from pydantic import BaseModel, Field
 from shapely import LineString
 
+from penpath.core.cancel import check_cancelled
+
 if TYPE_CHECKING:
     from PIL import Image
 
@@ -288,6 +290,8 @@ def _run_pass(
         if effective >= geometry.end_radius or steps >= _MAX_STEPS or collector.capped:
             break
         steps += 1
+        if steps % 1024 == 0:
+            check_cancelled()
         point = _position(geometry, radius, alpha, pass_index)
         sample_x = min(max(round(point[0]), 0), geometry.width - 1)
         sample_y = min(max(round(point[1]), 0), geometry.height - 1)

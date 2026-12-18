@@ -29,6 +29,7 @@ from shapely import LineString, MultiPoint, Polygon, voronoi_polygons
 from shapely.affinity import scale as scale_geometry
 from shapely.geometry import box
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.flow_field import orientation_field, structure_tensor
 
@@ -248,6 +249,7 @@ def _quadtree_cells(
             x += max_px
         y += max_px
     while stack:
+        check_cancelled()
         cell = stack.pop()
         x0, y0 = int(cell.x0), int(cell.y0)
         x1 = min(width, math.ceil(cell.x0 + cell.size))

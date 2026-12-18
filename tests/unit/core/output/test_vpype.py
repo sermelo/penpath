@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import subprocess
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 from shapely import LineString
 
 from penpath.core.models import Paper, Pen
+from penpath.core.output import vpype as vpype_module
 from penpath.core.output.vpype import optimize_with_vpype
 
 if TYPE_CHECKING:
@@ -131,11 +131,11 @@ class TestOptimizeWithVpype:
         lines = [LineString([(0, 0), (100, 50)])]
         commands: list[list[str]] = []
 
-        def fake_run(cmd: list[str], **kwargs: object) -> SimpleNamespace:
+        def fake_run(cmd: list[str]) -> bytes:
             commands.append(cmd)
-            return SimpleNamespace(stdout=_FAKE_SVG, stderr=b"")
+            return _FAKE_SVG
 
-        monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(vpype_module, "_run_cancellable", fake_run)
         optimize_with_vpype([lines], paper, [pen])
 
         assert commands
@@ -154,11 +154,11 @@ class TestOptimizeWithVpype:
         ]
         commands: list[list[str]] = []
 
-        def fake_run(cmd: list[str], **kwargs: object) -> SimpleNamespace:
+        def fake_run(cmd: list[str]) -> bytes:
             commands.append(cmd)
-            return SimpleNamespace(stdout=_FAKE_SVG, stderr=b"")
+            return _FAKE_SVG
 
-        monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(vpype_module, "_run_cancellable", fake_run)
         strokes_by_pen = optimize_with_vpype(batches, paper, pens, vpype_path="vpype-stub")
 
         assert len(commands) == 2
@@ -191,11 +191,11 @@ class TestOptimizeWithVpype:
         ]
         commands: list[list[str]] = []
 
-        def fake_run(cmd: list[str], **kwargs: object) -> SimpleNamespace:
+        def fake_run(cmd: list[str]) -> bytes:
             commands.append(cmd)
-            return SimpleNamespace(stdout=_FAKE_SVG, stderr=b"")
+            return _FAKE_SVG
 
-        monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(vpype_module, "_run_cancellable", fake_run)
         strokes_by_pen = optimize_with_vpype(batches, paper, pens, vpype_path="vpype-stub")
 
         assert len(commands) == 1
@@ -209,10 +209,10 @@ class TestOptimizeWithVpype:
         pen = Pen(name="fine", width_mm=0.3)
         lines = [LineString([(0, 0), (10, 10)])]
 
-        def fake_run(cmd: list[str], **kwargs: object) -> SimpleNamespace:
+        def fake_run(cmd: list[str]) -> bytes:
             raise subprocess.CalledProcessError(1, cmd, stderr=b"broken pipeline")
 
-        monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(vpype_module, "_run_cancellable", fake_run)
         with pytest.raises(RuntimeError, match="broken pipeline"):
             optimize_with_vpype([lines], paper, [pen], vpype_path="vpype-stub")
 

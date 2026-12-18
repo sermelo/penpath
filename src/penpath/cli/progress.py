@@ -112,6 +112,10 @@ class StageReporter:
         self._console.print(text, markup=markup, style=style)
         self._console.file.flush()
 
+    def cancelled(self) -> bool:
+        """Never cancel: the CLI is stopped with Ctrl-C instead."""
+        return False
+
     def summary(self) -> None:
         """Write the total run time after the stages have finished."""
         if self._quiet:

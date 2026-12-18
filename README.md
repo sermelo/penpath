@@ -428,6 +428,29 @@ lighter = build_filter_pipeline(["clahe", "gamma:gamma=0.8"])
 [image] = penpath.apply_filters(prepared.image, lighter, pens=prepared.pens)
 ```
 
+A long conversion can be stopped from another thread (a GUI's Cancel button):
+give it a reporter whose `cancelled()` returns True. penpath checks it between
+stages and inside the long loops, raises `penpath.Cancelled` and writes no
+output file:
+
+```python
+import threading
+
+stop = threading.Event()
+
+class Progress:
+    def start(self, name): print(name)
+    def finish(self): pass
+    def message(self, text, *, markup=True, style=None): pass
+    def set_total_stages(self, total): pass
+    def cancelled(self): return stop.is_set()  # polled often: keep it cheap
+
+try:
+    penpath.convert("photo.jpg", output="plot.svg", reporter=Progress())
+except penpath.Cancelled:
+    print("stopped, plot.svg not written")
+```
+
 ## Installation
 
 penpath runs on Linux, Windows and macOS. Install the recommended extras

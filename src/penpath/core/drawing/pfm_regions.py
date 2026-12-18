@@ -96,6 +96,7 @@ from scipy.sparse import csgraph  # type: ignore[import-untyped]
 from shapely import LineString, MultiPolygon, Polygon
 from skimage import color, filters, measure, segmentation
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.feature_lines import (
     join_lines,
@@ -1041,6 +1042,7 @@ def _scribble_to_area(
     inked = _covered(mask.shape, strokes, pen_px)
     covered = int((inked & mask).sum())
     for _ in range(_SCRIBBLE_ROUNDS):
+        check_cancelled()
         if covered >= target_px:
             break
         missing = target_px - covered
@@ -1588,6 +1590,7 @@ def regions_strokes(
     spacing_px = max(2.0 * pen_px, settings.spacing * _GRID)
     paths: list[NDArray[np.float64]] = []
     for index, part in enumerate(described):
+        check_cancelled()
         if _part_treatment_spec(settings, part) is not None:
             continue
         paths += _part_strokes(index, part, parts, tone, settings, spacing_px, pen_px, rng, carved)
@@ -1647,6 +1650,7 @@ def _apply_treatments(
         return []
     results: list[NDArray[np.float64]] = []
     for spec in sorted(wanted):
+        check_cancelled()
         style, _ = _parse_treatment_spec(spec)
         treated = _draw_treatment(spec, image, pixels_per_mm, pen_width_mm, settings)
         union = np.isin(parts, wanted[spec])

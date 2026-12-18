@@ -17,6 +17,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 from shapely import LineString
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import darkness_map
 
 if TYPE_CHECKING:
@@ -169,6 +170,7 @@ def stipple(image: Image.Image, settings: StippleSettings) -> list[LineString]:
 
     for _ in range(4):
         for index in rng.choices(population, weights=weights, k=batch_size):
+            check_cancelled()
             if len(lines) >= target:
                 break
             darkness_here = float(flat[index])

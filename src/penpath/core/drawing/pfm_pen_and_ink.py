@@ -46,6 +46,7 @@ from scipy import ndimage  # type: ignore[import-untyped]
 from shapely import LineString
 from skimage import measure
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 from penpath.core.drawing.feature_lines import (
     drop_busy,
@@ -255,6 +256,7 @@ def hatch_family(
     paths = []
     level = float(field.min()) + 0.37 * spacing_px
     while level < field.max():
+        check_cancelled()
         for contour in measure.find_contours(  # type: ignore[no-untyped-call]
             field, level, mask=allowed
         ):
@@ -433,6 +435,7 @@ def pen_and_ink_strokes(
     for region, share, angle, gap in zip(
         regions, settings.shares, settings.angles, settings.spacing, strict=True
     ):
+        check_cancelled()
         paths = hatch_family(
             region,
             calm,

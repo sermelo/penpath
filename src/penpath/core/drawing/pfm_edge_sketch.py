@@ -40,6 +40,7 @@ from scipy import ndimage  # type: ignore[import-untyped]
 from shapely import LineString
 from skimage import exposure
 
+from penpath.core.cancel import check_cancelled
 from penpath.core.drawing.common import check_scale, darkness_map
 
 if TYPE_CHECKING:
@@ -281,6 +282,7 @@ def grow_strokes(
     radius = settings.line_spacing * grid
     strokes: list[NDArray[np.float64]] = []
     for index in flat.tolist():
+        check_cancelled()
         row, col = divmod(index, width)
         strength = float(importance[row, col])
         if strength < settings.stop_ratio * peak:

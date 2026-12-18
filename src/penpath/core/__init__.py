@@ -6,6 +6,7 @@ from penpath.core.contact_sheet import (
     render_contact_sheet,
 )
 from penpath.core.convert import (
+    Cancelled,
     Drawing,
     PreparedImages,
     Reporter,
@@ -276,6 +277,7 @@ __all__ = [
     "STYLE_PRESETS",
     "BackgroundResult",
     "BedProfile",
+    "Cancelled",
     "ContactSheetEntry",
     "ContactSheetResult",
     "ContourSettings",
