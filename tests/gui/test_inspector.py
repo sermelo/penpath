@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from pytestqt.qtbot import QtBot
 
-from penpath.core.session import Session, SessionError, create_session, save_session, with_values
+from penpath.core.session import Session, create_session, save_session, with_values
 from penpath.gui import form as form_module
 from penpath.gui.form import ColourEditor, NumberEditor, SeedEditor
 from penpath.gui.inspector import (
@@ -203,9 +203,14 @@ def test_colour_and_seed_editors(inspector: Inspector, monkeypatch: pytest.Monke
 
 
 def test_image_step_buttons_wait_for_the_draft(inspector: Inspector, qtbot: QtBot) -> None:
-    with qtbot.waitSignal(inspector.imageStepRequested) as signal:
+    with qtbot.waitSignal(inspector.editorRequested) as signal:
         inspector.step_buttons[0].click()
-    assert signal.args == ["cutout", {"subject": "people"}]
+    assert signal.args == ["crop"]
+    texts = [b.text() for b in inspector.step_buttons]
+    assert texts[:4] == ["Crop / rotate...", "Cut out...", "Erase...", "Upscale 4x"]
+    with qtbot.waitSignal(inspector.imageStepRequested) as signal:
+        inspector.step_buttons[3].click()
+    assert signal.args == ["upscale", {}]
     inspector.edit(SPACING, 1.5)
     assert not any(b.isEnabled() for b in inspector.step_buttons)
 
@@ -268,18 +273,30 @@ def test_no_question_without_a_draft(window: MainWindow) -> None:
     window.redo()
 
 
-def test_image_step_adds_a_node(window: MainWindow) -> None:
+def test_image_step_runs_in_the_background(window: MainWindow, qtbot: QtBot) -> None:
     session = window.session
     assert session is not None
-    node = window.run_image_step("denoise", strength=0.5)
-    assert node.kind == "image" and session.active_id == node.id
+    task = window.start_image_step({"step": "denoise", "strength": 0.5})
+    assert task is not None
+    assert window.task_bar.isVisible()
+    with qtbot.waitSignal(task.finished, timeout=60_000):
+        pass
+    node = session.active
+    assert node.kind == "image" and node.params["strength"] == 0.5
     assert node.project is not None and node.project.image.path.exists()
+    qtbot.waitUntil(lambda: not window.task_bar.isVisible())
 
 
-def test_image_step_needs_a_saved_session(qtbot: QtBot) -> None:
+def test_image_step_on_an_unsaved_session_uses_its_recovery_folder(qtbot: QtBot) -> None:
     win = MainWindow(workers=1, use_vpype=False)
     qtbot.addWidget(win)
     win.open_photo(CIRCLE)
     win.ask_leave = lambda: "discard"
-    with pytest.raises(SessionError, match="save the session"):
-        win.run_image_step("denoise")
+    task = win.start_image_step({"step": "denoise"})
+    assert task is not None
+    with qtbot.waitSignal(task.finished, timeout=60_000):
+        pass
+    assert win.recovery_folder is not None and win.session_folder is None
+    node = win.session.active  # type: ignore[union-attr]
+    assert node.project is not None
+    assert node.project.image.path.parent == (win.recovery_folder / "assets").resolve()
