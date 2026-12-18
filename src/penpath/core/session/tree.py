@@ -70,6 +70,8 @@ class Node:
         Why a loaded snapshot did not validate (the keys and messages).
     raw : dict[str, object] | None
         The snapshot as saved, kept when it did not validate so nothing is lost.
+    reason : str | None
+        Why the node's last job failed or was cancelled (set by the job queue).
     """
 
     id: str
@@ -85,6 +87,7 @@ class Node:
     created: datetime = field(default_factory=lambda: datetime.now(UTC))
     problem: str | None = None
     raw: dict[str, object] | None = None
+    reason: str | None = None
 
     def draft(self) -> Project:
         """Return an editable deep copy of the snapshot, for the next step.

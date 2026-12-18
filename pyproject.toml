@@ -185,6 +185,10 @@ ignore_names = [
     # not called inside src until those land.
     "add_to_group",
     "created",
+    "dwLength",
+    "poll",
+    "set_focus",
+    "submit_group",
     "delete_plan",
     "draft",
     "forget_nodes",

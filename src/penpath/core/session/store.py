@@ -175,6 +175,7 @@ def _node_data(node: Node, portable: Callable[[str], str]) -> dict[str, object]:
         # An invalid node is re-checked on every load, so it may become valid again.
         "status": node.status if node.project is not None else "new",
         "created": node.created.isoformat(),
+        "reason": node.reason,
         "project": _map_strings(project, portable),
     }
 
@@ -243,6 +244,7 @@ def _node_from_data(data: dict[str, object]) -> tuple[Node, SnapshotProblem | No
         created=datetime.fromisoformat(str(data["created"])),
         problem=problem.message if problem is not None else None,
         raw=cast("dict[str, object]", raw) if problem is not None else None,
+        reason=cast("str | None", data.get("reason")),
     ), problem
 
 
