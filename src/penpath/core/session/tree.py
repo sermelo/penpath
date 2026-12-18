@@ -21,8 +21,12 @@ from penpath.core.models import Project
 StepKind = Literal["open", "image", "draw", "finish"]
 """What a step changes: the root photo, the working image, the drawing, or additions to it."""
 
-NodeStatus = Literal["new", "queued", "running", "ready", "failed", "cancelled", "stale"]
-"""Where a node's result stands; the job queue moves it, the tree only stores it."""
+NodeStatus = Literal["new", "queued", "running", "ready", "failed", "cancelled", "stale", "invalid"]
+"""Where a node's result stands; the job queue moves it, the tree only stores it.
+
+``invalid`` marks a node whose saved snapshot no longer validates (see
+:attr:`Node.problem`).
+"""
 
 STEP_KINDS: tuple[StepKind, ...] = get_args(StepKind)
 NODE_STATUSES: tuple[NodeStatus, ...] = get_args(NodeStatus)
@@ -46,9 +50,10 @@ class Node:
         ``open`` for the root, else ``image``, ``draw`` or ``finish``.
     params : dict[str, object]
         The step's own parameters (what the user chose), for display and replay.
-    project : Project
+    project : Project | None
         Full snapshot after the step. Treat it as read-only; edit a
-        :meth:`draft` instead.
+        :meth:`draft` instead. ``None`` only for a loaded node whose snapshot
+        no longer validates; :attr:`problem` then says why.
     label : str
         Short name shown in the tree.
     note : str
@@ -61,22 +66,36 @@ class Node:
         Result state, set by the job queue.
     created : datetime
         When the node was made (UTC).
+    problem : str | None
+        Why a loaded snapshot did not validate (the keys and messages).
+    raw : dict[str, object] | None
+        The snapshot as saved, kept when it did not validate so nothing is lost.
     """
 
     id: str
     parent: str | None
     kind: StepKind
     params: dict[str, object]
-    project: Project
+    project: Project | None
     label: str = ""
     note: str = ""
     pinned: bool = False
     group: str | None = None
     status: NodeStatus = "new"
     created: datetime = field(default_factory=lambda: datetime.now(UTC))
+    problem: str | None = None
+    raw: dict[str, object] | None = None
 
     def draft(self) -> Project:
-        """Return an editable deep copy of the snapshot, for the next step."""
+        """Return an editable deep copy of the snapshot, for the next step.
+
+        Raises
+        ------
+        SessionError
+            If the node's snapshot did not validate when loaded.
+        """
+        if self.project is None:
+            raise SessionError(f"node {self.id} has no valid project: {self.problem}")
         return self.project.model_copy(deep=True)
 
 
@@ -125,15 +144,16 @@ def _flatten(value: object, prefix: str, out: dict[str, object]) -> dict[str, ob
     return out
 
 
-def diff_projects(before: Project | None, after: Project) -> list[Change]:
+def diff_projects(before: Project | None, after: Project | None) -> list[Change]:
     """List the values that differ between two projects, in key order.
 
     Parameters
     ----------
     before : Project | None
-        The earlier project; ``None`` gives no changes (a root has nothing to differ from).
-    after : Project
-        The later project.
+        The earlier project; ``None`` gives no changes (a root has nothing to
+        differ from, an invalid snapshot cannot be compared).
+    after : Project | None
+        The later project; ``None`` gives no changes.
 
     Returns
     -------
@@ -141,7 +161,7 @@ def diff_projects(before: Project | None, after: Project) -> list[Change]:
         One entry per differing dotted key. Lists (filter steps, pens) are
         compared as whole values.
     """
-    if before is None:
+    if before is None or after is None:
         return []
     old = _flatten(before.model_dump(mode="json"), "", {})
     new = _flatten(after.model_dump(mode="json"), "", {})
@@ -150,6 +170,22 @@ def diff_projects(before: Project | None, after: Project) -> list[Change]:
         for key in sorted(old.keys() | new.keys())
         if old.get(key, ABSENT) != new.get(key, ABSENT)
     ]
+
+
+@dataclass
+class SessionState:
+    """Everything a :class:`Session` holds, for saving and loading.
+
+    ``nodes`` are in tree order (a parent before its children, siblings in
+    creation order), which is how the children's order is kept.
+    """
+
+    nodes: list[Node]
+    groups: list[Group]
+    active_id: str
+    last_child: dict[str, str]
+    next_node: int
+    next_group: int
 
 
 class Session:
@@ -191,6 +227,62 @@ class Session:
         root = self._add(None, "open", project, params, label or project.image.path.name)
         self.root_id = root.id
         self.active_id = root.id
+
+    def state(self) -> SessionState:
+        """Return the session's contents (the same node objects) for saving."""
+        return SessionState(
+            nodes=list(self),
+            groups=self.groups,
+            active_id=self.active_id,
+            last_child=dict(self._last_child),
+            next_node=self._next_node,
+            next_group=self._next_group,
+        )
+
+    @classmethod
+    def from_state(
+        cls, state: SessionState, *, clock: Callable[[], datetime] | None = None
+    ) -> Session:
+        """Rebuild a session from :meth:`state` output.
+
+        Raises
+        ------
+        SessionError
+            If the nodes are not one tree in parent-first order, a node names
+            an unknown group, or the active node is missing.
+        """
+        session = cls.__new__(cls)
+        session._clock = clock or (lambda: datetime.now(UTC))
+        session._nodes = {}
+        session._children = {}
+        session._groups = {group.id: group for group in state.groups}
+        for node in state.nodes:
+            if node.id in session._nodes:
+                raise SessionError(f"node {node.id!r} appears twice")
+            if (node.parent is None) != (not session._nodes):
+                raise SessionError(f"node {node.id!r}: only the first node is the root")
+            if node.parent is not None and node.parent not in session._nodes:
+                raise SessionError(f"node {node.id!r} comes before its parent {node.parent!r}")
+            if node.group is not None and node.group not in session._groups:
+                raise SessionError(f"node {node.id!r} names unknown group {node.group!r}")
+            session._nodes[node.id] = node
+            session._children[node.id] = []
+            if node.parent is not None:
+                session._children[node.parent].append(node.id)
+        if not state.nodes:
+            raise SessionError("a session needs at least its root node")
+        if state.active_id not in session._nodes:
+            raise SessionError(f"active node {state.active_id!r} is missing")
+        session.root_id = state.nodes[0].id
+        session.active_id = state.active_id
+        session._last_child = {
+            parent: child
+            for parent, child in state.last_child.items()
+            if child in session._children.get(parent, [])
+        }
+        session._next_node = state.next_node
+        session._next_group = state.next_group
+        return session
 
     # -- reading ---------------------------------------------------------
 
@@ -535,6 +627,7 @@ __all__ = [
     "NodeStatus",
     "Session",
     "SessionError",
+    "SessionState",
     "StepKind",
     "diff_projects",
 ]
