@@ -55,14 +55,13 @@ from penpath.core.image.background import mask_background
 from penpath.core.image.filters import auto_equalize
 from penpath.core.image.load import flatten_alpha, load_image
 from penpath.core.image.palette_order import is_near_black_pen, order_pens_for_drawing
-from penpath.core.image.pipeline import FilterPipeline, FilterStep
+from penpath.core.image.prepare import apply_filters
 from penpath.core.image.resolution import (
     WorkingResolution,
     apply_working_resolution,
     plan_working_resolution,
 )
 from penpath.core.image.saturation import NO_BOOST_FACTOR, adapt_saturation, boost_saturation
-from penpath.core.image.separate import separate_palette
 from penpath.core.image.tone_levels import apply_tone_levels
 from penpath.core.models import FitMode, Paper, Pen, Project, TextItem
 from penpath.core.output.svg import (
@@ -612,20 +611,6 @@ def _apply_passes(
     return working_image, key_lines, portrait_skin
 
 
-COLOUR_TO_GREY_FILTERS = frozenset({"grayscale", "channel_mix"})
-"""Filters that turn colour into grey; with one pen, leading ones see the colour photo."""
-
-
-def _split_colour_steps(steps: list[FilterStep]) -> tuple[FilterPipeline, FilterPipeline]:
-    """Split off the leading colour-to-grey steps (disabled steps in between go with them)."""
-    lead = 0
-    while lead < len(steps) and (
-        steps[lead].name in COLOUR_TO_GREY_FILTERS or not steps[lead].enabled
-    ):
-        lead += 1
-    return FilterPipeline(steps=steps[:lead]), FilterPipeline(steps=steps[lead:])
-
-
 def _separate_and_filter(
     working_image: Image.Image,
     pens: list[Pen],
@@ -634,78 +619,19 @@ def _separate_and_filter(
     skin: NDArray[np.bool_] | None = None,
     pixels_per_mm: float | None = None,
 ) -> list[Image.Image]:
-    """Split channels before filtering so colour is available for pen choice.
-
-    With one pen the split is plain luminance, so leading colour-to-grey steps
-    (``channel_mix``, ``grayscale:method=...``) run on the colour image first,
-    or they would only ever see grey.
-    """
+    """Split by pen and run the ``-f`` filters (see :func:`apply_filters`)."""
     report.start("Applying filters")
-    pipeline = project.image.filters
-    early_indices = [
-        index
-        for index, step in enumerate(pipeline.steps)
-        if step.enabled
-        and (step.name == "hue" or (len(pens) > 1 and step.name == "soft_background"))
-    ]
-    if early_indices:
-        from penpath.core.image.filters import soft_background
-
-        for index in early_indices:
-            step = pipeline.steps[index]
-            if step.name == "hue":
-                working_image = _apply_hue_step(
-                    working_image, step.kwargs, pens, report, skin, pixels_per_mm
-                )
-            else:
-                working_image = soft_background(working_image, **step.kwargs, palette_mode=True)
-        pipeline = FilterPipeline(
-            steps=[step for index, step in enumerate(pipeline.steps) if index not in early_indices]
-        )
-    if len(pens) == 1:
-        head, pipeline = _split_colour_steps(pipeline.steps)
-        if any(step.enabled for step in head.steps):
-            working_image = head.apply(working_image)
-    pen_images = separate_palette(working_image, pens, project.image.palette_split, skin=skin)
-    filtered = [pipeline.apply(img) for _, img in pen_images]
+    filtered = apply_filters(
+        working_image,
+        project.image.filters,
+        pens=pens,
+        palette_split=project.image.palette_split,
+        skin=skin,
+        pixels_per_mm=pixels_per_mm,
+        message=report.message,
+    )
     report.finish()
     return filtered
-
-
-def _apply_hue_step(
-    image: Image.Image,
-    step_kwargs: dict[str, object],
-    pens: list[Pen],
-    report: Reporter,
-    skin: NDArray[np.bool_] | None = None,
-    pixels_per_mm: float | None = None,
-) -> Image.Image:
-    """Resolve auto/pen hue targets against the palette and shift the image."""
-    from penpath.core.image.hue import auto_hue_from, hue, palette_pen_hue, pen_hue_list
-
-    kwargs = dict(step_kwargs)
-    if "from" in kwargs:
-        kwargs["from_hue"] = kwargs.pop("from")
-    if "to" in kwargs:
-        kwargs["to_hue"] = kwargs.pop("to")
-    min_chroma = float(kwargs.get("min_chroma", 12.0))  # type: ignore[arg-type]
-    from_value = kwargs.get("from_hue", "auto")
-    if isinstance(from_value, str) and from_value.strip().lower() == "auto":
-        detected = auto_hue_from(image, pen_hue_list(pens), min_chroma=min_chroma, far_deg=30.0)
-        kwargs["from_hue"] = detected
-        report.message(f"Hue shift: from=auto chose {detected:.1f} deg (Lab)")
-    to_value = kwargs.get("to_hue", "auto")
-    if isinstance(to_value, str) and to_value.strip().lower().startswith("pen:"):
-        name = to_value.split(":", 1)[1].strip()
-        target = palette_pen_hue(pens, name)
-        kwargs["to_hue"] = target
-        report.message(f"Hue shift: to=pen:{name} -> {target:.1f} deg (Lab)")
-    if "from_hue" not in kwargs:
-        kwargs["from_hue"] = "auto"
-    if "to_hue" not in kwargs or str(kwargs["to_hue"]).strip().lower() == "auto":
-        raise ValueError("hue needs to=DEGREES or to=pen:NAME")
-    kwargs.pop("skin_mask", None)
-    return hue(image, skin_mask=skin, pixels_per_mm=pixels_per_mm, **kwargs)  # type: ignore[arg-type]
 
 
 AUTO_DEPTH = "auto"
@@ -1253,6 +1179,115 @@ def _make_drawing(
     )
 
 
+@dataclass(frozen=True)
+class PreparedImages:
+    """The images ``penpath convert`` draws from, before any PFM runs.
+
+    Attributes
+    ----------
+    pens : list[Pen]
+        The project's pens in palette order; ``filtered`` follows it.
+    photo : PIL.Image.Image
+        The colour photo at the working resolution, before auto-equalize, the
+        paper mask and the saturation boost (colour pens match on it).
+    image : PIL.Image.Image
+        The colour image the ``-f`` filters start from (after those passes).
+    filtered : list[PIL.Image.Image]
+        One prepared greyscale image per pen: what the PFM draws.
+    skin : numpy.ndarray | None
+        The portrait skin mask passed to the split and ``hue`` (palette only).
+    pixels_per_mm : float
+        Working-image pixels per millimetre on the paper.
+    """
+
+    pens: list[Pen]
+    photo: Image.Image
+    image: Image.Image
+    filtered: list[Image.Image]
+    skin: NDArray[np.bool_] | None
+    pixels_per_mm: float
+
+
+@dataclass(frozen=True)
+class _Prepared:
+    """Everything the drawing stage needs from the image stage."""
+
+    project: Project
+    setup: _ImageSetup
+    flags: _PipelineFlags
+    key_lines: list[LineString]
+    images: PreparedImages
+
+
+def _prepare(
+    project: Project,
+    report: Reporter,
+    max_resolution_px: int | None,
+    no_downscale: bool,
+) -> _Prepared:
+    """Resolve ``auto`` values, load and size the photo, run the passes and filters."""
+    project = _resolve_auto_depth(project, report)
+    project = _resolve_auto_skin(project, report)
+    project = _resolve_auto_colour(project, report)
+    project = _resolve_auto_mask(project, report)
+    pens = project.palette
+    flags = _pipeline_flags(project)
+    setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)
+    pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
+    working_image, key_lines, portrait_skin = _apply_passes(
+        setup.working_image, project, pens, flags, report, pixels_per_mm
+    )
+    filtered = _separate_and_filter(
+        working_image, pens, project, report, skin=portrait_skin, pixels_per_mm=pixels_per_mm
+    )
+    images = PreparedImages(
+        pens=list(pens),
+        photo=setup.working_image,
+        image=working_image,
+        filtered=filtered,
+        skin=portrait_skin,
+        pixels_per_mm=pixels_per_mm,
+    )
+    return _Prepared(project, setup, flags, key_lines, images)
+
+
+def prepare_images(
+    project: Project,
+    *,
+    max_resolution_px: int | None = None,
+    no_downscale: bool = False,
+    reporter: Reporter | None = None,
+) -> PreparedImages:
+    """Run the image stage of ``penpath convert`` and return its images, without drawing.
+
+    The same code as :func:`draw_project` up to the PFM: ``auto`` values,
+    loading, upscaling, background removal, working resolution,
+    auto-equalize, paper mask, saturation, key-edge tracing and the ``-f``
+    filters (:func:`~penpath.core.image.prepare.apply_filters`). Use it to
+    show what a drawing will be made from; to re-run only the filters on the
+    same photo, call ``apply_filters(result.image, pipeline, pens=result.pens,
+    skin=result.skin, pixels_per_mm=result.pixels_per_mm)``.
+
+    Parameters
+    ----------
+    project : Project
+        Fully resolved project, as for :func:`draw_project`.
+    max_resolution_px : int | None, optional
+        Longest side of the working image, overriding the derived value.
+    no_downscale : bool, optional
+        Keep the source pixels instead of downscaling. Defaults to False.
+    reporter : Reporter | None, optional
+        Progress reporter. ``None`` discards progress messages.
+
+    Returns
+    -------
+    PreparedImages
+        The working photo, the filters' colour input and one image per pen.
+    """
+    report = reporter if reporter is not None else _NULL_REPORTER
+    return _prepare(project, report, max_resolution_px, no_downscale).images
+
+
 def draw_project(
     project: Project,
     *,
@@ -1285,26 +1320,14 @@ def draw_project(
         The optimised strokes, pens and placement needed to write the SVG.
     """
     report = reporter if reporter is not None else _NULL_REPORTER
-    project = _resolve_auto_depth(project, report)
-    project = _resolve_auto_skin(project, report)
-    project = _resolve_auto_colour(project, report)
-    project = _resolve_auto_mask(project, report)
+    prepared = _prepare(project, report, max_resolution_px, no_downscale)
+    project, setup, flags = prepared.project, prepared.setup, prepared.flags
     pens = project.palette
     drawing_pens = _region_pens(project)
-    flags = _pipeline_flags(project)
-    setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)
-    setup_pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
-    working_image, key_lines, portrait_skin = _apply_passes(
-        setup.working_image,
-        project,
-        pens,
-        flags,
-        report,
-        setup_pixels_per_mm,
-    )
-    filtered_by_pen = _separate_and_filter(
-        working_image, pens, project, report, skin=portrait_skin, pixels_per_mm=setup_pixels_per_mm
-    )
+    setup_pixels_per_mm = prepared.images.pixels_per_mm
+    working_image = prepared.images.image
+    key_lines = prepared.key_lines
+    filtered_by_pen = prepared.images.filtered
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
     if (
         project.image.skin
@@ -1534,4 +1557,4 @@ def _knockout_text(
     ]
 
 
-__all__ = ["Drawing", "Reporter", "draw_project"]
+__all__ = ["Drawing", "PreparedImages", "Reporter", "draw_project", "prepare_images"]

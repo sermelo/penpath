@@ -53,6 +53,7 @@ from penpath.core.image.pipeline import (
     get_filter,
     list_filters,
 )
+from penpath.core.image.prepare import apply_filters
 from penpath.core.image.resolution import (
     MAX_WORKING_LONGEST_PX,
     MIN_WORKING_LONGEST_PX,
@@ -87,6 +88,7 @@ __all__ = [
     "VignetteMode",
     "WorkingResolution",
     "adapt_saturation",
+    "apply_filters",
     "apply_working_resolution",
     "auto_equalize",
     "auto_hue_from",

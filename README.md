@@ -413,6 +413,21 @@ result = penpath.gcode("plot.svg", profile="generic", output="plot.gcode")
 print(result.estimated_seconds)
 ```
 
+To see what a drawing is made from without drawing it, `prepare_images` runs
+the image stage of `convert` and `apply_filters` re-runs any filter pipeline on
+its result (the same code `convert` uses, so the pixels are identical):
+
+```python
+from penpath.core import build_filter_pipeline, build_project
+
+project = build_project("photo.jpg", filters=["clahe", "contrast:factor=1.3"])
+prepared = penpath.prepare_images(project)
+prepared.filtered[0].save("prepared.png")  # one greyscale image per pen
+
+lighter = build_filter_pipeline(["clahe", "gamma:gamma=0.8"])
+[image] = penpath.apply_filters(prepared.image, lighter, pens=prepared.pens)
+```
+
 ## Installation
 
 penpath runs on Linux, Windows and macOS. Install the recommended extras
