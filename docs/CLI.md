@@ -876,6 +876,71 @@ penpath gui owl.jpg             # open a photo
 penpath gui owl_plot.svg        # look at a drawing, layer by layer
 ```
 
+### `penpath session` — GUI sessions from the terminal
+
+```
+penpath session new PHOTO [FOLDER]
+penpath session add SESSION STEP [OPTIONS]
+penpath session vary SESSION STEP --set KEY=A,B,C [--range KEY=START:STOP:COUNT] [OPTIONS]
+penpath session tree SESSION [--json]
+penpath session export SESSION NODE [--svg] [--gcode PROFILE] [--project] [-o FOLDER]
+```
+
+The session folders of `penpath gui` (`NAME.penpath`), driven from a terminal: a
+session started here opens in the window, and the other way round. A session is a
+tree of steps over one photo; each step is a node (`n1`, `n2`, ...) holding the
+whole project after it, and one node is *active* (new steps go under it). Every
+command reads the folder, changes it and saves it again.
+
+- **`new PHOTO [FOLDER]`**: starts a session (default folder: the photo's name +
+  `.penpath`, in the current folder). The photo is copied into `source/`; the root
+  `n1` has `penpath convert`'s default settings.
+- **`add SESSION STEP`**: adds one step under the active node, or `--at NODE`, and
+  makes it active. `--label TEXT` names it (default: what it sets).
+  - `image`, `draw`, `finish` take `--set KEY=VALUE` (repeatable) with dotted
+    project keys as in a project file (`pfm.settings.spacing`, `image.contrast`,
+    `paper.margin_mm`, `text`); values are read as YAML (`1`, `0.5`, `true`,
+    `[1, 2]`, text). `--set pfm=ID` swaps the style (`flow_hatch`,
+    `stipple:fine`), keeping the seed. An unknown key or a value the project
+    refuses changes nothing.
+  - `cutout` (`--subject people|any`, or `--point X,Y` / `--exclude X,Y` / `--box
+    L,T,R,B` / `--part` as in `penpath cutout`), `erase` (`--point`/`--box` or
+    `--mask PNG`, `--grow`), `upscale`, `denoise` (`--strength`, `--chroma`) make
+    a new picture, stored in the session's `assets/`. `cutout`, `erase` and
+    `upscale` need the `ml` extra; `--no-download` fails instead of downloading a
+    model. Crop/rotate is GUI-only.
+- **`vary SESSION STEP`**: one `image`, `draw` or `finish` step per combination
+  of values, as siblings under the active node (or `--at NODE`) in a new variant
+  group (`--name`); the active node does not move. `--set KEY=A,B,C` lists values
+  (a YAML flow list, so `--set x=[1,2],[3,4]` gives two lists), `--range
+  KEY=START:STOP:COUNT` spaces them evenly; several give the cross product.
+  Duplicates are dropped; more than 12 variants need `--yes`.
+- **`tree SESSION`**: every node with its kind, label and status (`new`, `ready`,
+  `failed`, ...), pins, variant group and the active node. Steps whose saved
+  settings this penpath no longer accepts are listed with the failing keys (the
+  GUI offers to repair them). `--json` prints the same as JSON (`nodes`,
+  `groups`, `active`, `saved_with`).
+- **`export SESSION NODE`**: writes the node's drawing (`--svg`, the default),
+  G-code (`--gcode PROFILE`) and project YAML (`--project`, plus the `penpath
+  convert --project ...` command that reproduces it) into `-o FOLDER` (default:
+  the session's `exports/`), named after the node's label (`--name`). Existing
+  files are an error unless `--overwrite`. A drawing not made yet is made now
+  (with vpype unless `--no-vpype`, progress unless `-q`) and kept in the session's
+  `cache/`, where the GUI finds it; the node is then `ready`.
+
+A session folder another running penpath has open (its `open.lock`) is not
+written to; close it there first, or pass `--force`. `tree` only reads.
+
+```bash
+penpath session new owl.jpg                                   # -> owl.penpath, root n1
+penpath session add owl.penpath cutout --subject any          # n2: cut out (any)
+penpath session add owl.penpath draw --set pfm=flow_hatch     # n3
+penpath session vary owl.penpath draw --set pfm.settings.seed=1,2,3 --name seeds
+penpath session tree owl.penpath
+penpath session export owl.penpath n4 --gcode aquila --project
+penpath gui owl.penpath                                       # same session in the window
+```
+
 ### `penpath preview` — Simulate a plot as an image
 
 Render an SVG's or G-code file's pen strokes with the core plot simulator, so
