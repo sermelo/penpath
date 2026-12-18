@@ -350,6 +350,69 @@ def apply_chains(
     return group, ends
 
 
+_KIND_ORDER: tuple[StepKind, ...] = ("image", "draw", "finish")
+
+
+def make_variations(
+    session: Session,
+    axes: Sequence[Vary],
+    *,
+    base: str | None = None,
+    name: str = "",
+    cap: int = DEFAULT_CAP,
+    confirm: bool = False,
+) -> tuple[Group, list[Node]]:
+    """Make a variant group from axes of any step kinds; the active node does not move.
+
+    Axes of one kind give one sibling step per variant (:func:`apply_variants`).
+    Axes of several kinds give a sub-chain per variant, one step per kind in
+    the order image, draw, finish (:func:`apply_chains`): e.g. varying
+    ``image.contrast`` and ``pfm.settings.spacing`` makes an image step then a
+    drawing step for each combination, and the drawing steps form the group.
+
+    Parameters
+    ----------
+    session : Session
+        The session.
+    axes : Sequence[Vary]
+        Settings to vary (cross product).
+    base : str | None, optional
+        Node to vary; default the active node.
+    name : str, optional
+        Group name; default lists the varied keys.
+    cap, confirm
+        As :func:`apply_variants`.
+
+    Raises
+    ------
+    VariantCapError
+        Above the cap without ``confirm`` (nothing is made).
+    VariantError
+        For no axes, a key twice or a combination that does not validate.
+    """
+    active = session.active_id
+    if base is not None:
+        session.checkout(base)
+    try:
+        name = name or "vary " + ", ".join(axis.key for axis in axes)
+        kinds = {axis.key: step_kind([axis.key]) for axis in axes}
+        if len(set(kinds.values())) <= 1:
+            kind: StepKind = next(iter(kinds.values()), "draw")
+            return apply_variants(session, kind, axes, name=name, cap=cap, confirm=confirm)
+        plan = plan_variants(session.active.draft(), axes)
+        chains = [
+            [
+                Step(kind, values, _values_label(values))
+                for kind in _KIND_ORDER
+                if (values := {k: v for k, v in variant.values.items() if kinds[k] == kind})
+            ]
+            for variant in plan.variants
+        ]
+        return apply_chains(session, chains, name=name, cap=cap, confirm=confirm)
+    finally:
+        session.checkout(active)
+
+
 def _chain_projects(base: Node, chain: Sequence[Step]) -> list[Project]:
     """Return the project after each step of a chain started on ``base``."""
     project = base.draft()
@@ -490,6 +553,7 @@ __all__ = [
     "apply_chains",
     "apply_variants",
     "copy_steps",
+    "make_variations",
     "plan_variants",
     "short_value",
     "step_kind",

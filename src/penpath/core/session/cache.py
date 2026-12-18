@@ -279,6 +279,8 @@ class Entry:
     version: str | None = None
     """penpath version that made it (``None`` in indexes written before it was recorded)."""
     draft: bool = False
+    seconds: float | None = None
+    """How long the job that made it took (wall clock), for time estimates; ``None`` if unknown."""
 
 
 def protected_nodes(session: Session) -> set[str]:
@@ -363,6 +365,11 @@ class StageCache:
         ]
         return max(found, key=lambda item: item[1].used) if found else None
 
+    def seconds(self, key: str) -> float | None:
+        """Return how long the result under ``key`` took to make; ``None`` if unknown or absent."""
+        entry = self._entries.get(key)
+        return entry.seconds if entry is not None else None
+
     def get(self, key: str, *, node: str | None = None) -> Path | None:
         """Return a cached result's file and mark it used (by ``node``, if given).
 
@@ -402,6 +409,7 @@ class StageCache:
         suffix: str = "",
         node: str | None = None,
         draft: bool = False,
+        seconds: float | None = None,
     ) -> Path:
         """Store a result and return its path in the cache.
 
@@ -419,6 +427,8 @@ class StageCache:
             The node the result was made for.
         draft : bool, optional
             A low-resolution draft result.
+        seconds : float | None, optional
+            How long making it took, for :meth:`seconds` (time estimates).
 
         Raises
         ------
@@ -446,7 +456,7 @@ class StageCache:
         if node is not None and node not in nodes:
             nodes.append(node)
         self._entries[key] = Entry(
-            stage, name, target.stat().st_size, self._clock(), nodes, __version__, draft
+            stage, name, target.stat().st_size, self._clock(), nodes, __version__, draft, seconds
         )
         self._save()
         return target
@@ -527,6 +537,7 @@ class StageCache:
                     nodes=[str(n) for n in item["nodes"]],
                     version=item.get("version"),
                     draft=bool(item.get("draft", False)),
+                    seconds=float(item["seconds"]) if item.get("seconds") is not None else None,
                 )
                 for key, item in raw["entries"].items()
                 if item["stage"] in STAGES
@@ -549,6 +560,7 @@ class StageCache:
                     "nodes": e.nodes,
                     "version": e.version,
                     "draft": e.draft,
+                    "seconds": e.seconds,
                 }
                 for key, e in self._entries.items()
             },

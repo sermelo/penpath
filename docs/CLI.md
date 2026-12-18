@@ -847,6 +847,22 @@ and computing drawings come in later releases (#237).
   it in the Inspector as a draft to tune before Apply; tick several cards and
   **Try in parallel** to make a variant group, one branch per style (more than 12
   asks first). The cards follow the active step: selecting another step redraws them.
+- **Variations** (the "Vary..." button at the end of every Inspector setting and
+  next to the style type, or **Try variations...** on a step's right-click menu):
+  one row per setting, its values given as a comma-separated list (YAML items, so
+  `[1, 2]` is one list value), a range (from, to, how many values; the default is
+  half to one and a half times the current value, inside the setting's limits) or
+  ticked choices (switches and drop-downs, the style type). Several rows give every
+  combination; rows of different step kinds (an image option and a style setting)
+  give a chain per variant, an image step then a drawing step. The dialog shows how
+  many variants that is, how many are drawn already (same results in the session's
+  cache) and about how long the others take (from the time the step's last drawing
+  or draft took), with an optional group name. **Make variants** adds them as one
+  group under that step and draws them in the background; the step you are on does
+  not change, and more than 12 asks first.
+- **Options** (bottom dock): the variants of every group not yet resolved, one
+  section per group, then the pinned steps, as thumbnails with label and status
+  (running stage, failed). Click one to show it; right-click for the step menu.
 
 ```bash
 penpath gui                     # empty window

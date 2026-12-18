@@ -172,6 +172,8 @@ _ICON_PATHS = {
     '<circle cx="9" cy="9" r="0.8"/><circle cx="15" cy="15" r="0.8"/>'
     '<circle cx="15" cy="9" r="0.8"/><circle cx="9" cy="15" r="0.8"/>',
     "add": '<path d="M12 5v14M5 12h14"/>',
+    "vary": '<rect x="3" y="8" width="8" height="8" rx="1"/><rect x="13" y="4" width="8" '
+    'height="8" rx="1"/><rect x="13" y="14" width="8" height="6" rx="1"/>',
     "export": '<path d="M12 4v11M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/>',
     "gallery": '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" '
     'height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/>'
