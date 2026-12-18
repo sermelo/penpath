@@ -181,6 +181,20 @@ ignore_names = [
     "reorder",
     "up_code",
     "validate_*",
+    # penpath.core.session: public API for the GUI and `penpath session` (#237),
+    # not called inside src until those land.
+    "add_to_group",
+    "created",
+    "delete_plan",
+    "draft",
+    "new_group",
+    "pin",
+    "redo",
+    "resolve_group",
+    "set_label",
+    "set_note",
+    "set_status",
+    "undo",
 ]
 
 # Only pylint's duplicate-code check is used (ruff covers the rest): CI fails on
