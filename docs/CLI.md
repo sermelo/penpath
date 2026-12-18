@@ -804,9 +804,10 @@ and computing drawings come in later releases (#237).
 - **Inspector** dock: the active step's settings in five tabs, made from the
   project models, so every option the CLI has shows up here too.
   - **Image**: the filter chain (add, move up/down, switch on/off, arguments as
-    `key=value, ...`, remove), image steps (Cut out people / any subject, Upscale 4x,
-    Denoise with a strength; each makes a new step with its picture stored in the
-    session, so save the session first), and the image options.
+    `key=value, ...`, remove), image steps (Crop / rotate..., Cut out..., Erase...,
+    Upscale 4x, Denoise with a strength; each makes a new step with its picture
+    stored in the session, or in an unsaved session's recovery folder until Save
+    as), and the image options.
   - **Style**: the drawing style and a preset, then its settings.
   - **Pens**: a single pen (colour picker, width, type) or a palette, each pen's
     colour, name and width.
@@ -824,6 +825,27 @@ and computing drawings come in later releases (#237).
   Leaving the step with a draft (selecting another step, undo, opening a file,
   closing) asks: Apply, Discard or Stay. A setting that does not validate shows
   why (e.g. *max_spacing must be at least spacing*) and Apply waits.
+- **Image editors** (Inspector > Image):
+  - *Crop / rotate*: turn by 90° or type any angle (the canvas grows, corners
+    white), then drag the frame or its eight handles, or type left/top/width/height
+    in pixels; *Aspect* holds the frame to 1:1, 4:3, 3:2, 16:9, A paper or the
+    picture's own shape.
+  - *Cut out*: with no marks the subject model finds the subject (people or any);
+    keep points, leave-out points and a box send it to MobileSAM instead (as
+    `penpath cutout --point/--exclude/--box`), with *Part* and edge snapping.
+  - *Erase*: paint with a brush (its size in pixels) or drag rectangles; *Grow*
+    widens the region first (auto: 0.8 % of the long side), then LaMa fills it.
+
+  Both mask editors show the picture as it is, the mask, or the result; *Preview*
+  computes the last two in the background (with Cancel) and *Apply* reuses a
+  preview that still matches the marks. Marks have their own Undo / Redo
+  (Ctrl+Z / Ctrl+Shift+Z) and Clear. Apply makes one step.
+- **Image steps run in the background**: the status bar shows what runs, a
+  progress bar and Cancel; the window stays usable. A step needing a model that is
+  not downloaded yet first says which (name, size, licence) and downloads it with
+  progress when you agree. Image steps that a replay (Edit as new branch, Disable
+  step) left *stale*, because the picture they start from changed, run again by
+  themselves when they or a step below them is shown or exported.
 - **Jobs** (toolbar): running and queued jobs with Cancel; failed or cancelled
   steps with Retry and Details.
 - **Export** (toolbar, File menu, or right-click a step): writes files from the

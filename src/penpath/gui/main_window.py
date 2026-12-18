@@ -8,11 +8,11 @@ import tempfile
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import Literal, TypeVar, cast
 
 import yaml
 from PySide6.QtCore import QObject, QPoint, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QCursor, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from penpath import __version__
-from penpath.core.image.depth_model import ModelError
+from penpath.core.image.depth_model import ModelError, ModelFile
 from penpath.core.image.load import ImageLoadError
 from penpath.core.models import Project
 from penpath.core.preview import PreviewError
@@ -48,13 +48,24 @@ from penpath.core.session import (
     create_session,
     disable_step,
     edit_step,
-    image_steps,
     load_session,
     make_variations,
     plan_cost,
     save_session,
 )
 from penpath.core.session.export import ExportError, ExportFormat, ExportResult, export_node
+from penpath.core.session.image_steps import (
+    ImageResult,
+    apply_result,
+    compute,
+    current_image,
+    download_models,
+    erase_params,
+    missing_models,
+    rerun_input,
+    stale_on_path,
+    store_rerun,
+)
 from penpath.core.session.recovery import (
     LOCK_FILE,
     crashed,
@@ -72,12 +83,15 @@ from penpath.core.session.store import LoadedSession, SnapshotProblem, copy_sess
 from penpath.core.session.variants import VariantCapError, with_values
 from penpath.gui.canvas import PreviewCanvas
 from penpath.gui.compare import CompareView
+from penpath.gui.crop_dialog import CropDialog
 from penpath.gui.export import PROFILE_KEY, ExportDialog, PlotNumbersLabel, saved_profile
 from penpath.gui.fields import step_label
 from penpath.gui.gallery import GALLERY_PREFIX, StyleGallery
 from penpath.gui.history import HistoryPanel
 from penpath.gui.inspector import PALETTE_KEY, Inspector
+from penpath.gui.mask_editor import MaskEditor, Mode
 from penpath.gui.recovery import UpgradeReport, version_note
+from penpath.gui.tasks import BackgroundTask, TaskBar, TaskControl, download_question
 from penpath.gui.theme import LIGHT, THEMES, Palette, ThemeManager, ThemeName, icon
 from penpath.gui.tray import OptionsTray
 from penpath.gui.variations import VariationsDialog
@@ -192,6 +206,7 @@ class MainWindow(QMainWindow):
         self.inspector.draftChanged.connect(self._draft_changed)
         self.inspector.applyRequested.connect(self.apply_draft)
         self.inspector.imageStepRequested.connect(self._image_step_clicked)
+        self.inspector.editorRequested.connect(self._editor_clicked)
         self.inspector.varyRequested.connect(lambda key: self.open_variations(keys=[key]))
         self._draft: Node | None = None
         """The draft being previewed (not in the session)."""
@@ -202,6 +217,12 @@ class MainWindow(QMainWindow):
         """Asks what to do with an unsaved session's steps: save, discard or cancel."""
         self.ask_restore: Callable[[Path], RestoreAnswer] = self._ask_restore
         """Asks whether to restore a session left open by a crash."""
+        self.ask_download: Callable[[list[ModelFile]], bool] = self._ask_download
+        """Asks whether to download missing model files (name, size, licence shown)."""
+        self.task: BackgroundTask | None = None
+        """The image step, rerun or download running in the background, if any."""
+        self.run_dialog: Callable[[QDialog], bool] = _exec
+        """Runs a modal dialog (editor, variations); ``True`` when accepted (tests replace it)."""
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
         self.autosave_timer.timeout.connect(self._autosave_tick)
@@ -210,8 +231,6 @@ class MainWindow(QMainWindow):
         self.options.preview_of = self._preview_of
         self.options.nodeClicked.connect(self.checkout)
         self.options.contextRequested.connect(self._node_menu)
-        self.run_dialog: Callable[[QDialog], bool] = _exec
-        """Runs a modal dialog; ``True`` when accepted (tests replace it)."""
         self.history_dock = self._dock(
             "History", self.history, Qt.DockWidgetArea.LeftDockWidgetArea
         )
@@ -237,6 +256,8 @@ class MainWindow(QMainWindow):
         self.canvas.zoomChanged.connect(self._show_zoom)
         self.plot_numbers = PlotNumbersLabel(self)
         self.statusBar().addPermanentWidget(self.plot_numbers)
+        self.task_bar = TaskBar(self)
+        self.statusBar().addPermanentWidget(self.task_bar)
         self.export_dialog: ExportDialog | None = None
         self.gallery: StyleGallery | None = None
         self.compare: CompareView | None = None
@@ -496,6 +517,14 @@ class MainWindow(QMainWindow):
             self.canvas.clear()
             self.statusBar().showMessage(f"{node.label or node.id}: {node.problem}")
             return
+        if stale_on_path(self.session, node.id):
+            self.canvas.show_photo(node.project.image.path)
+            self.statusBar().showMessage(
+                f"{node.label or node.id}: an image step above it runs again first"
+            )
+            self.rerun_stale(node.id)
+            self._fill_layers()
+            return
         if self.queue is not None:
             self.queue.set_focus(viewing=node.id, group=node.group)
         if node.kind in DRAWN_KINDS and self.queue is not None:
@@ -733,40 +762,195 @@ class MainWindow(QMainWindow):
         )
         return answer == QMessageBox.StandardButton.Yes
 
-    def run_image_step(self, name: str, **kwargs: object) -> Node:
-        """Run an image step (``cutout``, ``upscale``, ``denoise``) on the active node.
+    def image_folder(self) -> Path:
+        """Where image steps store their pictures: the session folder, else its recovery folder.
 
-        The new picture is stored in the session folder, so the session must
-        have been saved. Runs on this thread (a few seconds; the window waits).
-
-        Raises
-        ------
-        SessionError
-            Without a session folder.
-        penpath.core.image.depth_model.ModelError
-            If the model or the ``ml`` extra is missing.
+        An unsaved session gets its recovery folder now (Save as copies the
+        pictures along).
         """
-        if self.session is None or self.session_folder is None:
-            raise SessionError("save the session first: image steps store their picture in it")
-        step = getattr(image_steps, name)
-        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+        session = self._session()
+        if self.session_folder is not None:
+            return self.session_folder
+        if self.recovery_folder is None:
+            self.recovery_folder = new_recovery_folder(session)
+            self._mark_open(self.recovery_folder)
+            self._update_title()
+        return self.recovery_folder
+
+    def start_image_step(
+        self, params: dict[str, object], *, result: ImageResult | None = None
+    ) -> BackgroundTask | None:
+        """Run an image step on the active node in the background; its node is added when done.
+
+        Missing model files are offered for download first (``ask_download``).
+        With ``result`` (an editor's preview) nothing is computed again.
+
+        Returns
+        -------
+        BackgroundTask | None
+            The running task; ``None`` if nothing was started (another task
+            runs, the download was declined, or ``result`` was applied at once).
+        """
+        session = self._session()
+        base = session.active
+        if result is not None:
+            self._image_step_done(base.id, result)
+            return None
+        missing = missing_models(params)
+        if missing and not self.ask_download(missing):
+            return None
+        name = str(params.get("step", "image step")).replace("_", " ")
+
+        def work(control: TaskControl) -> ImageResult:
+            if missing:
+                download_models(missing, control.download_progress)
+            control.progress(f"{name}...")
+            return compute(current_image(base), params, download=False)
+
+        task = self._run_task(work, name)
+        if task is not None:
+            task.finished.connect(lambda done: self._image_step_done(base.id, done))
+        return task
+
+    def _image_step_done(self, base_id: str, result: ImageResult) -> None:
+        """Add a finished image step under the node it was started on, and show it."""
+        session = self.session
+        if session is None:
+            return
         try:
-            node: Node = step(self.session, self.session_folder, **kwargs)
-        finally:
-            QApplication.restoreOverrideCursor()
-        self.save()
+            session.node(base_id)
+        except SessionError:
+            self.statusBar().showMessage("the step it was made on was deleted: result dropped")
+            return
+        if session.active_id != base_id:
+            if not self.leave_draft():
+                self.statusBar().showMessage(f"{result.label}: not added (draft kept)")
+                return
+            session.checkout(base_id)
+        apply_result(session, self.image_folder(), result)
+        self.history.select_active()
         self._tree_changed()
-        return node
+
+    def _run_task(
+        self, function: Callable[[TaskControl], object], name: str
+    ) -> BackgroundTask | None:
+        """Start a background task (one at a time) shown in the status bar."""
+        if self.task is not None and self.task.running:
+            self.statusBar().showMessage(f"wait: {self.task.name} is still running")
+            return None
+        task = BackgroundTask(function, name, self)
+        self.task = task
+        task.failed.connect(self._task_failed)
+        task.cancelled.connect(lambda: self.statusBar().showMessage(f"{name}: cancelled", 5000))
+        for signal in (task.finished, task.failed, task.cancelled):
+            signal.connect(self._task_ended)
+        self.task_bar.follow(task)
+        task.start()
+        return task
+
+    def _task_failed(self, error: object) -> None:
+        if isinstance(error, (ImageLoadError, ModelError, SessionError, OSError, ValueError)):
+            QMessageBox.warning(self, "penpath", str(error))
+        else:
+            QMessageBox.critical(self, "penpath", f"{type(error).__name__}: {error}")
+
+    def _task_ended(self, *_args: object) -> None:
+        """Continue the reruns of the step being looked at once a task ends."""
+        if self.session is not None and stale_on_path(self.session, self.session.active_id):
+            QTimer.singleShot(0, self._show_active)
+
+    def _show_active(self) -> None:
+        if self.session is not None:
+            self.show_node(self.session.active_id)
+
+    def rerun_stale(self, node_id: str) -> BackgroundTask | None:
+        """Run the first stale image step on the way to ``node_id`` again, in the background.
+
+        A replay (#338) marks an image step ``stale`` when its input picture
+        changed; it is run again when it, or a step below it, is shown or exported.
+        """
+        session = self._session()
+        stale = stale_on_path(session, node_id)
+        if not stale:
+            return None
+        if self.task is not None and self.task.running:
+            return None
+        node = stale[0]
+        image, params = rerun_input(session, node.id)
+        missing = missing_models(params)
+        if missing and not self.ask_download(missing):
+            self.statusBar().showMessage(f"{node.label or node.id}: needs a model to run again")
+            return None
+        label = node.label or node.id
+
+        def work(control: TaskControl) -> ImageResult:
+            if missing:
+                download_models(missing, control.download_progress)
+            control.progress(f"running {label} again...")
+            return compute(image, params, download=False)
+
+        task = self._run_task(work, f"rerun {label}")
+        if task is not None:
+            task.finished.connect(lambda done: self._rerun_done(node.id, done))
+        return task
+
+    def _rerun_done(self, node_id: str, result: ImageResult) -> None:
+        session = self.session
+        if session is None:
+            return
+        try:
+            store_rerun(session, self.image_folder(), node_id, result)
+        except SessionError as error:
+            self.statusBar().showMessage(str(error))
+            return
+        self.history.refresh()
+        self.autosave()
+        dialog = self.export_dialog
+        if dialog is not None and dialog.isVisible() and dialog.node_id is not None:
+            self.want_full_result(dialog.node_id)  # the next stale step, or the drawing
+
+    def open_editor(self, name: str) -> BackgroundTask | None:
+        """Open the crop/rotate, cut-out or erase editor on the active picture; apply its step.
+
+        Returns the background task computing the step, if one was started.
+        """
+        session = self._session()
+        if session.active.project is None or not self.leave_draft():
+            return None
+        image = current_image(session.active)
+        dialog: CropDialog | MaskEditor
+        if name == "crop":
+            dialog = CropDialog(image, self)
+        else:
+            dialog = MaskEditor(
+                image, cast("Mode", name), ask_download=self.ask_download, parent=self
+            )
+        if not self.run_dialog(dialog):
+            return None
+        if isinstance(dialog, CropDialog):
+            params = dialog.params()
+            return self.start_image_step(params) if params is not None else None
+        if dialog.mode == "erase":
+            params = erase_params(self.image_folder(), dialog.region(), grow=dialog.grow())
+            preview = dialog.preview_result()
+            result = ImageResult(preview.image, params, "erase") if preview is not None else None
+            return self.start_image_step(params, result=result)
+        return self.start_image_step(dialog.params(), result=dialog.preview_result())
+
+    def _editor_clicked(self, name: str) -> None:
+        self._try(self.open_editor, name)
 
     def _image_step_clicked(self, name: str, kwargs: dict[str, object]) -> None:
-        if self.session is not None and self.session_folder is None:
-            QMessageBox.information(
-                self, "Save first", "Image steps store their picture in the session folder."
-            )
-            self._ask_save_as()
-            if self.session_folder is None:
-                return
-        self._try(lambda: self.run_image_step(name, **kwargs))
+        self._try(lambda: self.start_image_step({"step": name, **kwargs}))
+
+    def _ask_download(self, models: list[ModelFile]) -> bool:
+        answer = QMessageBox.question(
+            self,
+            "Download models",
+            download_question(models),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def _ask_leave(self) -> str:
         box = QMessageBox(self)
@@ -905,12 +1089,17 @@ class MainWindow(QMainWindow):
         node = self.session.node(node_id)
         if node.kind not in DRAWN_KINDS or node.project is None:
             return None
+        if stale_on_path(self.session, node_id):
+            return None  # its picture is a placeholder until the stale step runs again
         output = self.queue.result(node)
         return output.svg if output is not None else None
 
     def want_full_result(self, node_id: str) -> None:
         """Queue a node's full drawing if it is not made yet (export needs it)."""
         if self.queue is None or self.session is None or self.full_svg(node_id) is not None:
+            return
+        if stale_on_path(self.session, node_id):
+            self.rerun_stale(node_id)
             return
         node = self.session.node(node_id)
         if (

@@ -139,6 +139,9 @@ def model_path(
     except OSError as error:
         partial.unlink(missing_ok=True)
         raise ModelError(f"cannot download model {model.name} from {model.url}: {error}") from error
+    except BaseException:  # a stop asked by the progress callback (Cancelled), Ctrl-C
+        partial.unlink(missing_ok=True)
+        raise
     digest = file_sha256(partial)
     if digest != model.sha256:
         partial.unlink(missing_ok=True)

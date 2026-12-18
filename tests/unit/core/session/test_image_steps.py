@@ -25,17 +25,28 @@ from penpath.core.session import (
     Session,
     SessionError,
     create_session,
+    edit_step,
     export_project,
     load_session,
     save_session,
 )
 from penpath.core.session.image_steps import (
     add_asset,
+    apply_result,
+    compute,
     crop_rotate,
     current_image,
     cutout,
+    cutout_params,
     denoise,
+    download_models,
     erase,
+    missing_models,
+    models_for,
+    needs_rerun,
+    rerun_input,
+    rerun_stale,
+    stale_on_path,
     upscale,
 )
 
@@ -308,3 +319,157 @@ def test_steps_survive_save_load_and_export(
     assert project.image.path == node.draft().image.path
     assert load_image(project.image.path).size == (640, 480)
     assert command.startswith("penpath convert --project")
+
+
+# -- compute / apply split, models, stale reruns (#350) -----------------------------------
+
+
+def test_compute_needs_no_session_and_apply_adds_the_node(made: tuple[Session, Path]) -> None:
+    """``compute`` only makes the picture; ``apply_result`` stores it as the active node's child."""
+    session, folder = made
+    params = {"step": "crop_rotate", "rotate": 90.0, "box": [0, 0, 100, 50]}
+    result = compute(current_image(session.active), params)
+    assert result.image.size == (100, 50)
+    assert len(session) == 1
+    node = apply_result(session, folder, result)
+    assert node.params == {**params, "source": str(session.root.draft().image.path)}
+    assert node.label == "crop + rotate"
+    with pytest.raises(SessionError, match="unknown image step"):
+        compute(current_image(node), {"step": "nope"})
+
+
+def test_cutout_result_carries_its_mask(
+    made: tuple[Session, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session, _folder = made
+    monkeypatch.setattr(cutout_module, "subject_mask", lambda image, *a, **k: _left_half(image))
+    result = compute(current_image(session.active), cutout_params(subject="any"))
+    assert result.mask is not None and result.mask.shape == (853, 1280)
+    assert result.reset == {"remove_background": None}
+
+
+def test_models_for_each_step() -> None:
+    """Which model files a step loads; crop and denoise need none."""
+    from penpath.core.image.cutout import MODELS
+    from penpath.core.image.inpaint import LAMA_MODEL
+    from penpath.core.image.prompt_mask import DECODER_MODEL, ENCODER_MODEL
+    from penpath.core.image.upscale import UPSCALE_MODEL
+
+    assert models_for(cutout_params(subject="any")) == [MODELS["any"].file]
+    assert models_for(cutout_params(points=[(1, 2)])) == [ENCODER_MODEL, DECODER_MODEL]
+    assert models_for({"step": "erase"}) == [LAMA_MODEL]
+    assert models_for({"step": "upscale"}) == [UPSCALE_MODEL]
+    assert models_for({"step": "denoise"}) == models_for({"step": "crop_rotate"}) == []
+
+
+def test_missing_models_and_download_progress(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A model is missing until its file is in the cache; download reports over all files."""
+    from penpath.core.image import depth_model
+
+    monkeypatch.setenv("PENPATH_CACHE_DIR", str(tmp_path))
+    data = b"model bytes"
+    model = depth_model.ModelFile(
+        "fake.onnx", "https://example.invalid/fake.onnx", _sha(data), len(data), "MIT"
+    )
+    monkeypatch.setattr("penpath.core.session.image_steps.models_for", lambda params: [model])
+    assert missing_models({"step": "upscale"}) == [model]
+
+    class Response:
+        def __init__(self) -> None:
+            self.chunks = [data[:4], data[4:], b""]
+
+        def read(self, _size: int) -> bytes:
+            return self.chunks.pop(0)
+
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(depth_model.urllib.request, "urlopen", lambda url, timeout: Response())
+    seen: list[tuple[int, int]] = []
+    download_models([model], lambda done, total: seen.append((done, total)))
+    assert seen == [(4, len(data)), (len(data), len(data))]
+    assert missing_models({"step": "upscale"}) == []
+
+
+def test_a_stopped_download_leaves_no_partial_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from penpath.core.cancel import Cancelled
+    from penpath.core.image import depth_model
+
+    monkeypatch.setenv("PENPATH_CACHE_DIR", str(tmp_path))
+    model = depth_model.ModelFile("fake.onnx", "https://example.invalid/x", "0" * 64, 10, "MIT")
+
+    class Response:
+        def read(self, _size: int) -> bytes:
+            return b"12345"
+
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(depth_model.urllib.request, "urlopen", lambda url, timeout: Response())
+
+    def stop(_done: int, _total: int) -> None:
+        raise Cancelled
+
+    with pytest.raises(Cancelled):
+        download_models([model], stop)
+    assert list((tmp_path / "models").iterdir()) == []
+
+
+def _stale_chain(tmp_path: Path) -> tuple[Session, Path, dict[str, str]]:
+    """Root -> orientation step -> denoise -> drawing; then the orientation edited (replay)."""
+    folder = tmp_path / "s"
+    session = create_session(folder, CIRCLE)
+    turned = session.root.draft()
+    turned.image.auto_orient = False
+    first = session.apply("image", turned, label="no orient")
+    clean = denoise(session, folder, strength=0.5)
+    draw = session.apply("draw", session.active.draft(), label="draw")
+    replayed = edit_step(session, first.id, {"image.auto_orient": True})
+    ids = {old: new.id for old, new in replayed.nodes.items()}
+    return session, folder, {"denoise": ids[clean.id], "draw": ids[draw.id], "old": clean.id}
+
+
+def test_a_replayed_image_step_is_stale_until_rerun(tmp_path: Path) -> None:
+    session, folder, ids = _stale_chain(tmp_path)
+    stale = session.node(ids["denoise"])
+    assert needs_rerun(stale) and stale.status == "stale"
+    assert [n.id for n in stale_on_path(session, ids["draw"])] == [ids["denoise"]]
+    placeholder = stale.draft().image.path
+    assert session.node(ids["draw"]).draft().image.path == placeholder
+
+    node = rerun_stale(session, folder, ids["denoise"])
+
+    assert node.id == ids["denoise"] and node.status == "new"
+    assert not needs_rerun(node) and stale_on_path(session, ids["draw"]) == []
+    assert node.params["replay"]["rerun_done"] is True  # type: ignore[index]
+    new_path = node.draft().image.path
+    assert _in_assets(new_path, folder)
+    assert session.node(ids["draw"]).draft().image.path == new_path  # below follows
+    assert session.node(ids["old"]).draft().image.path == placeholder  # old chain untouched
+    with pytest.raises(SessionError, match="does not need"):
+        rerun_input(session, ids["denoise"])
+
+
+def test_a_rerun_survives_save_and_load(tmp_path: Path) -> None:
+    session, folder, ids = _stale_chain(tmp_path)
+    rerun_stale(session, folder, ids["denoise"])
+    save_session(session, folder)
+    loaded = load_session(folder).session
+    assert loaded.node(ids["denoise"]).status == "new"
+    assert stale_on_path(loaded, ids["draw"]) == []
+
+
+def _sha(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
