@@ -492,6 +492,9 @@ filters are unavailable).
   `penpath upscale` (small photos 4x larger) and `penpath depth` (depth maps).
   The small open models are downloaded on first use into penpath's cache folder
   (see below).
+- `gui` adds PySide6 for `penpath gui`, the desktop app (early: open a photo,
+  a session or a drawing; zoom, pan, layers, travel). Editing comes in later
+  releases.
 - Latest unreleased code:
   `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
 

@@ -752,6 +752,33 @@ penpath upscale thumbnail.jpg                  # thumbnail_x4.png
 penpath convert thumbnail.jpg -o drawing.svg --upscale
 ```
 
+### `penpath gui` — Desktop app (optional `gui` extra, early)
+
+```
+penpath gui [PATH]
+```
+
+Opens the penpath window (PySide6; `pip install "penpath[gui]"`). PATH, if
+given, is a photo, a session folder (`NAME.penpath`) or a drawing (an SVG, or
+G-code written by `penpath gcode`). Without the extra it prints what to install
+and exits with code 1. This first version shows things; editing steps, variants
+and computing drawings come in later releases (#237).
+
+- **File**: Open photo (starts a session, not saved until Save), Open session,
+  Open drawing, Save, Save as (makes `NAME.penpath`, see the session folder in
+  `penpath.core.session`), Quit. Closing the window saves a session that has a folder.
+- **View**: zoom in/out (also the mouse wheel, at the cursor), Fit, Actual size;
+  drag to pan; Show travel (pen-up moves as thin grey lines); Layers (show or hide
+  each pen layer of a drawing); the History, Inspector and Options docks.
+- **History** dock: the session's steps as a tree; selecting one makes it the
+  active step and shows its picture.
+
+```bash
+penpath gui                     # empty window
+penpath gui owl.jpg             # open a photo
+penpath gui owl_plot.svg        # look at a drawing, layer by layer
+```
+
 ### `penpath preview` — Simulate a plot as an image
 
 Render an SVG's or G-code file's pen strokes with the core plot simulator, so

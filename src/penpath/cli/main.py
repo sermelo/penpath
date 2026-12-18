@@ -11,6 +11,7 @@ from penpath.cli.commands.depth import depth_cmd
 from penpath.cli.commands.erase import erase_cmd
 from penpath.cli.commands.evaluate import evaluate_cmd
 from penpath.cli.commands.gcode import gcode_cmd
+from penpath.cli.commands.gui import gui_cmd
 from penpath.cli.commands.info import info_group
 from penpath.cli.commands.preview import preview_cmd
 from penpath.cli.commands.text import text_cmd
@@ -38,6 +39,7 @@ main.add_command(depth_cmd)
 main.add_command(erase_cmd)
 main.add_command(evaluate_cmd)
 main.add_command(gcode_cmd)
+main.add_command(gui_cmd)
 main.add_command(info_group)
 main.add_command(preview_cmd)
 main.add_command(text_cmd)

@@ -17,6 +17,7 @@ keywords = ["pen plotter", "plotter", "svg", "gcode", "generative art", "hatchin
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
+    "Environment :: X11 Applications :: Qt",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
@@ -69,6 +70,10 @@ ml = [
 ]
 vpype = [
     "vpype>=1.15",
+]
+# Optional: the desktop app (`penpath gui`), Qt for Python (LGPL-3.0).
+gui = [
+    "PySide6>=6.8,<7",
 ]
 docs = [
     "mkdocs",
@@ -152,6 +157,10 @@ indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "lf"
 
+[tool.coverage.run]
+# The GUI needs a display and PySide6; its tests run in the GUI job (tests/gui).
+omit = ["*/penpath/gui/*"]
+
 [tool.mypy]
 strict = true
 # No python_version: numpy ships different stubs per Python version, so mypy
@@ -165,6 +174,10 @@ min_confidence = 60
 ignore_decorators = ["@*.command"]
 ignore_names = [
     "__context",
+    # Qt calls these overrides (penpath.gui).
+    "closeEvent",
+    "wheelEvent",
+    "image_size",
     "_check_*",
     "background_color",
     "disable_step",
