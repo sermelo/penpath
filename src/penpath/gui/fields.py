@@ -93,6 +93,19 @@ class FieldSpec:
         return str(value).replace("_", " ")
 
 
+def style_spec() -> FieldSpec:
+    """Return the spec of the style type (``pfm``): a drop-down of every PFM id."""
+    from penpath.core.drawing.registry import list_pfms
+
+    return FieldSpec(
+        "pfm",
+        "Style",
+        "choice",
+        help="Drawing style (PFM); a preset is written as pfm:preset, e.g. flow_hatch:single.",
+        choices=tuple(list_pfms()),
+    )
+
+
 def label_for(name: str) -> str:
     """Turn a field name into a label: ``width_mm`` -> ``Width (mm)``."""
     unit = ""
@@ -299,4 +312,5 @@ __all__ = [
     "spec_for",
     "step_kind",
     "step_label",
+    "style_spec",
 ]

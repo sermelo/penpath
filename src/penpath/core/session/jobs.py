@@ -353,8 +353,10 @@ def compute_now(
             use_vpype,
             str(drawing) if drawing is not None and single else None,
         )
+        started = time.monotonic()
         files = render_job(request, _Cancellable(reporter or _NullReporter()))
-        return _store_files(cache, keys, node.id, False, files)
+        seconds = time.monotonic() - started
+        return _store_files(cache, keys, node.id, False, files, seconds=seconds)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -915,7 +917,8 @@ class JobQueue:
 
     def _store(self, job: _Job, files: dict[str, str]) -> JobOutput:
         """Move a job's files into the cache (rename: never half a file)."""
-        return _store_files(self.cache, job.keys, job.node_id, job.draft, files)
+        seconds = time.monotonic() - job.started if job.started else None
+        return _store_files(self.cache, job.keys, job.node_id, job.draft, files, seconds=seconds)
 
     def _release(self, job: _Job) -> None:
         """Free the job's worker."""
@@ -984,12 +987,7 @@ class JobQueue:
 
     def _keys(self, project: Project, draft: bool) -> StageKeys:
         """Stage keys of a project as this queue runs it."""
-        return stage_keys(
-            project,
-            max_resolution_px=DRAFT_RESOLUTION_PX if draft else None,
-            draft=draft,
-            use_vpype=self.use_vpype and not draft,
-        )
+        return queue_keys(project, draft=draft, use_vpype=self.use_vpype)
 
     def _cached(self, keys: StageKeys, node_id: str) -> JobOutput | None:
         """Return the cached results, marked used by ``node_id``; ``None`` if any is missing."""
@@ -1009,10 +1007,26 @@ class JobQueue:
             self._events.put(event)
 
 
+def queue_keys(project: Project, *, draft: bool, use_vpype: bool = True) -> StageKeys:
+    """Stage keys of a project as a :class:`JobQueue` with ``use_vpype`` runs it (draft or full)."""
+    return stage_keys(
+        project,
+        max_resolution_px=DRAFT_RESOLUTION_PX if draft else None,
+        draft=draft,
+        use_vpype=use_vpype and not draft,
+    )
+
+
 def _store_files(
-    cache: StageCache, keys: StageKeys, node_id: str, draft: bool, files: dict[str, str]
+    cache: StageCache,
+    keys: StageKeys,
+    node_id: str,
+    draft: bool,
+    files: dict[str, str],
+    *,
+    seconds: float | None = None,
 ) -> JobOutput:
-    """Move a job's files into the cache (rename: never half a file)."""
+    """Move a job's files into the cache (rename: never half a file); ``seconds`` = job time."""
     drawing = None
     if "drawing" in files:
         drawing = cache.put(
@@ -1023,7 +1037,15 @@ def _store_files(
             node=node_id,
             draft=draft,
         )
-    svg = cache.put("svg", keys.svg, Path(files["svg"]), suffix=".svg", node=node_id, draft=draft)
+    svg = cache.put(
+        "svg",
+        keys.svg,
+        Path(files["svg"]),
+        suffix=".svg",
+        node=node_id,
+        draft=draft,
+        seconds=seconds,
+    )
     preview = cache.put(
         "svg", _preview_key(keys), Path(files["preview"]), suffix=".png", node=node_id, draft=draft
     )
@@ -1074,5 +1096,6 @@ __all__ = [
     "default_workers",
     "drawing_bytes",
     "drawing_from_bytes",
+    "queue_keys",
     "render_job",
 ]

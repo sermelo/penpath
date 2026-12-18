@@ -22,6 +22,7 @@ from penpath.core.session.cache import (
     recolour,
     stage_keys,
 )
+from penpath.core.session.estimate import PlanCost, plan_cost
 from penpath.core.session.export import (
     ExportError,
     ExportResult,
@@ -82,6 +83,7 @@ from penpath.core.session.tree import (
 )
 from penpath.core.session.variants import (
     DEFAULT_CAP,
+    PFM_KEY,
     Step,
     Variant,
     VariantCapError,
@@ -91,9 +93,11 @@ from penpath.core.session.variants import (
     apply_chains,
     apply_variants,
     copy_steps,
+    make_variations,
     plan_variants,
     step_kind,
     step_label,
+    variant_count,
     vary_range,
     with_values,
 )
@@ -102,6 +106,7 @@ __all__ = [
     "ABSENT",
     "DEFAULT_CAP",
     "NODE_STATUSES",
+    "PFM_KEY",
     "STEP_KINDS",
     "CacheError",
     "Change",
@@ -114,6 +119,7 @@ __all__ = [
     "LoadedSession",
     "Node",
     "NodeStatus",
+    "PlanCost",
     "PlotNumbers",
     "ReplayError",
     "Replayed",
@@ -149,7 +155,9 @@ __all__ = [
     "import_project",
     "load_session",
     "lock",
+    "make_variations",
     "new_recovery_folder",
+    "plan_cost",
     "plan_variants",
     "plot_numbers",
     "protected_nodes",
@@ -164,6 +172,7 @@ __all__ = [
     "step_label",
     "unfinished",
     "unlock",
+    "variant_count",
     "vary_range",
     "with_values",
 ]

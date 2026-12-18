@@ -50,7 +50,7 @@ def diff_lines(session: Session, node_id: str) -> list[str]:
     return lines
 
 
-class _Thumbnails:
+class Thumbnails:
     """Small PNG copies of pictures, made once per file in a temporary folder."""
 
     def __init__(self) -> None:
@@ -117,7 +117,7 @@ class HistoryPanel(QWidget):
         """Where a node's drawing preview is, if computed (set by the window)."""
         self._items: dict[str, QTreeWidgetItem] = {}
         self._progress: dict[str, str] = {}
-        self._thumbs = _Thumbnails()
+        self._thumbs = Thumbnails()
         self.palette_: Palette = LIGHT
         """Colours of the status text and group tints (from the theme)."""
 

@@ -17,6 +17,7 @@ from penpath.core.session import (
     apply_chains,
     apply_variants,
     copy_steps,
+    make_variations,
     plan_variants,
     vary_range,
     with_values,
@@ -306,3 +307,51 @@ def test_copying_the_root_is_refused() -> None:
     """The root is not a step."""
     with pytest.raises(VariantError, match="root"):
         copy_steps(_session(), ["n1"], ["n1"])
+
+
+# -- make_variations (#348) --------------------------------------------------------
+
+
+def test_make_variations_of_one_kind_are_siblings() -> None:
+    session = _session()
+    group, nodes = make_variations(session, [Vary(SEED, [1, 2])])
+    assert [n.parent for n in nodes] == [session.root.id] * 2
+    assert {n.kind for n in nodes} == {"draw"}
+    assert group.name == f"vary {SEED}"
+    assert session.active_id == session.root.id
+
+
+def test_make_variations_of_several_kinds_are_chains() -> None:
+    session = _session()
+    axes = [Vary("image.auto_levels_clip", [0.0, 1.0]), Vary(SEED, [1, 2])]
+    group, ends = make_variations(session, axes, name="mixed")
+    assert group.name == "mixed" and len(ends) == 4
+    for end in ends:
+        parent = session.node(end.parent or "")
+        assert end.kind == "draw" and end.group == group.id
+        assert parent.kind == "image" and parent.group is None
+        assert parent.parent == session.root.id
+    assert {(_seed(session, e.id), e.draft().image.auto_levels_clip) for e in ends} == {
+        (1, 0.0),
+        (2, 0.0),
+        (1, 1.0),
+        (2, 1.0),
+    }
+
+
+def test_make_variations_on_another_step_keeps_the_active_one() -> None:
+    session = _session()
+    first = session.apply("draw", with_values(session.active.draft(), {SEED: 3}), label="3")
+    session.checkout(session.root.id)
+    _group, nodes = make_variations(session, [Vary(SEED, [4, 5])], base=first.id)
+    assert {n.parent for n in nodes} == {first.id}
+    assert session.active_id == session.root.id
+
+
+def test_make_variations_keeps_the_cap() -> None:
+    session = _session()
+    with pytest.raises(VariantCapError):
+        make_variations(session, [Vary(SEED, list(range(13)))])
+    assert len(session) == 1 and session.active_id == session.root.id
+    _group, nodes = make_variations(session, [Vary(SEED, list(range(13)))], confirm=True)
+    assert len(nodes) == 13

@@ -25,7 +25,7 @@ from penpath.core.session import (
     save_session,
     with_values,
 )
-from penpath.core.session.jobs import drawing_bytes, drawing_from_bytes
+from penpath.core.session.jobs import drawing_bytes, drawing_from_bytes, queue_keys
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "images" / "reference"
 CIRCLE = FIXTURES / "circle.png"
@@ -286,6 +286,9 @@ def test_ready_events_report_progress_and_set_the_node_status(
         apply_event(session, event)
     assert session.node(node_id).status == "ready"
     assert session.node(node_id).reason is None
+    project = session.node(node_id).draft()
+    seconds = cache.seconds(queue_keys(project, draft=False, use_vpype=False).svg)
+    assert seconds is not None and seconds > 0  # kept for time estimates (#348)
 
 
 def test_draft_events_leave_the_node_status_alone(cache: StageCache, recorder: Recorder) -> None:
