@@ -9,6 +9,8 @@ upscale, denoise) stores new pictures as session assets;
 and rebuilds the later steps; :mod:`penpath.core.session.cache` keys each
 stage of a result and keeps the results with a size limit;
 :mod:`penpath.core.session.jobs` computes nodes in worker processes;
+:mod:`penpath.core.session.recovery` marks open sessions, finds crashed ones and
+repairs steps that no longer validate;
 :mod:`penpath.core.session.export` writes a node's files and plot numbers.
 """
 
@@ -34,6 +36,15 @@ from penpath.core.session.jobs import (
     apply_event,
     big_models,
 )
+from penpath.core.session.recovery import (
+    crashed,
+    lock,
+    new_recovery_folder,
+    recoverable,
+    repair_node,
+    unfinished,
+    unlock,
+)
 from penpath.core.session.replay import (
     Replayed,
     ReplayError,
@@ -47,6 +58,7 @@ from penpath.core.session.store import (
     SessionLoadError,
     SnapshotProblem,
     convert_command,
+    copy_session,
     create_session,
     export_project,
     import_project,
@@ -121,7 +133,9 @@ __all__ = [
     "apply_variants",
     "big_models",
     "convert_command",
+    "copy_session",
     "copy_steps",
+    "crashed",
     "create_session",
     "diff_projects",
     "disable_step",
@@ -130,14 +144,20 @@ __all__ = [
     "export_project",
     "import_project",
     "load_session",
+    "lock",
+    "new_recovery_folder",
     "plan_variants",
     "plot_numbers",
     "protected_nodes",
     "recolour",
+    "recoverable",
+    "repair_node",
     "replay_info",
     "replay_onto",
     "save_session",
     "stage_keys",
+    "unfinished",
+    "unlock",
     "vary_range",
     "with_values",
 ]

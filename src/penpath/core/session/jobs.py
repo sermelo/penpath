@@ -603,6 +603,23 @@ class JobQueue:
         with self._lock:
             return self._cached(keys, node.id)
 
+    def older_result(self, node: Node) -> tuple[JobOutput, str] | None:
+        """Return a node's result made by another penpath version and that version.
+
+        For showing (marked "made with X") while :meth:`submit` makes the new
+        one; ``None`` if the cache has none. The version is ``"an older penpath"``
+        when the cache did not record it.
+        """
+        found = self.cache.older(node.id)
+        if found is None:
+            return None
+        key, entry = found
+        svg = self.cache.path(key)
+        preview = self.cache.path(f"{key}-preview")
+        if svg is None:
+            return None
+        return JobOutput(svg, preview or svg, None), entry.version or "an older penpath"
+
     def pending(self) -> list[tuple[int, str, bool, str]]:
         """Jobs not finished, highest priority first: ``(id, node, draft, state)``."""
         with self._lock:
@@ -828,15 +845,26 @@ class JobQueue:
     def _store(self, job: _Job, files: dict[str, str]) -> JobOutput:
         """Move a job's files into the cache (rename: never half a file)."""
         drawing = None
+        draft = job.draft
         if "drawing" in files:
             drawing = self.cache.put(
-                "drawing", job.keys.drawing, Path(files["drawing"]), suffix=".npz", node=job.node_id
+                "drawing",
+                job.keys.drawing,
+                Path(files["drawing"]),
+                suffix=".npz",
+                node=job.node_id,
+                draft=draft,
             )
         svg = self.cache.put(
-            "svg", job.keys.svg, Path(files["svg"]), suffix=".svg", node=job.node_id
+            "svg", job.keys.svg, Path(files["svg"]), suffix=".svg", node=job.node_id, draft=draft
         )
         preview = self.cache.put(
-            "svg", _preview_key(job.keys), Path(files["preview"]), suffix=".png", node=job.node_id
+            "svg",
+            _preview_key(job.keys),
+            Path(files["preview"]),
+            suffix=".png",
+            node=job.node_id,
+            draft=draft,
         )
         return JobOutput(svg, preview, drawing or self.cache.path(job.keys.drawing))
 

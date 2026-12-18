@@ -37,6 +37,8 @@ def application(argv: Sequence[str] | None = None) -> QApplication:
 def run(path: Path | None = None) -> int:
     """Open the main window (and ``path``, if given) and run until it is closed.
 
+    Without a path, a session left open by a crash is offered for restoring.
+
     Returns
     -------
     int
@@ -47,6 +49,8 @@ def run(path: Path | None = None) -> int:
     window.show()
     if path is not None:
         open_path(window, path)
+    else:
+        window.offer_recovery()
     return app.exec()
 
 
