@@ -766,8 +766,9 @@ and computing drawings come in later releases (#237).
 
 - **File**: Open photo (starts a session, not saved until Save), Open session,
   Open drawing, Save, Save as (makes `NAME.penpath`, see the session folder in
-  `penpath.core.session`), Quit. Save as also works for a session with steps (the
-  whole tree, its pictures and computed results are copied).
+  `penpath.core.session`), Export (Ctrl+E, see below), Quit. Save as also works
+  for a session with steps (the whole tree, its pictures and computed results are
+  copied).
 - **Never losing a session**: every new step, rename, note or pin is written at
   once (atomically) and job statuses every two minutes. A session with a folder is
   saved into it; an unsaved one (a photo opened, no Save as yet; the title starts
@@ -825,6 +826,18 @@ and computing drawings come in later releases (#237).
   why (e.g. *max_spacing must be at least spacing*) and Apply waits.
 - **Jobs** (toolbar): running and queued jobs with Cancel; failed or cancelled
   steps with Retry and Details.
+- **Export** (toolbar, File menu, or right-click a step): writes files from the
+  current step, a pinned one or a variant: the SVG, G-code for a machine profile
+  chosen in the dialog (not a step: one drawing, any machine), and the project YAML
+  with the `penpath convert --project ...` command that reproduces it (Copy button).
+  File names come from the step's name; the default folder is the session's
+  `exports/`. Existing files are only replaced after asking. A step whose full
+  drawing is not made yet is queued, and Export is enabled when it is ready.
+  The dialog shows the plot numbers for the chosen profile and warns when the
+  drawing had to be moved or shrunk to fit the bed.
+- **Plot numbers** (status bar, right): ink length, pen lifts and pens of the
+  drawing shown, and the plot time on the last profile exported to (hover for
+  strokes, pen-up travel and bed warnings).
 
 ```bash
 penpath gui                     # empty window

@@ -172,6 +172,7 @@ _ICON_PATHS = {
     '<circle cx="9" cy="9" r="0.8"/><circle cx="15" cy="15" r="0.8"/>'
     '<circle cx="15" cy="9" r="0.8"/><circle cx="9" cy="15" r="0.8"/>',
     "add": '<path d="M12 5v14M5 12h14"/>',
+    "export": '<path d="M12 4v11M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/>',
     "delete": '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
 }
 """Outline icons (24 px, Material Symbols shapes redrawn as strokes)."""

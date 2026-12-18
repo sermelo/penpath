@@ -10,7 +10,8 @@ and rebuilds the later steps; :mod:`penpath.core.session.cache` keys each
 stage of a result and keeps the results with a size limit;
 :mod:`penpath.core.session.jobs` computes nodes in worker processes;
 :mod:`penpath.core.session.recovery` marks open sessions, finds crashed ones and
-repairs steps that no longer validate.
+repairs steps that no longer validate;
+:mod:`penpath.core.session.export` writes a node's files and plot numbers.
 """
 
 from penpath.core.session.cache import (
@@ -20,6 +21,13 @@ from penpath.core.session.cache import (
     protected_nodes,
     recolour,
     stage_keys,
+)
+from penpath.core.session.export import (
+    ExportError,
+    ExportResult,
+    PlotNumbers,
+    export_node,
+    plot_numbers,
 )
 from penpath.core.session.jobs import (
     JobEvent,
@@ -94,6 +102,8 @@ __all__ = [
     "STEP_KINDS",
     "CacheError",
     "Change",
+    "ExportError",
+    "ExportResult",
     "Group",
     "JobEvent",
     "JobOutput",
@@ -101,6 +111,7 @@ __all__ = [
     "LoadedSession",
     "Node",
     "NodeStatus",
+    "PlotNumbers",
     "ReplayError",
     "Replayed",
     "Session",
@@ -129,12 +140,14 @@ __all__ = [
     "diff_projects",
     "disable_step",
     "edit_step",
+    "export_node",
     "export_project",
     "import_project",
     "load_session",
     "lock",
     "new_recovery_folder",
     "plan_variants",
+    "plot_numbers",
     "protected_nodes",
     "recolour",
     "recoverable",

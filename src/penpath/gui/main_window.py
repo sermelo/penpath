@@ -49,6 +49,7 @@ from penpath.core.session import (
     load_session,
     save_session,
 )
+from penpath.core.session.export import ExportError, ExportFormat, ExportResult, export_node
 from penpath.core.session.recovery import (
     LOCK_FILE,
     crashed,
@@ -64,6 +65,7 @@ from penpath.core.session.recovery import (
 )
 from penpath.core.session.store import LoadedSession, SnapshotProblem, copy_session
 from penpath.gui.canvas import PreviewCanvas
+from penpath.gui.export import PROFILE_KEY, ExportDialog, PlotNumbersLabel, saved_profile
 from penpath.gui.fields import step_label
 from penpath.gui.history import HistoryPanel
 from penpath.gui.inspector import PALETTE_KEY, Inspector
@@ -222,6 +224,9 @@ class MainWindow(QMainWindow):
             self.theme.changed.connect(self._apply_palette)
             self._apply_palette(self.theme.palette)
         self.canvas.zoomChanged.connect(self._show_zoom)
+        self.plot_numbers = PlotNumbersLabel(self)
+        self.statusBar().addPermanentWidget(self.plot_numbers)
+        self.export_dialog: ExportDialog | None = None
         self.resize(1200, 800)
         self._update_title()
 
@@ -299,6 +304,7 @@ class MainWindow(QMainWindow):
         """
         self.canvas.show_drawing(path)
         self._shown = None
+        self.plot_numbers.show_svg(Path(path), saved_profile())
         self._fill_layers()
         self._update_title(Path(path).name)
 
@@ -464,6 +470,7 @@ class MainWindow(QMainWindow):
             return
         node = self.session.node(node_id)
         self._shown = None
+        self.plot_numbers.show_svg(None, None)
         if self.inspector.base is not node:
             self.inspector.set_base(node)
             self._drop_draft()
@@ -683,6 +690,83 @@ class MainWindow(QMainWindow):
             node.reason = None
             self.queue.submit(node)
 
+    # -- export (no dialogs) -------------------------------------------------------
+
+    def export_folder(self) -> Path:
+        """Where exports go by default: the session's ``exports/`` folder, else home."""
+        if self.session_folder is not None:
+            return self.session_folder / "exports"
+        return Path.home()
+
+    def full_svg(self, node_id: str) -> Path | None:
+        """Return a node's finished (full, not draft) drawing, if the queue has made it."""
+        if self.queue is None or self.session is None:
+            return None
+        node = self.session.node(node_id)
+        if node.kind not in DRAWN_KINDS or node.project is None:
+            return None
+        output = self.queue.result(node)
+        return output.svg if output is not None else None
+
+    def want_full_result(self, node_id: str) -> None:
+        """Queue a node's full drawing if it is not made yet (export needs it)."""
+        if self.queue is None or self.session is None or self.full_svg(node_id) is not None:
+            return
+        node = self.session.node(node_id)
+        if (
+            node.kind in DRAWN_KINDS
+            and node.project is not None
+            and node.status
+            not in (
+                "queued",
+                "running",
+                "failed",
+            )
+        ):
+            self.queue.submit(node)
+
+    def export_node(
+        self,
+        node_id: str,
+        folder: str | Path,
+        *,
+        name: str | None = None,
+        formats: tuple[ExportFormat, ...] | list[ExportFormat] = ("svg",),
+        profile: str | None = None,
+        overwrite: bool = False,
+    ) -> ExportResult:
+        """Export a node's drawing (SVG, G-code for ``profile``, project YAML) into ``folder``.
+
+        The profile is remembered: the plot time under the canvas uses it.
+
+        Raises
+        ------
+        ExportError
+            If the drawing is not finished yet (it is queued then), or the
+            export is refused (see :func:`penpath.core.session.export.export_node`).
+        """
+        svg = self.full_svg(node_id)
+        if svg is None:
+            self.want_full_result(node_id)
+            raise ExportError(
+                f"{self._label(node_id)} is still being drawn: export when it is ready"
+            )
+        result = export_node(
+            self._session(),
+            node_id,
+            svg,
+            folder,
+            name=name,
+            formats=formats,
+            profile=profile,
+            overwrite=overwrite,
+        )
+        if profile and "gcode" in formats:
+            QSettings().setValue(PROFILE_KEY, profile)
+            if self._shown is not None and not self._shown[1] and self.canvas.source is not None:
+                self.plot_numbers.show_svg(self.canvas.source, profile)
+        return result
+
     # -- jobs ----------------------------------------------------------------------
 
     def _start_queue(self) -> None:
@@ -724,6 +808,8 @@ class MainWindow(QMainWindow):
         else:
             self.history.set_progress(event.node_id, None)
         self._update_jobs_button()
+        if self.export_dialog is not None and not event.draft and event.status != "progress":
+            self.export_dialog.refresh()
         if event.status != "ready" or event.output is None:
             return
         if event.node_id != self.session.active_id or self._shown == (event.node_id, False):
@@ -749,6 +835,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(str(error))
             return
         self._shown = (node_id, draft)
+        self.plot_numbers.show_svg(svg, saved_profile(), draft=draft)
         self.statusBar().showMessage("draft" if draft else "", 2000)
         self._fill_layers()
 
@@ -799,6 +886,8 @@ class MainWindow(QMainWindow):
         self._action(file_menu, "&Save", self._save_clicked, QKeySequence.StandardKey.Save)
         self._action(file_menu, "Save &as...", self._ask_save_as, QKeySequence.StandardKey.SaveAs)
         file_menu.addSeparator()
+        self.export_action = self._action(file_menu, "&Export...", self.ask_export, "Ctrl+E")
+        file_menu.addSeparator()
         self._action(file_menu, "&Quit", self.close, QKeySequence.StandardKey.Quit)
 
         edit = self.menuBar().addMenu("&Edit")
@@ -838,6 +927,8 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.undo_action)
         toolbar.addAction(self.redo_action)
         toolbar.addSeparator()
+        toolbar.addAction(self.export_action)
+        toolbar.addSeparator()
         toolbar.addWidget(self.jobs_button)
         self.addToolBar(toolbar)
         self._fill_layers()
@@ -856,6 +947,7 @@ class MainWindow(QMainWindow):
         self.inspector.set_palette(palette)
         self.undo_action.setIcon(icon("undo", palette))
         self.redo_action.setIcon(icon("redo", palette))
+        self.export_action.setIcon(icon("export", palette))
         self.jobs_button.setIcon(icon("jobs", palette))
         self.jobs_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
@@ -907,6 +999,8 @@ class MainWindow(QMainWindow):
             menu.addAction("Cancel job", lambda: self.cancel_node(node_id))
         elif node.status in ("failed", "cancelled"):
             menu.addAction("Retry", lambda: self.retry_node(node_id))
+        exportable = node.kind in DRAWN_KINDS and node.project is not None
+        menu.addAction("Export...", lambda: self.ask_export(node_id)).setEnabled(exportable)
         menu.addSeparator()
         editable = node.parent is not None and node.project is not None
         branch = menu.addAction("Edit as new branch...", lambda: self._ask_edit(node_id))
@@ -999,6 +1093,16 @@ class MainWindow(QMainWindow):
             self._ask_save_as()
         else:
             self._try(self.save)
+
+    def ask_export(self, node_id: str | None = None) -> ExportDialog:
+        """Open the export dialog (on ``node_id``, default the active node); return it."""
+        if self.export_dialog is not None:
+            self.export_dialog.close()
+        dialog = ExportDialog(self, node_id)
+        dialog.finished.connect(lambda _code: setattr(self, "export_dialog", None))
+        self.export_dialog = dialog
+        dialog.show()
+        return dialog
 
     def _ask_rename(self, node_id: str) -> None:
         text, ok = QInputDialog.getText(self, "Rename step", "Name:", text=self._label(node_id))
@@ -1155,7 +1259,10 @@ class MainWindow(QMainWindow):
             return
         self._try(self.save)
         self._release(discard=True)  # settled: a recovery folder left is not wanted
+        if self.export_dialog is not None:
+            self.export_dialog.close()
         self._stop_queue()
+        self.plot_numbers.close_pool()
         event.accept()
 
 
