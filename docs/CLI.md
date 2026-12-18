@@ -766,7 +766,23 @@ and computing drawings come in later releases (#237).
 
 - **File**: Open photo (starts a session, not saved until Save), Open session,
   Open drawing, Save, Save as (makes `NAME.penpath`, see the session folder in
-  `penpath.core.session`), Quit. Closing the window saves a session that has a folder.
+  `penpath.core.session`), Quit. Save as also works for a session with steps (the
+  whole tree, its pictures and computed results are copied).
+- **Never losing a session**: every new step, rename, note or pin is written at
+  once (atomically) and job statuses every two minutes. A session with a folder is
+  saved into it; an unsaved one (a photo opened, no Save as yet; the title starts
+  with `*`) into a recovery folder in penpath's user data folder. Closing (or
+  opening something else) with an unsaved session that has steps asks Save as /
+  Don't save / Cancel. If penpath stops without closing, the next `penpath gui`
+  offers to restore the session (Restore / Discard / Later) and queues the jobs that
+  were not finished again. A session folder another running penpath has open is
+  refused (Open anyway is offered).
+- **After a penpath upgrade**: old results are still shown, marked "made with
+  penpath X" in the status bar, and redrawn when you look at them. Steps whose saved
+  settings this penpath no longer accepts (a style or setting removed) are listed
+  when the session opens, with the failing keys: *Edit...* makes a fixed copy from
+  `key = value` lines (delete a line to leave that setting out), *Revert* goes to
+  the last step above that loads. Nothing is changed silently.
 - **View**: zoom in/out (also the mouse wheel, at the cursor), Fit, Actual size;
   drag to pan; Show travel (pen-up moves as thin grey lines); Layers (show or hide
   each pen layer of a drawing); the History, Inspector and Options docks; Theme

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 import yaml
-from PySide6.QtCore import QObject, QPoint, Qt, Signal
+from PySide6.QtCore import QObject, QPoint, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QCursor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from penpath import __version__
 from penpath.core.image.depth_model import ModelError
 from penpath.core.image.load import ImageLoadError
 from penpath.core.models import Project
@@ -47,10 +49,25 @@ from penpath.core.session import (
     load_session,
     save_session,
 )
+from penpath.core.session.recovery import (
+    LOCK_FILE,
+    crashed,
+    is_recovery_folder,
+    last_valid,
+    lock,
+    new_recovery_folder,
+    open_elsewhere,
+    recoverable,
+    repair_node,
+    unfinished,
+    unlock,
+)
+from penpath.core.session.store import LoadedSession, SnapshotProblem, copy_session
 from penpath.gui.canvas import PreviewCanvas
 from penpath.gui.fields import step_label
 from penpath.gui.history import HistoryPanel
 from penpath.gui.inspector import PALETTE_KEY, Inspector
+from penpath.gui.recovery import UpgradeReport, version_note
 from penpath.gui.theme import SPACING_MD, THEMES, Palette, ThemeManager, ThemeName, icon
 
 PHOTO_FILTER = "Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;All files (*)"
@@ -60,6 +77,12 @@ DRAWN_KINDS = ("draw", "finish")
 DRAFT_ID = "draft"
 """Job-queue id of the Inspector's draft preview (never a session node id)."""
 """Steps whose node has a drawing to compute (``open`` and ``image`` show a picture)."""
+AUTOSAVE_MS = 120_000
+"""Autosave interval for changes not saved at once (job statuses); steps save at once."""
+OPEN_KEY = "session/open"
+"""QSettings key: the session folder open in the window (cleared on a clean close)."""
+SaveAnswer = Literal["save", "discard", "cancel"]
+RestoreAnswer = Literal["restore", "discard", "later"]
 T = TypeVar("T")
 
 
@@ -136,6 +159,14 @@ class MainWindow(QMainWindow):
         self.theme = theme
         self.session: Session | None = None
         self.session_folder: Path | None = None
+        self.recovery_folder: Path | None = None
+        """Where an unsaved session is autosaved (``None`` until it has steps)."""
+        self.loaded: LoadedSession | None = None
+        """How the open session folder loaded: its problems and penpath version."""
+        self.recovered: list[str] = []
+        """Nodes queued again after a crash."""
+        self._pending = False
+        """Changes not written yet (the autosave timer writes them)."""
         self.queue: JobQueue | None = None
         self._workers = workers
         self._use_vpype = use_vpype
@@ -159,6 +190,14 @@ class MainWindow(QMainWindow):
         self._draft_job: int | None = None
         self.ask_leave: Callable[[], str] = self._ask_leave
         """Asks what to do with a draft when leaving the step: apply, discard or stay."""
+        self.ask_save: Callable[[], SaveAnswer] = self._ask_save
+        """Asks what to do with an unsaved session's steps: save, discard or cancel."""
+        self.ask_restore: Callable[[Path], RestoreAnswer] = self._ask_restore
+        """Asks whether to restore a session left open by a crash."""
+        self.autosave_timer = QTimer(self)
+        self.autosave_timer.setInterval(AUTOSAVE_MS)
+        self.autosave_timer.timeout.connect(self._autosave_tick)
+        self.autosave_timer.start()
         self.options = _placeholder("Style options and variants will show here.")
         self.history_dock = self._dock(
             "History", self.history, Qt.DockWidgetArea.LeftDockWidgetArea
@@ -196,22 +235,58 @@ class MainWindow(QMainWindow):
         ImageLoadError
             If the file is not a picture penpath can read.
         """
-        path = Path(path)
+        path = Path(path).resolve()
         self.canvas.show_photo(path)
         self._set_session(Session(build_project(path), params={"photo": path.name}), None)
 
-    def open_session(self, folder: str | Path) -> list[str]:
+    def open_session(self, folder: str | Path, *, force: bool = False) -> list[str]:
         """Load a session folder and show its active node; return its snapshot problems.
+
+        A folder left open by a penpath that stopped without closing is
+        restored: the jobs that were queued or running are queued again
+        (:attr:`recovered`). A recovery folder (an unsaved session) opens
+        unsaved, as it was.
 
         Raises
         ------
         SessionError
-            If the folder holds no readable session.
+            If the folder holds no readable session, or (without ``force``)
+            another running penpath has it open.
         """
         folder = Path(folder)
+        other = open_elsewhere(folder)
+        if other is not None and not force:
+            raise SessionError(
+                f"{folder.name} is open in another penpath (process {other.pid} on "
+                f"{other.host}, since {other.since})"
+            )
+        was_crashed = crashed(folder)
         loaded = load_session(folder)
-        self._set_session(loaded.session, folder)
+        if is_recovery_folder(folder):
+            self._set_session(loaded.session, None, recovery=folder)
+        else:
+            self._set_session(loaded.session, folder)
+        self.loaded = loaded
+        self.recovered = []
+        if was_crashed:
+            for node in unfinished(loaded.session):
+                node.status = "new"
+                self.recovered.append(node.id)
+            self.history.refresh()
         self.show_node(loaded.session.active_id)
+        if self.queue is not None:
+            for node_id in self.recovered:
+                self.queue.submit(loaded.session.node(node_id))
+        notes = []
+        if was_crashed:
+            count = len(self.recovered)
+            notes.append(
+                f"restored after a crash; {count} job{'s' if count != 1 else ''} queued again"
+            )
+        if (note := version_note(loaded.saved_with)) is not None:
+            notes.append(note)
+        if notes:
+            self.statusBar().showMessage("; ".join(notes))
         return [f"{p.node_id}: {p.message}" for p in loaded.problems]
 
     def open_drawing(self, path: str | Path) -> None:
@@ -243,11 +318,16 @@ class MainWindow(QMainWindow):
         root = self.session.root
         if root.project is None:
             raise SessionError("the session's photo is missing")
-        if len(self.session) > 1:
-            raise SessionError("saving a new session with more than the photo is not supported yet")
-        self._set_session(
-            create_session(folder, root.project.image.path, project=root.project), folder
-        )
+        if len(self.session) == 1 and self.session_folder is None:
+            session = create_session(folder, root.project.image.path, project=root.project)
+        else:
+            source = self.session_folder or self.recovery_folder
+            session = copy_session(self.session, folder, from_folder=source).session
+        if self.queue is not None and self.queue.cache.folder.is_dir():
+            shutil.copytree(self.queue.cache.folder, folder / "cache", dirs_exist_ok=True)
+        self._release(discard=True)  # the recovery folder, if any: now saved for real
+        self._set_session(session, folder)
+        self.show_node(session.active_id)
         return folder
 
     def save(self) -> Path | None:
@@ -255,7 +335,99 @@ class MainWindow(QMainWindow):
         if self.session is None or self.session_folder is None:
             return None
         save_session(self.session, self.session_folder)
+        self._pending = False
         return self.session_folder
+
+    def autosave(self) -> Path | None:
+        """Write the session now: into its folder, or an unsaved one into its recovery folder.
+
+        An unsaved session gets a recovery folder once it has more than the
+        photo. Errors are shown in the status bar, never raised (the timer
+        tries again). Returns the folder written, if any.
+        """
+        session = self.session
+        if session is None:
+            return None
+        try:
+            if self.session_folder is not None:
+                return self.save()
+            if self.recovery_folder is None:
+                if len(session) == 1:
+                    self._pending = False
+                    return None
+                self.recovery_folder = new_recovery_folder(session)
+                self._mark_open(self.recovery_folder)
+            else:
+                save_session(session, self.recovery_folder)
+        except (OSError, SessionError) as error:
+            self.statusBar().showMessage(f"autosave failed: {error}")
+            return None
+        self._pending = False
+        self._update_title()
+        return self.recovery_folder
+
+    @property
+    def unsaved(self) -> bool:
+        """Whether closing would lose steps: a session with steps but no folder of its own."""
+        return self.session is not None and self.session_folder is None and len(self.session) > 1
+
+    def offer_recovery(self) -> Path | None:
+        """Offer to restore a session left open by a crash (the newest); return it if restored."""
+        last = QSettings().value(OPEN_KEY, None)
+        found = recoverable([Path(str(last))] if last else [])
+        if not found:
+            return None
+        folder = found[0]
+        answer = self.ask_restore(folder)
+        if answer == "restore":
+            problems = self._try(self.open_session, folder)
+            if problems is not None and self.loaded is not None and self.loaded.problems:
+                self.show_upgrade_report()
+            return folder if problems is not None else None
+        if answer == "discard":
+            if is_recovery_folder(folder):
+                shutil.rmtree(folder, ignore_errors=True)
+            else:
+                (folder / LOCK_FILE).unlink(missing_ok=True)
+            if last and Path(str(last)) == folder:
+                QSettings().remove(OPEN_KEY)
+        return None
+
+    # -- after an upgrade ----------------------------------------------------------
+
+    def repair(
+        self, node_id: str, values: dict[str, object], *, drop: list[str] | None = None
+    ) -> Node:
+        """Make a fixed copy of a step that no longer loads, and show it.
+
+        Raises
+        ------
+        SessionError
+            If the copy still does not validate (nothing is made then).
+        """
+        node = repair_node(self._session(), node_id, drop=drop, values=values)
+        self._tree_changed()
+        return node
+
+    def revert(self, node_id: str) -> Node:
+        """Go to the last step above a broken one that loads."""
+        target = last_valid(self._session(), node_id)
+        self.checkout(target.id)
+        return target
+
+    def show_upgrade_report(self) -> UpgradeReport | None:
+        """Show the steps that did not load, with Edit and Revert (``None`` if there are none)."""
+        if self.loaded is None or not self.loaded.problems:
+            return None
+        report = UpgradeReport(self, self.loaded.problems, self.loaded.saved_with)
+        report.show()
+        return report
+
+    def problem(self, node_id: str) -> SnapshotProblem | None:
+        """Return why a step did not load, if it did not."""
+        if self.loaded is None:
+            return None
+        return next((p for p in self.loaded.problems if p.node_id == node_id), None)
 
     # -- moving around the tree ----------------------------------------------------
 
@@ -309,6 +481,13 @@ class MainWindow(QMainWindow):
                     if not draft:
                         return
                     break
+            if self._shown is None:
+                older = self.queue.older_result(node)
+                if older is not None:
+                    self._show_result(node.id, True, older[0].svg)
+                    self.statusBar().showMessage(
+                        f"made with penpath {older[1]}; redrawing with {__version__}"
+                    )
             if self._shown is None:
                 self.canvas.show_photo(node.project.image.path)
             self.queue.submit(node, draft=True)
@@ -537,6 +716,8 @@ class MainWindow(QMainWindow):
             self._draft_event(event)
             return
         apply_event(self.session, event)
+        if not event.draft and event.status != "progress":
+            self._pending = True
         if event.status == "progress":
             if not event.draft:
                 self.history.set_progress(event.node_id, event.message)
@@ -746,20 +927,54 @@ class MainWindow(QMainWindow):
     # -- dialogs -------------------------------------------------------------------
 
     def _ask_photo(self) -> None:
-        if not self.leave_draft():
+        if not self.leave_draft() or not self.settle_unsaved():
             return
         path, _ = QFileDialog.getOpenFileName(self, "Open photo", "", PHOTO_FILTER)
         if path:
             self._try(self.open_photo, path)
 
     def _ask_session(self) -> None:
-        if not self.leave_draft():
+        if not self.leave_draft() or not self.settle_unsaved():
             return
         folder = QFileDialog.getExistingDirectory(self, "Open session folder (NAME.penpath)")
-        if folder:
-            problems = self._try(self.open_session, folder)
-            if problems:
-                QMessageBox.warning(self, "Some steps no longer load", "\n".join(problems))
+        if not folder:
+            return
+        try:
+            self.open_session(folder)
+        except SessionError as error:
+            if "open in another penpath" not in str(error):
+                QMessageBox.warning(self, "penpath", str(error))
+                return
+            answer = QMessageBox.question(self, "penpath", f"{error}.\nOpen it anyway?")
+            if (
+                answer != QMessageBox.StandardButton.Yes
+                or self._try(lambda: self.open_session(folder, force=True)) is None
+            ):
+                return
+        self.show_upgrade_report()
+
+    def _ask_save(self) -> SaveAnswer:
+        box = QMessageBox(self)
+        box.setWindowTitle("Save the session?")
+        box.setText("This session has steps that are not saved in a session folder.")
+        save = box.addButton("Save as...", QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton("Don't save", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        return "save" if clicked is save else "discard" if clicked is discard else "cancel"
+
+    def _ask_restore(self, folder: Path) -> RestoreAnswer:
+        name = "an unsaved session" if is_recovery_folder(folder) else folder.name
+        box = QMessageBox(self)
+        box.setWindowTitle("Restore session?")
+        box.setText(f"penpath closed unexpectedly while {name} was open. Restore it?")
+        restore = box.addButton("Restore", QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        return "restore" if clicked is restore else "discard" if clicked is discard else "later"
 
     def _ask_drawing(self) -> None:
         if not self.leave_draft():
@@ -843,10 +1058,21 @@ class MainWindow(QMainWindow):
             return node_id
         return node.label or node.id
 
-    def _set_session(self, session: Session, folder: Path | None) -> None:
-        """Switch to a session: new job queue, tree, title."""
+    def _set_session(
+        self, session: Session, folder: Path | None, *, recovery: Path | None = None
+    ) -> None:
+        """Switch to a session: unmark the old one, new job queue, tree, title."""
+        if recovery is None or recovery != self.recovery_folder:
+            self._release()
         self.session = session
         self.session_folder = folder
+        self.recovery_folder = recovery
+        self.loaded = None
+        self.recovered = []
+        self._pending = False
+        for marked in (folder, recovery):
+            if marked is not None:
+                self._mark_open(marked)
         self._shown = None
         self._start_queue()
         self.history.set_session(session)
@@ -856,13 +1082,56 @@ class MainWindow(QMainWindow):
         self._update_jobs_button()
 
     def _changed(self, node_id: str) -> None:
-        """One node's details changed."""
+        """One node's details changed: show it, save."""
         self.history.update_node(node_id)
+        self.autosave()
 
     def _tree_changed(self) -> None:
-        """Nodes were added or removed: rebuild the tree, show the active node."""
+        """Nodes were added or removed: rebuild the tree, show the active node, save."""
         self.history.refresh()
         self.show_node(self._session().active_id)
+        self.autosave()
+
+    def _autosave_tick(self) -> None:
+        """Timer: write what is pending (job statuses, the active step)."""
+        if self._pending:
+            self.autosave()
+
+    def _mark_open(self, folder: Path) -> None:
+        """Mark a folder open by this window (for crash detection)."""
+        try:
+            lock(folder)
+        except OSError as error:
+            self.statusBar().showMessage(f"cannot mark {folder.name} open: {error}")
+        QSettings().setValue(OPEN_KEY, str(folder))
+
+    def _release(self, *, discard: bool = False) -> None:
+        """Let go of the open session: unmark its folder; drop a discarded recovery folder."""
+        for folder in (self.session_folder, self.recovery_folder):
+            if folder is None:
+                continue
+            unlock(folder)
+            if QSettings().value(OPEN_KEY, None) == str(folder):
+                QSettings().remove(OPEN_KEY)
+        if self.recovery_folder is not None and discard:
+            shutil.rmtree(self.recovery_folder, ignore_errors=True)
+        self.recovery_folder = None
+
+    def settle_unsaved(self) -> bool:
+        """Before closing or replacing an unsaved session with steps: save, discard or stay.
+
+        Returns ``True`` when it is fine to go on.
+        """
+        if not self.unsaved:
+            return True
+        answer = self.ask_save()
+        if answer == "cancel":
+            return False
+        if answer == "save":
+            self._ask_save_as()
+            return not self.unsaved
+        self._release(discard=True)
+        return True
 
     def _show_zoom(self, zoom: float) -> None:
         self.statusBar().showMessage(f"{zoom * 100:.0f} %", 2000)
@@ -874,16 +1143,18 @@ class MainWindow(QMainWindow):
         elif self.session is None:
             self.setWindowTitle("penpath")
         elif self.session_folder is None:
-            self.setWindowTitle(f"{self.session.root.label} (not saved) - penpath")
+            mark = "*" if self.unsaved else ""
+            self.setWindowTitle(f"{mark}{self.session.root.label} (not saved) - penpath")
         else:
             self.setWindowTitle(f"{self.session_folder.name} - penpath")
 
     def closeEvent(self, event: QCloseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
         """Settle a draft, save a session that has a folder, stop the jobs, close."""
-        if not self.leave_draft():
+        if not self.leave_draft() or not self.settle_unsaved():
             event.ignore()
             return
-        self.save()
+        self._try(self.save)
+        self._release(discard=True)  # settled: a recovery folder left is not wanted
         self._stop_queue()
         event.accept()
 

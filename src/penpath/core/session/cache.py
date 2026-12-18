@@ -276,6 +276,9 @@ class Entry:
     size: int
     used: float
     nodes: list[str]
+    version: str | None = None
+    """penpath version that made it (``None`` in indexes written before it was recorded)."""
+    draft: bool = False
 
 
 def protected_nodes(session: Session) -> set[str]:
@@ -340,6 +343,26 @@ class StageCache:
         path = self.folder / entry.file
         return path if path.is_file() else None
 
+    def older(self, node_id: str, *, suffix: str = ".svg") -> tuple[str, Entry] | None:
+        """Return a node's full result made by another penpath version (key, entry).
+
+        After an upgrade every stage key changes, so a node's old results are
+        not found by key; this finds the most recently used one (``stage``
+        ``svg``, file ending in ``suffix``) to show, marked, while the new one
+        is made. ``None`` if there is none.
+        """
+        found = [
+            (key, entry)
+            for key, entry in self._entries.items()
+            if entry.stage == "svg"
+            and node_id in entry.nodes
+            and entry.file.endswith(suffix)
+            and not entry.draft
+            and entry.version != __version__
+            and (self.folder / entry.file).is_file()
+        ]
+        return max(found, key=lambda item: item[1].used) if found else None
+
     def get(self, key: str, *, node: str | None = None) -> Path | None:
         """Return a cached result's file and mark it used (by ``node``, if given).
 
@@ -378,6 +401,7 @@ class StageCache:
         *,
         suffix: str = "",
         node: str | None = None,
+        draft: bool = False,
     ) -> Path:
         """Store a result and return its path in the cache.
 
@@ -393,6 +417,8 @@ class StageCache:
             File extension, e.g. ``.svg``.
         node : str | None, optional
             The node the result was made for.
+        draft : bool, optional
+            A low-resolution draft result.
 
         Raises
         ------
@@ -419,7 +445,9 @@ class StageCache:
         nodes = list(old.nodes) if old is not None else []
         if node is not None and node not in nodes:
             nodes.append(node)
-        self._entries[key] = Entry(stage, name, target.stat().st_size, self._clock(), nodes)
+        self._entries[key] = Entry(
+            stage, name, target.stat().st_size, self._clock(), nodes, __version__, draft
+        )
         self._save()
         return target
 
@@ -497,6 +525,8 @@ class StageCache:
                     size=int(item["size"]),
                     used=float(item["used"]),
                     nodes=[str(n) for n in item["nodes"]],
+                    version=item.get("version"),
+                    draft=bool(item.get("draft", False)),
                 )
                 for key, item in raw["entries"].items()
                 if item["stage"] in STAGES
@@ -517,6 +547,8 @@ class StageCache:
                     "size": e.size,
                     "used": e.used,
                     "nodes": e.nodes,
+                    "version": e.version,
+                    "draft": e.draft,
                 }
                 for key, e in self._entries.items()
             },

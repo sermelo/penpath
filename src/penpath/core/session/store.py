@@ -77,6 +77,8 @@ class LoadedSession:
 
     session: Session
     problems: list[SnapshotProblem]
+    saved_with: str | None = None
+    """penpath version that wrote ``session.json`` (``None`` if not recorded)."""
 
 
 # -- files -------------------------------------------------------------------
@@ -210,6 +212,42 @@ def session_json(session: Session, folder: Path) -> str:
         raise SessionError(f"step parameters must be JSON values: {e}") from e
 
 
+def _pfm_errors(pfm: object) -> list[tuple[str, str]]:
+    """Return a bad style's errors as ``pfm.settings.KEY`` (not one per PFM union member)."""
+    from penpath.core.drawing.registry import get_pfm
+
+    if not isinstance(pfm, dict):
+        return [("pfm", "not a drawing style")]
+    pfm_type = pfm.get("pfm_type")
+    try:
+        _, model = get_pfm(str(pfm_type))
+    except KeyError:
+        return [("pfm.pfm_type", f"unknown style {pfm_type!r} (removed or renamed)")]
+    try:
+        model.model_validate(pfm.get("settings") or {})
+    except ValidationError as e:
+        return [
+            (".".join(["pfm", "settings", *(str(p) for p in error["loc"])]), str(error["msg"]))
+            for error in e.errors()
+        ]
+    return [("pfm", "not a valid drawing style")]
+
+
+def _errors(raw: dict[str, object], error: ValidationError) -> list[tuple[str, str]]:
+    """Return ``(dotted key, message)`` per failure; style errors in the style's own keys."""
+    out: list[tuple[str, str]] = []
+    style_done = False
+    for item in error.errors():
+        loc = item["loc"]
+        if loc and loc[0] == "pfm":
+            if not style_done:
+                out += _pfm_errors(raw.get("pfm"))
+                style_done = True
+            continue
+        out.append((".".join(str(part) for part in loc), str(item["msg"])))
+    return out
+
+
 def _validate_node(data: dict[str, object]) -> tuple[Project | None, SnapshotProblem | None]:
     """Validate one saved snapshot; report the failing keys instead of raising."""
     raw = dict(cast("dict[str, object]", data.get("project") or {}))
@@ -219,10 +257,9 @@ def _validate_node(data: dict[str, object]) -> tuple[Project | None, SnapshotPro
         project.palette_name = cast("str | None", palette_name)
         return project, None
     except ValidationError as e:
-        keys = [".".join(str(part) for part in error["loc"]) for error in e.errors()]
-        messages = "; ".join(
-            f"{key}: {error['msg']}" for key, error in zip(keys, e.errors(), strict=True)
-        )
+        errors = _errors(raw, e)
+        keys = list(dict.fromkeys(key for key, _ in errors))
+        messages = "; ".join(f"{key}: {message}" for key, message in errors)
         return None, SnapshotProblem(str(data["id"]), keys, messages)
 
 
@@ -286,7 +323,12 @@ def parse_session_json(text: str, folder: Path) -> LoadedSession:
         session = Session.from_state(state)
     except (KeyError, TypeError, ValueError) as e:
         raise SessionLoadError(f"{SESSION_FILE} is damaged: {e}") from e
-    return LoadedSession(session, [problem for _, problem in built if problem is not None])
+    saved_with = data.get("penpath")
+    return LoadedSession(
+        session,
+        [problem for _, problem in built if problem is not None],
+        str(saved_with) if saved_with else None,
+    )
 
 
 # -- folders -------------------------------------------------------------------
@@ -358,6 +400,52 @@ def save_session(session: Session, folder: str | Path) -> None:
     active = session.active.project
     if active is not None:
         _save_project_atomic(active, folder / PROJECT_FILE)
+
+
+def copy_session(
+    session: Session, folder: str | Path, *, from_folder: str | Path | None = None
+) -> LoadedSession:
+    """Save a whole session into a new folder ("Save as") and load it from there.
+
+    The pictures it needs come along: ``source/`` and ``assets/`` of
+    ``from_folder`` (the folder it was saved in, if any; the ``cache/`` is not
+    copied, results are rebuilt), and the root photo when it lies outside that
+    folder (an unsaved session), copied to ``source/`` with every reference to
+    it changed to the copy.
+
+    Raises
+    ------
+    SessionError
+        If ``folder`` already holds files or the root's photo is missing.
+    """
+    folder = Path(folder)
+    if folder.exists() and any(folder.iterdir()):
+        raise SessionError(f"{folder} is not empty: choose a new session folder")
+    root = session.root.project
+    if root is None:
+        raise SessionError("the session's photo is missing")
+    old = Path(from_folder) if from_folder is not None else None
+    for name in FOLDERS:
+        (folder / name).mkdir(parents=True, exist_ok=True)
+    if old is not None:
+        for name in ("source", "assets"):
+            if (old / name).is_dir():
+                shutil.copytree(old / name, folder / name, dirs_exist_ok=True)
+    photo = Path(root.image.path)
+    renamed: dict[str, str] = {}
+    inside = old is not None and photo.resolve().is_relative_to(old.resolve())
+    if not inside:
+        if not photo.is_file():
+            raise SessionError(f"the session's photo is missing: {photo}")
+        copy = (folder / "source" / photo.name).resolve()
+        shutil.copy2(photo, copy)
+        renamed = {str(photo): str(copy), str(photo.resolve()): str(copy)}
+    data = json.loads(session_json(session, old if old is not None else folder))
+    data = _map_strings(data, lambda text: renamed.get(text, text))
+    _write_text_atomic(folder / SESSION_FILE, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    loaded = load_session(folder)
+    save_session(loaded.session, folder)
+    return loaded
 
 
 def load_session(folder: str | Path) -> LoadedSession:
