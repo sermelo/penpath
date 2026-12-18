@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
+from PIL import Image
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QWheelEvent
 from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QWidget
@@ -33,7 +34,12 @@ class Layer:
 
 def _qimage(path: Path) -> QImage:
     """Load a picture as ``convert`` would (EXIF orientation applied) into a QImage."""
-    image = load_image(path).convert("RGBA")
+    return pil_to_qimage(load_image(path))
+
+
+def pil_to_qimage(picture: Image.Image) -> QImage:
+    """Copy a PIL picture into a QImage (RGBA)."""
+    image = picture.convert("RGBA")
     data = image.tobytes("raw", "RGBA")
     return QImage(
         data, image.width, image.height, image.width * 4, QImage.Format.Format_RGBA8888

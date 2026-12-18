@@ -482,13 +482,16 @@ class Inspector(QWidget):
     applyRequested()
         Apply was clicked: record :meth:`draft_project` as a child step.
     imageStepRequested(str, object)
-        An image step button: its name (``cutout``, ``upscale``, ``denoise``)
-        and keyword arguments.
+        An image step button: its name (``upscale``, ``denoise``) and keyword
+        arguments.
+    editorRequested(str)
+        An editor button: ``crop``, ``cutout`` or ``erase`` (the window opens it).
     """
 
     draftChanged = Signal(object)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
     applyRequested = Signal()  # ruff: ignore[mixed-case-variable-in-class-scope]
     imageStepRequested = Signal(str, object)  # ruff: ignore[mixed-case-variable-in-class-scope]
+    editorRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope]
 
     TABS = ("Image", "Style", "Pens", "Page", "Text")
 
@@ -755,30 +758,24 @@ class Inspector(QWidget):
         steps_layout.addWidget(note)
         grid = QGridLayout()
         grid.setSpacing(SPACING_SM)
-        steps: tuple[tuple[str, str, dict[str, object], str], ...] = (
-            (
-                "Cut out people",
-                "cutout",
-                {"subject": "people"},
-                "Remove the background around people",
-            ),
-            (
-                "Cut out any subject",
-                "cutout",
-                {"subject": "any"},
-                "Remove the background around the main subject",
-            ),
-            ("Upscale 4x", "upscale", {}, "Enlarge a small photo with a model"),
+        editors = (
+            ("Crop / rotate...", "crop", "Rotate and crop by dragging a frame"),
+            ("Cut out...", "cutout", "Remove the background: whole subject, or marked points/box"),
+            ("Erase...", "erase", "Paint over objects to remove; the gap is filled"),
         )
-        for index, (text, name, kwargs, tip) in enumerate(steps):
+        for index, (text, name, tip) in enumerate(editors):
             button = QPushButton(text)
             button.setWhatsThis(tip)
             button.setToolTip(tip)
-            button.clicked.connect(
-                lambda _=False, n=name, k=kwargs: self.imageStepRequested.emit(n, dict(k))
-            )
+            button.clicked.connect(lambda _=False, n=name: self.editorRequested.emit(n))
             grid.addWidget(button, index // 2, index % 2)
             self.step_buttons.append(button)
+        upscale = QPushButton("Upscale 4x")
+        upscale.setWhatsThis("Enlarge a small photo with a model")
+        upscale.setToolTip(upscale.whatsThis())
+        upscale.clicked.connect(lambda: self.imageStepRequested.emit("upscale", {}))
+        grid.addWidget(upscale, 1, 1)
+        self.step_buttons.append(upscale)
         self.denoise_strength = QDoubleSpinBox()
         self.denoise_strength.setRange(0.1, 3.0)
         self.denoise_strength.setSingleStep(0.1)
