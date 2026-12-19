@@ -24,6 +24,7 @@ from penpath.core.image.filters import (
     posterize,
     threshold,
 )
+from pil_pixels import pixel_values
 
 
 class TestGrayscale:
@@ -35,7 +36,7 @@ class TestGrayscale:
         result = grayscale(img)
         assert result.mode == "L"
         assert result is not img
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_grayscale_rgb_to_l(self) -> None:
         """Test RGB to grayscale conversion."""
@@ -127,13 +128,13 @@ class TestThreshold:
         """Test threshold with level=0 makes everything white."""
         img = Image.new("L", (10, 10), color=128)
         result = threshold(img, level=0)
-        assert all(p == 255 for p in result.getdata())
+        assert all(p == 255 for p in pixel_values(result))
 
     def test_threshold_identity_level_255(self) -> None:
         """Test threshold with level=255 makes almost everything black."""
         img = Image.new("L", (10, 10), color=128)
         result = threshold(img, level=255)
-        assert all(p == 0 for p in result.getdata())
+        assert all(p == 0 for p in pixel_values(result))
 
     def test_threshold_mid_level(self) -> None:
         """Test threshold at mid level."""
@@ -142,7 +143,7 @@ class TestThreshold:
             img.putdata([i % 256 for _ in range(100)])
         result = threshold(img, level=128)
         # Values >= 128 become 255, others 0
-        data = list(result.getdata())
+        data = pixel_values(result)
         assert all(p in (0, 255) for p in data)
 
     def test_threshold_invalid_level_low_raises(self) -> None:
@@ -164,7 +165,7 @@ class TestThreshold:
         result = threshold(img, level=128, dither=dither)
         assert result.mode == "L"
         assert result.size == (20, 20)
-        assert all(p in (0, 255) for p in result.getdata())
+        assert all(p in (0, 255) for p in pixel_values(result))
 
     def test_threshold_dither_string_input(self) -> None:
         """Test threshold accepts string dither method."""
@@ -189,14 +190,14 @@ class TestThreshold:
         img = Image.new("L", (10, 10), color=128)
         result = _floyd_steinberg_dither(img, 128)
         # With constant 128 and threshold 128, should alternate
-        data = list(result.getdata())
+        data = pixel_values(result)
         assert all(p in (0, 255) for p in data)
 
     def test_ordered_dither_pattern(self) -> None:
         """Test ordered dithering produces expected pattern."""
         img = Image.new("L", (16, 16), color=128)
         result = _ordered_dither(img, 128)
-        data = list(result.getdata())
+        data = pixel_values(result)
         assert all(p in (0, 255) for p in data)
 
 
@@ -207,7 +208,7 @@ class TestPosterize:
         """Test posterize with 256 levels returns copy."""
         img = Image.new("L", (10, 10), color=128)
         result = posterize(img, levels=256)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_posterize_2_levels(self) -> None:
         """Test posterize with 2 levels (binary)."""
@@ -215,7 +216,7 @@ class TestPosterize:
         for i in range(100):
             img.putdata([i % 256 for _ in range(100)])
         result = posterize(img, levels=2)
-        data = list(result.getdata())
+        data = pixel_values(result)
         # Should only have 2 values
         unique = set(data)
         assert len(unique) <= 2
@@ -226,7 +227,7 @@ class TestPosterize:
         for i in range(100):
             img.putdata([i % 256 for _ in range(100)])
         result = posterize(img, levels=4)
-        data = list(result.getdata())
+        data = pixel_values(result)
         unique = set(data)
         assert len(unique) <= 4
 
@@ -280,7 +281,7 @@ class TestGaussianBlur:
         """Test gaussian blur with radius=0 returns copy."""
         img = Image.new("RGB", (100, 100), color="red")
         result = gaussian_blur(img, radius=0)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_gaussian_blur_small_radius(self) -> None:
         """Test gaussian blur with small radius."""
@@ -316,7 +317,7 @@ class TestBoxBlur:
         """Test box blur with radius=0 returns copy."""
         img = Image.new("RGB", (100, 100), color="red")
         result = box_blur(img, radius=0)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_box_blur_small_radius(self) -> None:
         """Test box blur with small radius."""
@@ -351,14 +352,14 @@ class TestContrast:
         """Test contrast with factor=1 returns copy."""
         img = Image.new("RGB", (100, 100), color=(128, 64, 192))
         result = contrast(img, factor=1.0)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_contrast_zero_factor(self) -> None:
         """Test contrast with factor=0 gives gray image."""
         img = Image.new("RGB", (10, 10), color=(255, 0, 0))
         result = contrast(img, factor=0.0)
         # All pixels should be the same (middle gray)
-        data = list(result.getdata())
+        data = pixel_values(result)
         assert all(p == data[0] for p in data)
 
     def test_contrast_high_factor(self) -> None:
@@ -388,19 +389,19 @@ class TestBrightness:
         """Test brightness with factor=1 returns copy."""
         img = Image.new("RGB", (100, 100), color=(128, 64, 192))
         result = brightness(img, factor=1.0)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_brightness_zero_factor(self) -> None:
         """Test brightness with factor=0 gives black image."""
         img = Image.new("RGB", (10, 10), color=(255, 255, 255))
         result = brightness(img, factor=0.0)
-        assert all(p == (0, 0, 0) for p in result.getdata())
+        assert all(p == (0, 0, 0) for p in pixel_values(result))
 
     def test_brightness_high_factor(self) -> None:
         """Test brightness with factor > 1 brightens image."""
         img = Image.new("RGB", (10, 10), color=(128, 128, 128))
         result = brightness(img, factor=2.0)
-        assert all(p == (255, 255, 255) for p in result.getdata())
+        assert all(p == (255, 255, 255) for p in pixel_values(result))
 
     def test_brightness_invalid_factor_raises(self) -> None:
         """Test brightness raises for negative factor."""
@@ -423,19 +424,19 @@ class TestGamma:
         """Test gamma with gamma=1 returns copy."""
         img = Image.new("RGB", (100, 100), color=(128, 64, 192))
         result = gamma(img, gamma=1.0)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_gamma_less_than_1_brightens(self) -> None:
         """Test gamma < 1 brightens midtones."""
         img = Image.new("L", (10, 10), color=128)
         result = gamma(img, gamma=0.5)
-        assert all(p > 128 for p in result.getdata())
+        assert all(p > 128 for p in pixel_values(result))
 
     def test_gamma_greater_than_1_darkens(self) -> None:
         """Test gamma > 1 darkens midtones."""
         img = Image.new("L", (10, 10), color=128)
         result = gamma(img, gamma=2.0)
-        assert all(p < 128 for p in result.getdata())
+        assert all(p < 128 for p in pixel_values(result))
 
     def test_gamma_invalid_zero_raises(self) -> None:
         """Test gamma raises for gamma <= 0."""
@@ -483,7 +484,7 @@ class TestInvert:
         """Test double invert returns original."""
         img = Image.new("RGB", (10, 10), color=(255, 128, 64))
         result = invert(invert(img))
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_invert_preserves_size(self) -> None:
         """Test invert preserves image size."""
@@ -501,7 +502,7 @@ class TestAutoEqualize:
         img.putdata([0, 85, 170, 255])
         result = auto_equalize(img)
         assert result is not img
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_auto_equalize_wide_range_l_is_byte_identical(self) -> None:
         """An image spanning 31-255 (7/8 of the range) is left unchanged."""
@@ -509,14 +510,14 @@ class TestAutoEqualize:
         img.putdata([31, 80, 160, 255])
         result = auto_equalize(img)
         assert result is not img
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_auto_equalize_wide_range_rgb_is_byte_identical(self) -> None:
         """The wide-range no-op applies to RGB luminance as well."""
         img = Image.new("RGB", (2, 1))
         img.putdata([(31, 31, 31), (255, 255, 255)])
         result = auto_equalize(img)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_auto_equalize_low_contrast_l_stretches_to_full_range(self) -> None:
         """A narrow luminance range is stretched to 0-255."""
@@ -524,8 +525,8 @@ class TestAutoEqualize:
         img.putdata([64, 106, 149, 191])
         result = auto_equalize(img)
         assert result.mode == "L"
-        assert min(result.getdata()) == 0
-        assert max(result.getdata()) == 255
+        assert min(pixel_values(result)) == 0
+        assert max(pixel_values(result)) == 255
 
     def test_auto_equalize_low_contrast_rgb_uses_one_luminance_table(self) -> None:
         """The same table reaches every colour channel."""
@@ -541,7 +542,7 @@ class TestAutoEqualize:
         img = Image.new("L", (4, 1))
         img.putdata([100, 101, 102, 103])
         result = auto_equalize(img)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_auto_equalize_preserves_alpha(self) -> None:
         """RGBA colour channels are stretched but alpha is copied through."""
@@ -549,7 +550,7 @@ class TestAutoEqualize:
         img.putdata([(50, 60, 70, 7), (150, 160, 170, 9)])
         result = auto_equalize(img)
         assert result.mode == "RGBA"
-        assert [pixel[3] for pixel in result.getdata()] == [7, 9]
+        assert [pixel[3] for pixel in pixel_values(result)] == [7, 9]
         assert result.getpixel((0, 0))[:3] != img.getpixel((0, 0))[:3]
 
     def test_auto_equalize_supports_la(self) -> None:
@@ -565,9 +566,9 @@ class TestAutoEqualize:
         """The source image keeps every pixel."""
         img = Image.new("RGB", (2, 1))
         img.putdata([(50, 60, 70), (150, 160, 170)])
-        before = list(img.getdata())
+        before = pixel_values(img)
         auto_equalize(img)
-        assert list(img.getdata()) == before
+        assert pixel_values(img) == before
 
     def test_auto_equalize_unsupported_mode_raises(self) -> None:
         """Other modes fail with an actionable message."""
@@ -585,7 +586,7 @@ class TestFilterChaining:
         gray = grayscale(img)
         thresh = threshold(gray, level=128)
         assert thresh.mode == "L"
-        assert all(p in (0, 255) for p in thresh.getdata())
+        assert all(p in (0, 255) for p in pixel_values(thresh))
 
     def test_grayscale_then_posterize(self) -> None:
         """Test grayscale followed by posterize."""
@@ -593,7 +594,7 @@ class TestFilterChaining:
         gray = grayscale(img)
         poster = posterize(gray, levels=4)
         assert poster.mode == "L"
-        assert len(set(poster.getdata())) <= 4
+        assert len(set(pixel_values(poster))) <= 4
 
     def test_blur_then_contrast(self) -> None:
         """Test blur followed by contrast."""
@@ -612,7 +613,7 @@ class TestFilterChaining:
         result = gamma(result, gamma=0.9)
         result = threshold(result, level=128, dither=DitherMethod.FLOYD_STEINBERG)
         assert result.mode == "L"
-        assert all(p in (0, 255) for p in result.getdata())
+        assert all(p in (0, 255) for p in pixel_values(result))
 
 
 class TestHelperFunctions:

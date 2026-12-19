@@ -243,6 +243,8 @@ ignore-imports = true
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-vs --strict-markers -m 'not slow'"
+# A Pillow deprecation fails the tests, so it is fixed before the next major (#392).
+filterwarnings = ["error:.*is deprecated and will be removed in Pillow:DeprecationWarning"]
 markers = [
     "slow: full-render likeness, readability and plot-cost gates; run in nightly and on main",
 ]

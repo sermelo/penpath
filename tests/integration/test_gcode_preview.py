@@ -16,6 +16,7 @@ from penpath.cli.main import main
 from penpath.core import load_profile
 from penpath.core.preview import OUTLINE_COLOR
 from penpath.presets.palettes import STABILO_88
+from pil_pixels import pixel_values
 
 PX_PER_MM = 5
 COLORS = {pen.name: pen.color for pen in STABILO_88.pens}
@@ -232,7 +233,7 @@ def test_gcode_preview_layer_keeps_both_outlines(
 
     image = _preview(runner, gcode, tmp_path / "red.png", "--layer", "stabilo_88_red")
 
-    colors = set(image.getdata())
+    colors = set(pixel_values(image))
     assert OUTLINE_RGB in colors
     assert ImageColor.getrgb(COLORS["stabilo_88_red"]) in colors
     assert ImageColor.getrgb(COLORS["stabilo_88_yellow"]) not in colors
@@ -265,7 +266,7 @@ def test_preview_travel_changes_gcode_png_and_keeps_ink(runner: CliRunner, tmp_p
     assert ink.tobytes() != travel.tobytes()
     assert ink_pixels
     assert all(travel.getpixel(pixel) == ink.getpixel(pixel) for pixel in ink_pixels)
-    assert any(pixel == (200, 200, 200) for pixel in travel.getdata())
+    assert any(pixel == (200, 200, 200) for pixel in pixel_values(travel))
 
 
 def _framed_gcode(tmp_path: Path, runner: CliRunner, *extra: str) -> Path:
@@ -315,7 +316,7 @@ def test_gcode_preview_layer_can_show_only_the_frame(runner: CliRunner, tmp_path
     """A frame pen is its own layer for `--layer` even when it differs from the ink."""
     gcode = _framed_gcode(tmp_path, runner, "--frame-pen", "stabilo_88_red")
     image = _preview(runner, gcode, tmp_path / "frame-layer.png", "--layer", "stabilo_88_red")
-    colors = set(image.getdata())
+    colors = set(pixel_values(image))
 
     assert ImageColor.getrgb(COLORS["stabilo_88_red"]) in colors
     assert (0, 0, 0) not in colors
@@ -371,7 +372,7 @@ def test_preview_unknown_profile_falls_back_to_a4(runner: CliRunner, tmp_path: P
     assert "Traceback" not in result.output
     with Image.open(output) as image:
         assert image.size == (210 * PX_PER_MM, 297 * PX_PER_MM)
-        assert OUTLINE_RGB not in set(image.getdata())
+        assert OUTLINE_RGB not in set(pixel_values(image))
 
 
 def test_preview_gcode_without_strokes_is_clean_error(runner: CliRunner, tmp_path: Path) -> None:

@@ -15,6 +15,8 @@ from sketch_lines_gate import (
     tone_metrics,
 )
 
+from pil_pixels import pixel_values
+
 
 def test_placement_crop_rounds_and_clamps_like_likeness() -> None:
     """The crop used for ink measures matches compute_likeness's placement crop."""
@@ -81,4 +83,4 @@ def test_ideal_plot_uses_only_pen_ink_levels() -> None:
     ideal = make_ideal_plot(original, (side, side), placement)
 
     assert ideal.size == (side, side)
-    assert set(ideal.convert("L").getdata()) <= {0, 255}
+    assert set(pixel_values(ideal.convert("L"))) <= {0, 255}

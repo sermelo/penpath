@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests
 
+- The tests no longer call `Image.getdata()`, deprecated in Pillow 12.1 and removed in Pillow 14 (#392): `tests/pil_pixels.py` `pixel_values()` uses `get_flattened_data()` where Pillow has it and `getdata()` on Pillow 11. Any Pillow deprecation warning now fails the tests.
 - Dependabot (#329): `.github/dependabot.yml` opens weekly pull requests for new versions of the Python dependencies (`uv.lock`) and of the GitHub Actions; minor and patch updates grouped, majors one per pull request. `CONTRIBUTING.md` says how to handle them (manual merge, what to regenerate when outputs move).
 - CI covers the user's real setup on Linux, Windows and macOS (#326): `scripts/smoke_test.py` (replacing `smoke_check.py`) runs `convert` (through vpype), `convert --project` and `gcode` on `smoke dir ñ/foto ñ 写真.png` under a legacy console encoding (`PYTHONIOENCODING=cp1252`, `PYTHONUTF8=0`) and checks the output bytes against the Linux reference. A new `installed-wheel` job pip installs the built wheel into a fresh venv in a folder named `wheel venv ñ` and runs that venv's `penpath` without activating it, vpype hidden from `PATH`, plus `python -m penpath --version`. A new `ml-models` job (main pushes and manual runs) installs `penpath[ml]` and runs `cutout` (U2-Net and MobileSAM), `depth`, `erase`, `upscale` and `depth_fade:depth=auto`, keeping the models in the platform's own cache folder (cached between runs) and checking a second `cutout --no-download` reuses them.
 

@@ -9,6 +9,7 @@ from penpath.core.image.pipeline import (
     get_filter,
     list_filters,
 )
+from pil_pixels import pixel_values
 
 
 class TestFilterRegistry:
@@ -192,7 +193,7 @@ class TestFilterPipelineApply:
         img = Image.new("RGB", (100, 100), color="red")
         result = pipeline.apply(img)
         assert result is not img
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_apply_single_filter(self) -> None:
         """Test applying a single filter."""
@@ -232,7 +233,7 @@ class TestFilterPipelineApply:
         img = Image.new("L", (10, 10), color=150)
         result = pipeline.apply(img)
         # Level 200, pixel 150 -> 0 (black)
-        assert all(p == 0 for p in result.getdata())
+        assert all(p == 0 for p in pixel_values(result))
 
     def test_apply_complex_chain(self) -> None:
         """Test a complex filter chain."""
@@ -247,7 +248,7 @@ class TestFilterPipelineApply:
         img = Image.new("RGB", (200, 200), color=(200, 100, 50))
         result = pipeline.apply(img)
         assert result.mode == "L"
-        assert all(p in (0, 255) for p in result.getdata())
+        assert all(p in (0, 255) for p in pixel_values(result))
 
 
 class TestFilterPipelineSerialization:
@@ -399,7 +400,7 @@ class TestFilterPipelineWithRealFilters:
         img = Image.new("RGB", (100, 100), color=(200, 100, 50))
         result = pipeline.apply(img)
         assert result.mode == "L"
-        assert all(p in (0, 255) for p in result.getdata())
+        assert all(p in (0, 255) for p in pixel_values(result))
 
     def test_grayscale_posterize_chain(self) -> None:
         """Test grayscale -> posterize chain."""
@@ -410,7 +411,7 @@ class TestFilterPipelineWithRealFilters:
         img = Image.new("RGB", (100, 100), color=(200, 100, 50))
         result = pipeline.apply(img)
         assert result.mode == "L"
-        assert len(set(result.getdata())) <= 4
+        assert len(set(pixel_values(result))) <= 4
 
     def test_blur_contrast_chain(self) -> None:
         """Test blur -> contrast chain."""
@@ -431,7 +432,7 @@ class TestFilterPipelineWithRealFilters:
 
         img = Image.new("RGB", (10, 10), color=(255, 128, 64))
         result = pipeline.apply(img)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_all_filters_in_pipeline(self) -> None:
         """Test pipeline with all available filters."""
@@ -449,7 +450,7 @@ class TestFilterPipelineWithRealFilters:
         img = Image.new("RGB", (50, 50), color=(200, 150, 100))
         result = pipeline.apply(img)
         assert result.mode == "L"
-        assert all(p in (0, 255) for p in result.getdata())
+        assert all(p in (0, 255) for p in pixel_values(result))
 
 
 class TestEdgeCases:
@@ -483,7 +484,7 @@ class TestEdgeCases:
         pipeline.disable_step(1)
         img = Image.new("RGB", (10, 10), color="red")
         result = pipeline.apply(img)
-        assert list(result.getdata()) == list(img.getdata())
+        assert pixel_values(result) == pixel_values(img)
 
     def test_enable_all_steps(self) -> None:
         """Test enabling all steps after disabling."""
