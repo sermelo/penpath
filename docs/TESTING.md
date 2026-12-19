@@ -101,6 +101,42 @@ then runs `uv run pytest tests/unit tests/integration -vs -m 'slow or not slow'`
 It stops at the first failed command. On a host without GNU time, use
 `PENPATH_NIGHTLY_TIME=gtime bash scripts/nightly.sh`.
 
+### Native GUI check (Windows and macOS, nightly)
+
+CI's GUI tests run offscreen. The nightly workflow's `gui-native` job also runs
+the GUI on the real window system of `windows-latest` and `macos-latest`, at
+screen scale 1 and 2 (`QT_SCALE_FACTOR`), with:
+
+```bash
+uv run python scripts/gui_native_check.py --out gui-check
+```
+
+The script works through the GUI like a person would:
+
+1. Open a photo from a path with spaces and non-ASCII characters.
+2. Crop it, then save the session into a non-ASCII folder.
+3. Draw `flow_hatch` in a `spawn` worker, then a two-style variant group.
+4. Open the variations dialog, the style gallery and the compare view.
+5. Export SVG, G-code and the project file.
+6. Open the cut-out and erase editors and a native file dialog.
+7. Switch to the dark theme.
+8. Close the session and reopen it from the cache.
+
+Each step is timed. Every window is screenshotted (native dialogs as a
+whole-screen grab). Any message box that pops up is recorded and closed, so a
+run never hangs. The job uploads `report.md`, `report.json` and the screenshots
+as the artifact `gui-check-<os>-scale-<n>`, and puts the report in the job
+summary. It fails if a step fails or a message box appears.
+
+Look through the screenshots after GUI changes. They show what the steps
+can't check: clipped text, the wrong font (`fonts_bundled` in the report),
+and scaling. The runners' screens are 1024 x 768, so at scale 2 the window is
+squeezed onto a 512 x 384 logical screen. That run checks sharp text and icons
+at 2x, not the layout of a real high-DPI screen.
+
+To run it by hand: Actions > Nightly > Run workflow. Run it locally on any
+desktop; with `QT_QPA_PLATFORM=offscreen` it also runs without a display.
+
 ### Coverage, types and lint
 
 ```bash
