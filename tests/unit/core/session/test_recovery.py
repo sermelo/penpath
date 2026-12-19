@@ -117,7 +117,7 @@ def test_copy_session_takes_the_whole_tree_and_its_pictures(tmp_path: Path) -> N
     assert copied.is_file()
     assert all(Path(n.project.image.path) == copied.resolve() for n in saved.session if n.project)
     text = (tmp_path / "new.penpath" / "session.json").read_text(encoding="utf-8")
-    assert str(tmp_path / "outside.png") not in text and "{session}/source/outside.png" in text  # ruff: ignore[missing-f-string-syntax]
+    assert str(tmp_path / "outside.png") not in text and "{session}/source/outside.png" in text  # ruff: ignore[possibly-missing-f-string-prefix]
     assert (tmp_path / "new.penpath" / "project.yaml").is_file()
 
     # Save as again, from the saved folder: source/ and assets/ come along, not cache/.

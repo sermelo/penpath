@@ -143,28 +143,28 @@ class _MarkView(QGraphicsView):
         if not rect.isEmpty():
             self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
 
-    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Zoom at the cursor."""
         factor = 1.2 if event.angleDelta().y() > 0 else 1 / 1.2
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.scale(factor, factor)
 
-    def resizeEvent(self, event: object) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def resizeEvent(self, event: object) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Keep the picture fitted."""
         super().resizeEvent(event)  # type: ignore[arg-type]
         self.fit()
 
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Report a left press."""
         if event.button() == Qt.MouseButton.LeftButton:
             self.pressed.emit(self.mapToScene(event.position().toPoint()))
 
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Report a left drag."""
         if event.buttons() & Qt.MouseButton.LeftButton:
             self.moved.emit(self.mapToScene(event.position().toPoint()))
 
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Report a left release."""
         if event.button() == Qt.MouseButton.LeftButton:
             self.released.emit(self.mapToScene(event.position().toPoint()))

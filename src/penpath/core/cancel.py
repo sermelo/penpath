@@ -21,7 +21,7 @@ from contextvars import ContextVar
 _CHECK: ContextVar[Callable[[], bool] | None] = ContextVar("penpath_cancel_check", default=None)
 
 
-class Cancelled(Exception):  # ruff: ignore[error-suffix-on-exception-name]
+class Cancelled(Exception):  # ruff: ignore[exception-class-without-error-suffix]
     """The conversion was stopped because the reporter asked for it."""
 
     def __init__(self, message: str = "conversion cancelled") -> None:

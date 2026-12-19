@@ -40,7 +40,7 @@ def test_windows_app_id_is_only_set_on_windows(monkeypatch: pytest.MonkeyPatch) 
     calls: list[str] = []
 
     class _Shell32:
-        def SetCurrentProcessExplicitAppUserModelID(self, value: str) -> int:  # ruff: ignore[invalid-function-name]
+        def SetCurrentProcessExplicitAppUserModelID(self, value: str) -> int:  # ruff: ignore[non-lowercase-function-name]
             calls.append(value)
             return 0
 

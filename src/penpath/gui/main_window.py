@@ -1764,7 +1764,7 @@ class MainWindow(QMainWindow):
         else:
             self.setWindowTitle(f"{self.session_folder.name} - penpath")
 
-    def closeEvent(self, event: QCloseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def closeEvent(self, event: QCloseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Settle a draft, save a session that has a folder, stop the jobs, close."""
         if not self.leave_draft() or not self.settle_unsaved():
             event.ignore()

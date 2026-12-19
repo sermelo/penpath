@@ -188,12 +188,12 @@ class StyleCard(QFrame):
         """Whether some of the card shows in the scroll area now."""
         return self.isVisible() and not self.visibleRegion().isEmpty()
 
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Select the card."""
         self.clicked.emit(self.entry)
         super().mousePressEvent(event)
 
-    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Use the style."""
         self.activated.emit(self.entry)
         super().mouseDoubleClickEvent(event)
@@ -433,20 +433,20 @@ class StyleGallery(QDialog):
             self.grid.addWidget(card, index // columns, index % columns)
             card.show()
 
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # ruff: ignore[invalid-function-name] (Qt override)
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Reflow when the grid's viewport changes size (dialog or splitter)."""
         if watched is self.scroll_area.viewport() and event.type() == QEvent.Type.Resize:
             self._layout_cards()
             self._schedule()
         return super().eventFilter(watched, event)
 
-    def resizeEvent(self, event: QResizeEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def resizeEvent(self, event: QResizeEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Reflow the cards and draw the newly shown ones."""
         super().resizeEvent(event)
         self._layout_cards()
         self._schedule()
 
-    def showEvent(self, event: QShowEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def showEvent(self, event: QShowEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Draw the cards in view once the dialog is on screen."""
         super().showEvent(event)
         self._layout_cards(force=True)
@@ -503,7 +503,7 @@ class StyleGallery(QDialog):
             self.status.setText(f"{len(nodes)} styles added as a variant group.")
         return nodes
 
-    def closeEvent(self, event: object) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def closeEvent(self, event: object) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Stop drawing cards."""
         self._cancel_jobs()
         self._requested.clear()
