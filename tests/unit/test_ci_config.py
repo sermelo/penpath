@@ -473,3 +473,17 @@ def test_dependabot_updates_python_deps_and_actions_weekly() -> None:
         for group in entry.get("groups", {}).values():
             assert "major" not in group["update-types"], ecosystem
     assert (_REPO_ROOT / "uv.lock").is_file()
+
+
+_CI_TEST_DIRS = ("unit", "integration", "gui")
+
+
+def test_every_test_file_is_in_a_folder_ci_runs() -> None:
+    """CI runs tests/unit, tests/integration and tests/gui by path; others never run."""
+    tests_dir = _REPO_ROOT / "tests"
+    stray = sorted(
+        str(path.relative_to(tests_dir))
+        for path in tests_dir.rglob("test_*.py")
+        if path.relative_to(tests_dir).parts[0] not in _CI_TEST_DIRS
+    )
+    assert stray == []

@@ -985,7 +985,7 @@ class TestInfoPaletteMatch:
 
 
 class TestMainModule:
-    CWD = Path(__file__).resolve().parents[1]
+    CWD = Path(__file__).resolve().parents[3]
 
     def test_main_module_execution(self) -> None:
         import subprocess
