@@ -340,11 +340,15 @@ def _nightly_workflow() -> dict[str, object]:
     return workflow
 
 
-def _nightly_job() -> dict[str, object]:
+def _nightly_jobs() -> dict[str, Any]:
     jobs = _nightly_workflow()["jobs"]
     assert isinstance(jobs, dict)
-    assert len(jobs) == 1
-    job = next(iter(jobs.values()))
+    assert set(jobs) == {"full-suite", "gui-native"}
+    return jobs
+
+
+def _nightly_job() -> dict[str, object]:
+    job = _nightly_jobs()["full-suite"]
     assert isinstance(job, dict)
     return job
 
@@ -408,6 +412,24 @@ def test_nightly_command_is_documented() -> None:
 
 _QT_APT_STEP = "Install Qt's EGL library"
 """The one allowed apt step: PySide6's wheels load libEGL, which ubuntu-latest lacks (#342)."""
+
+
+def test_nightly_walks_through_the_gui_natively_on_windows_and_macos() -> None:
+    """The native GUI check runs on the real window system and keeps its evidence (#353)."""
+    job = _nightly_jobs()["gui-native"]
+    assert job["strategy"]["matrix"]["os"] == ["windows-latest", "macos-latest"]
+    assert job["strategy"]["matrix"]["scale"] == ["1", "2"]
+    assert job["env"]["QT_SCALE_FACTOR"] == "${{ matrix.scale }}"
+    assert "QT_QPA_PLATFORM" not in job.get("env", {}), "must not run offscreen"
+    commands = [str(step.get("run", "")) for step in job["steps"]]
+    assert any("scripts/gui_native_check.py --out gui-check" in c for c in commands)
+    assert any("--extra gui" in c for c in commands)
+    upload = next(
+        s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "gui-check"
+    assert (_REPO_ROOT / "scripts" / "gui_native_check.py").is_file()
 
 
 def test_workflows_do_not_install_system_packages() -> None:
