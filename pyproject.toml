@@ -177,6 +177,7 @@ ignore_names = [
     # Qt calls these overrides (penpath.gui).
     "closeEvent",
     "wheelEvent",
+    "paintEvent",
     "hoverMoveEvent",
     "mousePressEvent",
     "mouseMoveEvent",

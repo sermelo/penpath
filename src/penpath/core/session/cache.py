@@ -28,13 +28,15 @@ not split out of ``convert`` here.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast, get_args
 
 from penpath import __version__
 from penpath.core.models import Project
@@ -293,6 +295,20 @@ def protected_nodes(session: Session) -> set[str]:
     }
 
 
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def _locked(method: _F) -> _F:
+    """Run a method holding the cache's lock (the job queue and the GUI both write to it)."""
+
+    @functools.wraps(method)
+    def wrapper(self: StageCache, *args: Any, **kwargs: Any) -> Any:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return cast(_F, wrapper)
+
+
 class StageCache:
     """The stage results of one session, as files with a size limit.
 
@@ -321,6 +337,7 @@ class StageCache:
         self.folder = Path(folder)
         self.limit_bytes = limit_bytes
         self._clock = clock or time.time
+        self._lock = threading.RLock()
         self._entries: dict[str, Entry] = self._load()
 
     # -- reading -------------------------------------------------------------------
@@ -370,6 +387,7 @@ class StageCache:
         entry = self._entries.get(key)
         return entry.seconds if entry is not None else None
 
+    @_locked
     def get(self, key: str, *, node: str | None = None) -> Path | None:
         """Return a cached result's file and mark it used (by ``node``, if given).
 
@@ -400,6 +418,7 @@ class StageCache:
 
     # -- writing -------------------------------------------------------------------
 
+    @_locked
     def put(
         self,
         stage: Stage,
@@ -461,6 +480,7 @@ class StageCache:
         self._save()
         return target
 
+    @_locked
     def forget_nodes(self, node_ids: Iterable[str]) -> int:
         """Drop deleted nodes from the index; entries no node uses any more are removed.
 
@@ -480,6 +500,7 @@ class StageCache:
         self._save()
         return freed
 
+    @_locked
     def clean(self, protected: Iterable[str] = (), *, limit_bytes: int | None = None) -> list[str]:
         """Remove least-recently-used entries until the cache fits its limit.
 
@@ -512,6 +533,7 @@ class StageCache:
         self._save()
         return removed
 
+    @_locked
     def clear(self, protected: Iterable[str] = ()) -> list[str]:
         """Remove every entry no protected node uses ("Clear cache")."""
         return self.clean(protected, limit_bytes=0)
