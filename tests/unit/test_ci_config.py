@@ -454,3 +454,22 @@ def test_gitattributes_keeps_text_files_lf() -> None:
     assert "* text=auto eol=lf" in attributes
     for pattern in ("*.png binary", "*.jpg binary", "*.gz binary"):
         assert pattern in attributes
+
+
+_COMMIT_PREFIX = re.compile(r"^(feat|fix|test|docs|refactor|perf|chore)\([a-z]+\)$")
+
+
+def test_dependabot_updates_python_deps_and_actions_weekly() -> None:
+    """Dependabot covers uv.lock and the workflows' actions; majors stay separate (#329)."""
+    config = yaml.safe_load((_REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    assert config["version"] == 2
+    updates = {entry["package-ecosystem"]: entry for entry in config["updates"]}
+    assert set(updates) == {"uv", "github-actions"}
+    for ecosystem, entry in updates.items():
+        assert entry["directory"] == "/", ecosystem
+        assert entry["schedule"]["interval"] == "weekly", ecosystem
+        assert 0 < entry["open-pull-requests-limit"] <= 5, ecosystem
+        assert _COMMIT_PREFIX.match(entry["commit-message"]["prefix"]), ecosystem
+        for group in entry.get("groups", {}).values():
+            assert "major" not in group["update-types"], ecosystem
+    assert (_REPO_ROOT / "uv.lock").is_file()

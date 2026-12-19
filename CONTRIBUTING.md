@@ -37,5 +37,32 @@ user notices. The full rules (code style, docstrings, typing, tests,
 tolerances) are in [AGENTS.md](AGENTS.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)
 and [docs/TESTING.md](docs/TESTING.md).
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) checks every Monday for new
+versions of the Python dependencies (`uv.lock`, and the ranges in
+`pyproject.toml` when a range blocks a release) and of the GitHub
+Actions in `.github/workflows/`. Minor and patch updates come as one
+grouped pull request per ecosystem; each major update gets its own.
+
+- **Merging stays manual**: the maintainer merges a Dependabot pull
+  request once the five required checks are green and the branch is up
+  to date (`AGENTS.md`, "CI and branch protection"). No auto-merge.
+- **Read the slow gates after the merge.** Likeness and multi-pen gates
+  run only on pushes to `main`; if one turns red, fix or revert at once.
+- **Byte-checked outputs may move** with a `vpype`, `numpy`, `shapely`,
+  `scikit-image` or `pillow` bump. If the golden-file tests or the smoke
+  test fail, look at the new output first (open the SVG, compare the
+  preview). Only when the change is harmless, regenerate the references
+  in the same pull request (`uv run pytest tests/integration
+  --update-golden`, and `uv run python scripts/smoke_test.py
+  --print-hashes` for `EXPECTED` in `scripts/smoke_test.py`) and say why
+  in a comment. A visible change in drawings needs a `CHANGELOG.md`
+  entry, or an `ignore` entry in `dependabot.yml` for that version.
+- **Python 3.11 stays supported**: `uv lock` resolves for the whole
+  `requires-python` range, so a version that drops 3.11 is only used on
+  newer Pythons. Check that the `Older Python (3.11)` job is green and
+  that the lock's 3.11 entries didn't change major.
+
 By contributing you agree that your work is released under the project's
 licence, GPL-3.0-or-later.
