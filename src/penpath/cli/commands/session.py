@@ -36,9 +36,12 @@ from penpath.core.session import (
     compute_now,
     create_session,
     export_node,
+    format_size,
     image_steps,
     load_session,
     lock,
+    parse_size,
+    protected_nodes,
     save_session,
     step_label,
     unlock,
@@ -703,6 +706,60 @@ def tree_cmd(folder: Path, as_json: bool) -> None:
         return
     for line in _tree_lines(opened):
         click.echo(line)
+
+
+# -- clean ---------------------------------------------------------------------------
+
+
+@session_group.command(name="clean")
+@_SESSION_ARG
+@click.option(
+    "--limit",
+    "limit_text",
+    metavar="SIZE",
+    default=None,
+    help="Size to bring the cache down to, e.g. 500M or 1G. Default: 2G.",
+)
+@click.option("--all", "everything", is_flag=True, help="Remove every result that can be rebuilt.")
+@click.option("--dry-run", is_flag=True, help="Only say how much would be freed.")
+@_force_option
+def clean_cmd(
+    folder: Path, limit_text: str | None, everything: bool, dry_run: bool, force: bool
+) -> None:
+    """Shrink SESSION's cache/ folder, least recently used results first.
+
+    Results of the active step, pinned steps and open variant groups are kept,
+    so the cache can stay above the limit. Anything removed is made again when
+    it is next needed. The GUI does this on its own when it saves.
+    """
+    if everything and limit_text is not None:
+        raise click.UsageError("--all and --limit don't go together")
+    try:
+        limit = 0 if everything else (None if limit_text is None else parse_size(limit_text))
+    except CacheError as error:
+        raise click.BadParameter(str(error), param_hint="--limit") from error
+    opened = _load(folder)
+    other = open_elsewhere(folder)
+    if other is not None and not force and not dry_run:
+        raise click.ClickException(
+            f"{folder} is open in another penpath (process {other.pid} on {other.host}): "
+            "it cleans its cache itself when it saves; close it there first, or pass --force"
+        )
+    cache = StageCache(folder / "cache")
+    keep = protected_nodes(opened.session)
+    before = cache.total_bytes
+    if dry_run:
+        click.echo(
+            f"Cache {format_size(before)}; {format_size(cache.rebuildable_bytes(keep))} "
+            "can be freed (the active, pinned and open-group steps are kept)."
+        )
+        return
+    removed = cache.clean(keep, limit_bytes=limit)
+    after = cache.total_bytes
+    click.echo(
+        f"Removed {len(removed)} cached results, {format_size(before - after)} freed; "
+        f"cache now {format_size(after)}."
+    )
 
 
 # -- export ------------------------------------------------------------------------

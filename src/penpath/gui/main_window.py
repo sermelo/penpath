@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 import tempfile
+import threading
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
@@ -48,9 +50,11 @@ from penpath.core.session import (
     create_session,
     disable_step,
     edit_step,
+    format_size,
     load_session,
     make_variations,
     plan_cost,
+    protected_nodes,
     save_session,
 )
 from penpath.core.session.export import ExportError, ExportFormat, ExportResult, export_node
@@ -192,6 +196,7 @@ class MainWindow(QMainWindow):
         self._workers = workers
         self._use_vpype = use_vpype
         self._temp_cache: tempfile.TemporaryDirectory[str] | None = None
+        self._cleaning: threading.Thread | None = None
         self._shown: tuple[str, bool] | None = None
         """The node and draft flag whose drawing the canvas shows."""
         self._events = _Events()
@@ -379,6 +384,7 @@ class MainWindow(QMainWindow):
             return None
         save_session(self.session, self.session_folder)
         self._pending = False
+        self.clean_cache()
         return self.session_folder
 
     def autosave(self) -> Path | None:
@@ -407,6 +413,7 @@ class MainWindow(QMainWindow):
             return None
         self._pending = False
         self._update_title()
+        self.clean_cache()
         return self.recovery_folder
 
     @property
@@ -1020,7 +1027,7 @@ class MainWindow(QMainWindow):
         deleted = session.delete(node_id, force=force)
         if self.queue is not None:
             self.queue.cache.forget_nodes(doomed)
-        self._tree_changed()
+        self._tree_changed()  # autosaves, which cleans the cache
         return deleted
 
     def resolve_group(self, group_id: str) -> list[str]:
@@ -1042,7 +1049,7 @@ class MainWindow(QMainWindow):
         deleted = session.resolve_group(group_id)
         if self.queue is not None:
             self.queue.cache.forget_nodes(deleted)
-        self._tree_changed()
+        self._tree_changed()  # autosaves, which cleans the cache
         return deleted
 
     def show_compare(self, source: str | None = None) -> CompareView | None:
@@ -1173,7 +1180,75 @@ class MainWindow(QMainWindow):
             listener=self._events.arrived.emit,
         )
 
+    def kept_nodes(self) -> set[str]:
+        """Nodes whose cached results clean-up keeps: protected ones and those with jobs."""
+        if self.session is None:
+            return set()
+        keep = protected_nodes(self.session)
+        if self.queue is not None:
+            keep.update(node_id for _, node_id, _, _ in self.queue.pending())
+        if self._shown is not None:
+            keep.add(self._shown[0])
+        return keep
+
+    def clean_cache(
+        self, *, limit_bytes: int | None = None, wait: bool = False
+    ) -> threading.Thread | None:
+        """Bring the session's cache down to its limit (2 GiB), off the GUI thread.
+
+        Runs after every save and autosave (so also after a branch is deleted
+        or a group resolved) and when the window closes.
+
+        Least recently used results go first; those of :meth:`kept_nodes` stay.
+        One clean-up runs at a time: a call while one runs does nothing and
+        returns ``None``. ``limit_bytes=0`` removes everything that can be
+        rebuilt; ``wait`` blocks until it is done (closing, tests).
+        """
+        if self.queue is None or (self._cleaning is not None and self._cleaning.is_alive()):
+            return None
+        cache = self.queue.cache
+        keep = self.kept_nodes()
+
+        def run() -> None:
+            # A file in use (Windows) or already gone: the next clean-up tries again.
+            with contextlib.suppress(OSError):
+                cache.clean(keep, limit_bytes=limit_bytes)
+
+        thread = threading.Thread(target=run, name="penpath-cache-clean", daemon=True)
+        self._cleaning = thread
+        thread.start()
+        if wait:
+            thread.join()
+        return thread
+
+    def ask_clear_cache(self) -> threading.Thread | None:
+        """File > Clear cache: say how much can be freed, then free it if confirmed."""
+        if self.queue is None:
+            self.statusBar().showMessage("No session open: nothing cached.")
+            return None
+        freeable = self.queue.cache.rebuildable_bytes(self.kept_nodes())
+        if freeable == 0:
+            self.statusBar().showMessage("Nothing to clear: every cached result is in use.")
+            return None
+        if not self._ask_clear(freeable):
+            return None
+        thread = self.clean_cache(limit_bytes=0)
+        if thread is not None:
+            self.statusBar().showMessage(f"Clearing {format_size(freeable)} of cached results...")
+        return thread
+
+    def _ask_clear(self, freeable: int) -> bool:
+        answer = QMessageBox.question(
+            self,
+            "Clear cache",
+            f"{format_size(freeable)} can be freed. The results of the active step, pinned "
+            "steps, open variant groups and running jobs are kept; anything else is drawn "
+            "again when you next look at it.\n\nClear the cache?",
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
     def _stop_queue(self) -> None:
+        self._wait_cleaning()
         if self.queue is not None:
             self.queue.close()
             self.queue = None
@@ -1300,6 +1375,8 @@ class MainWindow(QMainWindow):
         self._action(file_menu, "Save &as...", self._ask_save_as, QKeySequence.StandardKey.SaveAs)
         file_menu.addSeparator()
         self.export_action = self._action(file_menu, "&Export...", self.ask_export, "Ctrl+E")
+        file_menu.addSeparator()
+        self._action(file_menu, "C&lear cache...", self.ask_clear_cache)
         file_menu.addSeparator()
         self._action(file_menu, "&Quit", self.close, QKeySequence.StandardKey.Quit)
 
@@ -1698,9 +1775,18 @@ class MainWindow(QMainWindow):
             self.export_dialog.close()
         if self.gallery is not None:
             self.gallery.close()
+        if self.session_folder is not None:
+            self._wait_cleaning()
+            self.clean_cache(wait=True)
         self._stop_queue()
         self.plot_numbers.close_pool()
         event.accept()
+
+    def _wait_cleaning(self) -> None:
+        """Let a running clean-up finish (it holds the cache's lock while it works)."""
+        if self._cleaning is not None:
+            self._cleaning.join()
+            self._cleaning = None
 
 
 __all__ = ["DRAFT_ID", "DRAWN_KINDS", "MainWindow", "parse_values"]

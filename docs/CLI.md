@@ -915,6 +915,7 @@ penpath session add SESSION STEP [OPTIONS]
 penpath session vary SESSION STEP --set KEY=A,B,C [--range KEY=START:STOP:COUNT] [OPTIONS]
 penpath session tree SESSION [--json]
 penpath session export SESSION NODE [--svg] [--gcode PROFILE] [--project] [-o FOLDER]
+penpath session clean SESSION [--limit SIZE | --all] [--dry-run]
 ```
 
 The session folders of `penpath gui` (`NAME.penpath`), driven from a terminal: a
@@ -958,9 +959,15 @@ command reads the folder, changes it and saves it again.
   files are an error unless `--overwrite`. A drawing not made yet is made now
   (with vpype unless `--no-vpype`, progress unless `-q`) and kept in the session's
   `cache/`, where the GUI finds it; the node is then `ready`.
+- **`clean SESSION`**: shrinks the session's `cache/` folder to `--limit SIZE`
+  (`500M`, `1G`, `0`; default `2G`, the GUI's limit), least recently used results
+  first, or removes everything that can be rebuilt (`--all`). Results of the
+  active node, pinned nodes and open variant groups are kept. `--dry-run` only
+  says how much could be freed. The GUI does this itself when it saves.
 
 A session folder another running penpath has open (its `open.lock`) is not
-written to; close it there first, or pass `--force`. `tree` only reads.
+written to or cleaned; close it there first, or pass `--force`. `tree` and
+`clean --dry-run` only read.
 
 ```bash
 penpath session new owl.jpg                                   # -> owl.penpath, root n1

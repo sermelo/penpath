@@ -21,7 +21,11 @@ from penpath.core.session import (
     stage_keys,
     with_values,
 )
-from penpath.core.session.cache import DRAWING_ONLY_IMAGE_FIELDS
+from penpath.core.session.cache import (
+    DRAWING_ONLY_IMAGE_FIELDS,
+    format_size,
+    parse_size,
+)
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "images" / "reference"
 CIRCLE = FIXTURES / "circle.png"
@@ -300,3 +304,31 @@ def test_protected_nodes() -> None:
     assert protected_nodes(session) == {plain.id, pinned.id, variants[0].id, variants[1].id}
     session.resolve_group(group.id)
     assert protected_nodes(session) == {plain.id, pinned.id}
+
+
+@pytest.mark.parametrize(
+    ("text", "size"),
+    [
+        ("0", 0),
+        ("1500", 1500),
+        ("2G", 2 * 1024**3),
+        ("500M", 500 * 1024**2),
+        ("1.5GiB", int(1.5 * 1024**3)),
+        ("10kb", 10240),
+        (" 3 MB ", 3 * 1024**2),
+    ],
+)
+def test_parse_size(text: str, size: int) -> None:
+    assert parse_size(text) == size
+
+
+@pytest.mark.parametrize("text", ["", "lots", "-1G", "G", "nan"])
+def test_parse_size_refuses_non_sizes(text: str) -> None:
+    with pytest.raises(CacheError):
+        parse_size(text)
+
+
+def test_format_size() -> None:
+    assert format_size(12) == "12 bytes"
+    assert format_size(12_300) == "12 kB"
+    assert format_size(1_800_000_000) == "1.8 GB"
