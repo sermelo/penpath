@@ -68,7 +68,7 @@ jobs:
 
       - name: Upload screenshots and report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gui-check-${{ matrix.os }}-scale-${{ matrix.scale }}
           path: gui-check
