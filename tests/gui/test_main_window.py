@@ -50,7 +50,7 @@ def two_layers(tmp_path: Path) -> Path:
 
 
 def _pixel(canvas: PreviewCanvas, x_mm: float, y_mm: float) -> QColor:
-    image = canvas._item.pixmap().toImage()
+    image = canvas._item.mipmap.image
     return image.pixelColor(round(x_mm * canvas.px_per_mm), round(y_mm * canvas.px_per_mm))
 
 
@@ -77,7 +77,7 @@ def test_open_photo_shows_it_fitted_and_starts_an_unsaved_session(window: MainWi
     assert window.session_folder is None
     assert "(not saved)" in window.windowTitle()
     assert window.history.tree.topLevelItemCount() == 1
-    rect = window.canvas.mapFromScene(window.canvas._item.boundingRect()).boundingRect()
+    rect = window.canvas.mapFromScene(window.canvas._item.full_rect()).boundingRect()
     viewport = window.canvas.viewport().rect()
     assert rect.width() <= viewport.width() + 2
     assert rect.height() <= viewport.height() + 2
