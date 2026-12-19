@@ -248,3 +248,48 @@ def test_export_refuses_unknown_nodes_and_profiles(folder: Path) -> None:
     assert "no node" in fails("export", str(folder), "n9")
     run("add", str(folder), "draw", "--set", "pfm=stipple")
     assert "nope" in fails("export", str(folder), "n2", "--gcode", "nope", "--no-vpype", "-q")
+
+
+# -- clean (#377) ---------------------------------------------------------------------
+
+
+def _fill_cache(folder: Path) -> tuple[StageCache, str]:
+    """Three 1000-byte results: an old one of a deleted node, a newer one, the root's."""
+    session = load_session(folder).session
+    cache = StageCache(folder / "cache")
+    cache.put("svg", "old", b"x" * 1000, suffix=".svg", node="gone1")
+    cache.put("svg", "new", b"x" * 1000, suffix=".svg", node="gone2")
+    cache.put("svg", "root", b"x" * 1000, suffix=".svg", node=session.active_id)
+    return cache, session.active_id
+
+
+def test_clean_to_a_limit_removes_the_oldest_first(folder: Path) -> None:
+    _fill_cache(folder)
+    out = run("clean", str(folder), "--limit", "2500")
+    assert "Removed 1 cached results" in out
+    cache = StageCache(folder / "cache")
+    assert "old" not in cache and "new" in cache and "root" in cache
+
+
+def test_clean_all_keeps_the_active_step(folder: Path) -> None:
+    _fill_cache(folder)
+    assert "2.0 kB can be freed" in run("clean", str(folder), "--dry-run")
+    assert len(StageCache(folder / "cache")) == 3  # a dry run removes nothing
+    run("clean", str(folder), "--all")
+    cache = StageCache(folder / "cache")
+    assert list(cache._entries) == ["root"]
+    assert sorted(p.name for p in (folder / "cache" / "svg").iterdir()) == ["root.svg"]
+
+
+def test_clean_default_limit_keeps_a_small_cache(folder: Path) -> None:
+    _fill_cache(folder)
+    assert "Removed 0 cached results" in run("clean", str(folder))
+    assert len(StageCache(folder / "cache")) == 3
+
+
+def test_clean_refuses_bad_sizes_and_open_sessions(folder: Path) -> None:
+    assert "not a size" in fails("clean", str(folder), "--limit", "lots")
+    assert "don't go together" in fails("clean", str(folder), "--all", "--limit", "1G")
+    write_lock(folder, os.getppid())
+    assert "open in another penpath" in fails("clean", str(folder), "--all")
+    run("clean", str(folder), "--all", "--force")

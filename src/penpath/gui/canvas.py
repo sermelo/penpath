@@ -8,13 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QWheelEvent
-from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QWheelEvent
+from PySide6.QtWidgets import QGraphicsScene, QGraphicsView, QWidget
 
 from penpath.core.image.load import load_image
 from penpath.core.preview import DEFAULT_PX_PER_MM, PreviewError, preview
 from penpath.core.svg_parse import list_svg_layers
+from penpath.gui.mipmap import MipmapItem
 from penpath.gui.theme import LIGHT, Palette
 
 ZOOM_STEP = 1.25
@@ -53,7 +54,9 @@ class PreviewCanvas(QGraphicsView):
     :func:`penpath.core.preview.preview`, one image per pen layer, and the
     visible layers are combined by multiplying (inks over the same paper), so
     switching a layer or the travel lines on and off needs no new render once
-    each layer has been drawn.
+    each layer has been drawn. Below about 75 % the picture is shown from an
+    area-averaged smaller copy (:class:`~penpath.gui.mipmap.MipmapItem`), so
+    dense drawings show their tones instead of moiré.
 
     Signals
     -------
@@ -69,8 +72,7 @@ class PreviewCanvas(QGraphicsView):
         super().__init__(parent)
         self.px_per_mm = px_per_mm
         self._scene = QGraphicsScene(self)
-        self._item = QGraphicsPixmapItem()
-        self._item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        self._item = MipmapItem()
         self._scene.addItem(self._item)
         self.setScene(self._scene)
         self.setBackgroundBrush(QColor(LIGHT.canvas))
@@ -84,6 +86,7 @@ class PreviewCanvas(QGraphicsView):
         self._travel = False
         self._renders: dict[tuple[str | None, bool], QImage] = {}
         self._temp = tempfile.TemporaryDirectory(prefix="penpath-gui-")
+        self.zoomChanged.connect(self._zoom_changed)
 
     # -- what is shown -------------------------------------------------------------
 
@@ -104,15 +107,15 @@ class PreviewCanvas(QGraphicsView):
 
     def image_size(self) -> tuple[int, int]:
         """Size in pixels of what is shown; (0, 0) when empty."""
-        pixmap = self._item.pixmap()
-        return (pixmap.width(), pixmap.height())
+        size = self._item.full_size()
+        return (size.width(), size.height())
 
     def clear(self) -> None:
         """Show nothing."""
         self._drawing = None
         self._layers = []
         self._renders.clear()
-        self._item.setPixmap(QPixmap())
+        self._item.set_image(None)
 
     def show_photo(self, path: str | Path) -> None:
         """Show a photo, fitted to the view.
@@ -182,7 +185,7 @@ class PreviewCanvas(QGraphicsView):
 
     def fit(self) -> None:
         """Fit the whole picture in the view."""
-        rect = self._item.boundingRect()
+        rect = self._item.full_rect()
         if rect.isEmpty():
             return
         self.setSceneRect(rect)
@@ -220,8 +223,16 @@ class PreviewCanvas(QGraphicsView):
 
     def _set_image(self, image: QImage) -> None:
         """Put an image on the canvas."""
-        self._item.setPixmap(QPixmap.fromImage(image))
-        self.setSceneRect(QRectF(self._item.boundingRect()))
+        self._item.set_image(image, self._device_zoom())
+        self.setSceneRect(self._item.full_rect())
+
+    def _device_zoom(self) -> float:
+        """Device pixels per picture pixel (HiDPI screens have more than one per point)."""
+        return self.zoom * self.devicePixelRatioF()
+
+    def _zoom_changed(self, _zoom: float) -> None:
+        """Show the picture copy that fits the new zoom."""
+        self._item.set_zoom(self._device_zoom())
 
     def _render(self, layer: str | None) -> QImage:
         """Render one layer (``None`` = the whole drawing), remembered per travel setting."""

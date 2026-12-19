@@ -183,6 +183,7 @@ ignore_names = [
     "mouseMoveEvent",
     "mouseReleaseEvent",
     "paint",
+    "boundingRect",
     "image_size",
     # Public API of penpath.gui.theme, used by tests and later GUI tickets.
     "is_dark",

@@ -295,6 +295,38 @@ def protected_nodes(session: Session) -> set[str]:
     }
 
 
+_UNITS = {"": 1, "B": 1, "K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
+
+
+def parse_size(text: str) -> int:
+    """Read a size such as ``2G``, ``500M``, ``1.5GiB`` or ``0`` as bytes (binary units).
+
+    Raises
+    ------
+    CacheError
+        If the text is not a size.
+    """
+    raw = text.strip().upper().removesuffix("IB").removesuffix("B")
+    unit = raw[-1:] if raw[-1:] in _UNITS else ""
+    number = raw[: len(raw) - len(unit)].strip()
+    try:
+        value = float(number)
+    except ValueError:
+        raise CacheError(f"not a size: {text!r} (examples: 2G, 500M, 0)") from None
+    if value < 0 or value != value:
+        raise CacheError(f"not a size: {text!r} (must be 0 or more)")
+    return int(value * _UNITS[unit])
+
+
+def format_size(size: int) -> str:
+    """Show a byte count for people: ``1.8 GB``, ``340 MB``, ``12 kB`` (decimal units)."""
+    for unit, step in (("GB", 1e9), ("MB", 1e6), ("kB", 1e3)):
+        if size >= step:
+            value = size / step
+            return f"{value:.1f} {unit}" if value < 10 else f"{value:.0f} {unit}"
+    return f"{size} bytes"
+
+
 _F = TypeVar("_F", bound=Callable[..., Any])
 
 
@@ -601,6 +633,8 @@ __all__ = [
     "Stage",
     "StageCache",
     "StageKeys",
+    "format_size",
+    "parse_size",
     "protected_nodes",
     "recolour",
     "stage_keys",

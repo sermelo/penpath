@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Literal
 
 from PIL import Image
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QPainter, QPaintEvent, QPixmap, QWheelEvent
+from PySide6.QtGui import QImage, QPainter, QPaintEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QFrame,
-    QGraphicsPixmapItem,
     QGraphicsScene,
     QGraphicsView,
     QGridLayout,
@@ -73,6 +72,7 @@ from penpath.core.session.export import (
 from penpath.core.session.jobs import queue_keys
 from penpath.gui.export import profiles, saved_profile
 from penpath.gui.history import PIN_MARK, status_text
+from penpath.gui.mipmap import Mipmap, MipmapItem
 from penpath.gui.theme import SPACING_MD, SPACING_SM
 
 if TYPE_CHECKING:
@@ -162,8 +162,7 @@ class PictureView(QGraphicsView):
     def __init__(self) -> None:
         super().__init__()
         self.setScene(QGraphicsScene(self))
-        self.item = QGraphicsPixmapItem()
-        self.item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        self.item = MipmapItem()
         self.scene().addItem(self.item)
         self.setFixedSize(TILE_PX, TILE_PX)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -176,19 +175,20 @@ class PictureView(QGraphicsView):
 
     def set_picture(self, picture: Path | None) -> None:
         """Show a picture file (``None`` = empty)."""
-        pixmap = QPixmap(str(picture)) if picture is not None else QPixmap()
-        self.item.setPixmap(pixmap)
-        self.scene().setSceneRect(QRectF(pixmap.rect()))
+        image = QImage(str(picture)) if picture is not None else QImage()
+        self.item.set_image(image)
+        self.scene().setSceneRect(self.item.full_rect())
         self.set_zoom(self.zoom)
 
     def set_zoom(self, zoom: float) -> None:
         """Scale to ``zoom`` times "fit in the tile"."""
         self.zoom = zoom
-        size = self.item.pixmap().size()
+        size = self.item.full_size()
         self.resetTransform()
         if size.width() and size.height():
             fit = min(TILE_PX / size.width(), TILE_PX / size.height())
             self.scale(fit * zoom, fit * zoom)
+            self.item.set_zoom(fit * zoom * self.devicePixelRatioF())
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
         """Zoom all tiles together."""
@@ -274,14 +274,14 @@ class SplitPicture(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.pictures = (QPixmap(), QPixmap())
+        self.pictures = (Mipmap(), Mipmap())
         self.split = 0.5
         self.setMinimumSize(400, 300)
 
     def set_pictures(self, first: Path | None, second: Path | None) -> None:
         """Show two picture files (missing ones are blank)."""
         self.pictures = tuple(  # type: ignore[assignment]
-            QPixmap(str(p)) if p is not None else QPixmap() for p in (first, second)
+            Mipmap(QImage(str(p)) if p is not None else None) for p in (first, second)
         )
         self.update()
 
@@ -300,13 +300,17 @@ class SplitPicture(QWidget):
         reference = first if not first.isNull() else second
         if reference.isNull():
             return
-        scale = min(self.width() / reference.width(), self.height() / reference.height())
-        target = QRectF(0, 0, reference.width() * scale, reference.height() * scale)
+        size = reference.size()
+        scale = min(self.width() / size.width(), self.height() / size.height())
+        target = QRectF(0, 0, size.width() * scale, size.height() * scale)
         target.moveCenter(QRectF(self.rect()).center())
-        painter.drawPixmap(target, first, QRectF(first.rect()))
+        zoom = scale * self.devicePixelRatioF()
+        shown = first.at(zoom)
+        painter.drawImage(target, shown, QRectF(shown.rect()))
         divider = target.left() + target.width() * self.split
         painter.setClipRect(QRectF(divider, 0, self.width() - divider, self.height()))
-        painter.drawPixmap(target, second, QRectF(second.rect()))
+        shown = second.at(zoom)
+        painter.drawImage(target, shown, QRectF(shown.rect()))
         painter.setClipping(False)
         painter.setPen(Qt.GlobalColor.red)
         painter.drawLine(round(divider), 0, round(divider), self.height())

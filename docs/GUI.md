@@ -232,7 +232,7 @@ A session is a folder, `NAME.penpath`:
 | `session.json` | The tree: every step with its full settings, labels, notes, pins and groups |
 | `source/` | A copy of the photo |
 | `assets/` | Pictures made by image steps (crop, cut-out, erase, upscale, denoise), named by content |
-| `cache/` | Computed drafts, drawings and previews. You can delete it at any time; it is rebuilt when needed |
+| `cache/` | Computed drafts, drawings and previews, kept under 2 GB (see below). Anything removed is rebuilt when needed |
 | `exports/` | The default folder for exported files |
 | `open.lock` | Present while a penpath window has the session open |
 
@@ -251,8 +251,14 @@ A session is a folder, `NAME.penpath`:
   penpath X", and redrawn when you look at them. Steps whose settings the new
   version no longer accepts are listed with the failing keys, with *Edit...*
   (fix them in a copy) and *Revert*. Nothing is changed silently.
-- **Disk space**: the `cache/` folder grows with every drawing. Deleting it is
-  safe: a step you look at again is redrawn.
+- **Disk space**: every save (and the autosave, so also deleting a branch or
+  resolving a group) and closing the window bring the `cache/` folder down to
+  2 GB, removing the results used longest ago first. The results of the
+  active step, pinned steps, open variant groups and running jobs always stay,
+  so the folder can be bigger while those alone need more. **File > Clear
+  cache...** says how much can be freed and frees it all. A removed result is
+  redrawn when you look at that step again. `penpath session clean` does the
+  same from the terminal.
 
 The same folders work from the terminal, so you can script variants and
 open them in the window, or the other way round:
@@ -314,6 +320,10 @@ in the [README](../README.md#installation).
   ([#331](https://github.com/sermelo/penpath/issues/331)), and so are
   decorative frames ([#332](https://github.com/sermelo/penpath/issues/332)).
 - **No sending to the plotter** ([#330](https://github.com/sermelo/penpath/issues/330)).
+- **macOS menu bar says "Python"** when penpath is installed with pip: macOS
+  takes the application menu's name from the app bundle, which is the Python
+  program here. The Dock and the windows show penpath's icon. The downloadable
+  app ([#354](https://github.com/sermelo/penpath/issues/354)) will say penpath.
 - **No installers**: install with pip for now. Downloadable apps are planned
   ([#354](https://github.com/sermelo/penpath/issues/354)).
 

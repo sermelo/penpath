@@ -98,7 +98,7 @@ def main() -> int:
     window.rename_node(nodes[1].id, "spacing 0.8 (keep)")
     window.show_node(base)
     settle()
-    window.canvas.actual_size()  # a dense drawing shrunk far below 100 % aliases
+    window.canvas.actual_size()  # zoomed in enough to show single strokes
     window.canvas.zoom_by(0.7)
     width, height = window.canvas.image_size()
     window.canvas.centerOn(width * 0.5, height * 0.4)
