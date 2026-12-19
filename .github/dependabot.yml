@@ -1,0 +1,33 @@
+# Dependabot opens pull requests for new versions of penpath's Python
+# dependencies (uv.lock and the ranges in pyproject.toml) and of the
+# GitHub Actions the workflows use. How to handle them:
+# CONTRIBUTING.md, "Dependency updates".
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Minor and patch updates in one pull request; each major update
+      # gets its own, so a breaking change gets its own CI run.
+      python-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

@@ -196,6 +196,7 @@ See "Git and pull requests" in AGENTS.md.
 - Direct deps: `>=min,<next-major` (e.g., `pillow>=10,<11`)
 - Lock file (`uv.lock`) committed
 - `uv sync --frozen` in CI
+- Updates arrive as Dependabot pull requests (weekly); how to handle them: `CONTRIBUTING.md`, "Dependency updates"
 
 ---
 
