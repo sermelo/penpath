@@ -761,8 +761,8 @@ penpath gui [PATH]
 Opens the penpath window (PySide6; `pip install "penpath[gui]"`). PATH, if
 given, is a photo, a session folder (`NAME.penpath`) or a drawing (an SVG, or
 G-code written by `penpath gcode`). Without the extra it prints what to install
-and exits with code 1. This first version shows things; editing steps, variants
-and computing drawings come in later releases (#237).
+and exits with code 1. The [GUI guide](GUI.md) walks through it with
+screenshots; this section lists every menu and button.
 
 - **File**: Open photo (starts a session, not saved until Save), Open session,
   Open drawing, Save, Save as (makes `NAME.penpath`, see the session folder in

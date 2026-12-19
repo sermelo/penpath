@@ -75,6 +75,7 @@
 | 31 | Project file (JSON/YAML) | Save/load full pipeline | All settings above | M | pyyaml | **MVP** |
 | 32 | Preset system (filters, PFM, pens, paper) | Reuse/share configurations | Name, description, tags | M | — | **later** |
 | 33 | CLI config file (TOML) | Persistent defaults | Default paper, pen, PFM, vpype path | XS | toml | **MVP** |
+| 59 | Desktop app | Go from photo to plot without the command line: try styles and settings side by side, go back to any step, export the one you like | Session tree (steps, branches, undo, replay), Inspector over every setting, style gallery, variants, compare, image editors (crop, cut out, erase), export SVG / G-code / project | L | PySide6 (optional `gui` extra) | **done** — `penpath gui`, `penpath session` (#237); guide: [GUI.md](GUI.md) |
 
 ---
 

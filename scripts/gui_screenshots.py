@@ -1,0 +1,149 @@
+"""Make the screenshots in docs/GUI.md (#352).
+
+Runs the GUI offscreen on the public-domain owl photo (docs/images/sources),
+builds a small session (a flow_hatch step and a group of three spacings), and
+saves PNGs of the main window, the style gallery, the variations dialog, the
+compare view and the export dialog into docs/images/gui/.
+
+Needs the ``gui`` and ``vpype`` extras. Run from the repository root::
+
+    QT_QPA_PLATFORM=offscreen python scripts/gui_screenshots.py
+
+Settings and recovery folders go to a temporary folder, so the user's own
+penpath settings are neither read nor changed.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OWL = ROOT / "docs" / "images" / "sources" / "owl.jpg"
+OUT = ROOT / "docs" / "images" / "gui"
+SIZE = (1440, 900)
+SPACING = "pfm.settings.spacing"
+
+
+def main() -> int:
+    """Build the session, open the window, save the screenshots."""
+    tmp = Path(tempfile.mkdtemp(prefix="penpath-shots-"))
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ["PENPATH_RECOVERY_DIR"] = str(tmp / "recovery")
+
+    from PIL import Image
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from penpath.core.session import Vary, create_session, save_session, with_values
+    from penpath.gui.app import application
+    from penpath.gui.main_window import MainWindow
+    from penpath.gui.theme import LIGHT
+    from penpath.gui.variations import VariationsDialog
+
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp / "qt"))
+    app = application(["penpath"])
+
+    def wait(done: Callable[[], bool], seconds: float = 600) -> None:
+        end = time.monotonic() + seconds
+        while not done():
+            if time.monotonic() > end:
+                raise TimeoutError("the GUI did not finish in time")
+            app.processEvents()
+            time.sleep(0.05)
+
+    def settle(seconds: float = 1.5) -> None:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.02)
+
+    def shot(widget: QWidget, name: str) -> None:
+        settle()
+        OUT.mkdir(parents=True, exist_ok=True)
+        path = OUT / f"{name}.png"
+        widget.grab().save(str(path))
+        # 256 colours: a third of the size, no visible change on UI and line art.
+        with Image.open(path) as picture:
+            small = picture.convert("RGB").quantize(
+                256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
+            )
+        small.save(path, optimize=True)
+        print(f"wrote docs/images/gui/{name}.png")
+
+    folder = tmp / "owl.penpath"
+    session = create_session(folder, OWL)
+    project = with_values(session.active.draft(), {"pfm": "flow_hatch"})
+    session.apply("draw", project, {"pfm": "flow_hatch"}, label="flow hatch")
+    save_session(session, folder)
+
+    window = MainWindow(workers=max(1, (os.cpu_count() or 2) - 1))
+    window.ask_leave = lambda: "discard"
+    window.resize(*SIZE)
+    window.show()
+    window.open_session(folder)
+    live = window.session
+    assert live is not None
+    base = live.active_id
+    wait(lambda: live.node(base).status == "ready")
+
+    nodes = window.make_variations([Vary(SPACING, [0.6, 0.8, 1.2])], name="spacing")
+    wait(lambda: all(live.node(n.id).status == "ready" for n in nodes))
+    window.toggle_pin(nodes[1].id)
+    window.rename_node(nodes[1].id, "spacing 0.8 (keep)")
+    window.show_node(base)
+    settle()
+    window.canvas.actual_size()  # a dense drawing shrunk far below 100 % aliases
+    window.canvas.zoom_by(0.7)
+    width, height = window.canvas.image_size()
+    window.canvas.centerOn(width * 0.5, height * 0.4)
+    shot(window, "main_window")
+
+    window.set_theme("dark")
+    shot(window, "main_window_dark")
+    window.set_theme("light")
+
+    gallery = window.show_gallery()
+    assert gallery is not None
+    gallery.resize(1200, 780)
+    wait(lambda: sum(1 for c in gallery.cards.values() if c.state == "ready") >= 12, 900)
+    gallery.select(gallery.cards["flow_hatch"].entry)
+    shot(gallery, "style_gallery")
+    gallery.close()
+
+    dialog = VariationsDialog(
+        window.inspector.field_specs(),
+        live.node(base),
+        cost=lambda projects: window.variation_cost(projects, live.node(base)),
+        keys=(SPACING,),
+        palette=window.theme.palette if window.theme is not None else LIGHT,
+        parent=window,
+    )
+    dialog.show()
+    shot(dialog, "variations")
+    dialog.close()
+
+    view = window.show_compare(nodes[0].group)
+    assert view is not None
+    view.resize(1300, 760)
+    wait(lambda: all(view.stats[i].numbers is not None for i in view.tiles), 300)
+    view.zoom.setValue(250)
+    shot(view, "compare")
+    view.close()
+
+    export = window.ask_export(nodes[1].id)
+    shot(export, "export")
+    export.close()
+
+    window.close()
+    QApplication.processEvents()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

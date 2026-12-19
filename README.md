@@ -38,6 +38,8 @@ its source photo and the command that made it.
   pen holder, with pen-change pauses and a frame to check the paper.
 - **Reproducible and scriptable**: the same seed always gives the same file;
   use it from the command line, a YAML project file or Python.
+- **A desktop app too**: try styles and settings side by side, go back to any
+  step, and export when you like one, without the command line.
 
 ## Quickstart
 
@@ -402,6 +404,23 @@ The [cookbook](docs/COOKBOOK.md) has an example of every option, and
 [docs/CLI.md](docs/CLI.md) is the full reference (every flag, filter, paper,
 pen and project-file key).
 
+## Use the desktop app
+
+`penpath gui` does the same work in a window. Every change is a step in a
+tree, so you can go back and branch. You can draw several styles or
+settings at once and compare them, then export the SVG, G-code or project
+file of the one you like.
+
+```bash
+pip install "penpath[gui,vpype]"
+penpath gui photo.jpg
+```
+
+![The penpath window with a flow_hatch owl and three spacings to choose from](docs/images/gui/main_window.png)
+
+The [GUI guide](docs/GUI.md) walks through it, with shortcuts and where
+sessions are kept.
+
 ## From Python
 
 ```python
@@ -492,10 +511,8 @@ filters are unavailable).
   `penpath upscale` (small photos 4x larger) and `penpath depth` (depth maps).
   The small open models are downloaded on first use into penpath's cache folder
   (see below).
-- `gui` adds PySide6 for `penpath gui`, the desktop app (early: open a photo,
-  a session or a drawing; zoom, pan, layers, travel; a style gallery; edit steps in the
-  Inspector; export SVG, G-code and project files; light and dark themes,
-  with the Inter and Hanken Grotesk fonts, SIL OFL).
+- `gui` adds PySide6 for `penpath gui`, the desktop app (see the
+  [GUI guide](docs/GUI.md)), with the Inter and Hanken Grotesk fonts (SIL OFL).
 - Latest unreleased code:
   `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
 
@@ -546,6 +563,7 @@ photo ─▶ filters ─▶ drawing style (PFM) ─▶ line optimisation ─▶ 
 |---|---|
 | [Gallery](docs/GALLERY.md) | Every style, the source photos and the commands |
 | [Cookbook](docs/COOKBOOK.md) | One example per option, grouped by task |
+| [Desktop app](docs/GUI.md) | `penpath gui`: steps, branches, variants, compare, export |
 | [CLI reference](docs/CLI.md) | Every command, flag, filter, paper, pen and file format |
 | [Machines](docs/MACHINES.md) | Setting up a plotter or 3D printer with a pen holder |
 | [Laser](docs/LASER.md) | Engraving penpath drawings with a diode laser, and laser safety |

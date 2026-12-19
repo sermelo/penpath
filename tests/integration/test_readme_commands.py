@@ -47,10 +47,11 @@ def _documented_commands() -> list[str]:
     ]
 
 
-# Only commands that need an external tool or download are skipped. The keys are normalised
-# shlex output, so prose edits and trailing comments do not create drift. Any
-# other new ``penpath`` command is run and must exit 0.
+# Only commands that need an external tool, a download or a window are skipped.
+# The keys are normalised shlex output, so prose edits and trailing comments do
+# not create drift. Any other new ``penpath`` command is run and must exit 0.
 _SKIPPED: dict[str, str] = {
+    "penpath gui photo.jpg": "opens a window",
     "penpath evaluate photo.jpg photo_plot.svg --json | jq {likeness, masked_likeness}": (
         "jq is an external tool"
     ),
@@ -472,5 +473,6 @@ class TestReadmeCommandParsing:
             "mask=any",
             "background-subject people",
             "upscale",
+            "penpath gui",  # opens a window
         )
         assert all(any(word in key for word in words) for key in _SKIPPED)
