@@ -47,9 +47,9 @@ def _documented_commands() -> list[str]:
     ]
 
 
-# Only commands that need an external tool, a download or a window are skipped. The keys are normalised
-# shlex output, so prose edits and trailing comments do not create drift. Any
-# other new ``penpath`` command is run and must exit 0.
+# Only commands that need an external tool, a download or a window are skipped.
+# The keys are normalised shlex output, so prose edits and trailing comments do
+# not create drift. Any other new ``penpath`` command is run and must exit 0.
 _SKIPPED: dict[str, str] = {
     "penpath gui photo.jpg": "opens a window",
     "penpath evaluate photo.jpg photo_plot.svg --json | jq {likeness, masked_likeness}": (
