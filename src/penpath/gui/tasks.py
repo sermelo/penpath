@@ -104,7 +104,7 @@ class BackgroundTask(QObject):
             self.running = False
             self.cancelled.emit()
             return
-        except Exception as error:  # ruff: ignore[blind-except] (reported to the user)
+        except Exception as error:  # ruff: ignore[catch-exception-or-base-exception] (reported to the user)
             self.running = False
             self.failed.emit(error)
             return

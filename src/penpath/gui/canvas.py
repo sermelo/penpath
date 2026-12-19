@@ -212,7 +212,7 @@ class PreviewCanvas(QGraphicsView):
         """Show the picture at 100 % (one image pixel per screen pixel)."""
         self.zoom_by(1 / self.zoom if self.zoom else 1.0)
 
-    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Zoom at the cursor with the wheel."""
         steps = event.angleDelta().y() / 120
         if steps:

@@ -361,7 +361,7 @@ def render_contact_sheet(
                 dpi_px_per_mm=dpi,
             )
             sheet.paste(tile, (paper_x, paper_y))
-        except Exception as exc:  # ruff: ignore[blind-except]  # one failing PFM becomes an error tile
+        except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]  # one failing PFM becomes an error tile
             message = " ".join(f"{type(exc).__name__}: {exc}".split())
             errors[entry.label] = message
             draw.rectangle(
