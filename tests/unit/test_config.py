@@ -1,5 +1,6 @@
 """Tests for penpath.cli.config module."""
 
+import sys
 import tempfile
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from penpath.cli.config import (
     load_config,
     save_config,
 )
+from penpath.core.paths import config_dir
 
 
 class TestPenConfig:
@@ -90,7 +92,11 @@ class TestConfig:
 
 
 class TestGetConfigPath:
-    def test_get_config_path_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_get_config_path_is_in_the_config_dir(self) -> None:
+        assert get_config_path() == config_dir() / "config.toml"
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="Windows and macOS use their own folders")
+    def test_get_config_path_default_on_linux(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
         path = get_config_path()
         assert path == Path.home() / ".config" / "penpath" / "config.toml"
