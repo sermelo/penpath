@@ -17,6 +17,7 @@ from penpath.core.simulation import (
     render_size_px,
     simulate_plot,
 )
+from pil_pixels import pixel_values
 
 
 def _stroke(color: str, y_mm: float, width_mm: float = 1.0, pen_up: bool = False) -> PenStroke:
@@ -334,7 +335,7 @@ class TestSimulatePlot:
         assert img.size == (378, 378)  # 100mm * 3.7795 px/mm
         assert img.mode == "RGB"
         # All pixels should be white
-        assert all(p == (255, 255, 255) for p in img.getdata())
+        assert all(p == (255, 255, 255) for p in pixel_values(img))
 
     def test_simulate_plot_custom_paper_color(self):
         """Custom paper color should be used as background."""
@@ -344,7 +345,7 @@ class TestSimulatePlot:
             paper_height_mm=10.0,
             paper_color="#FF0000",
         )
-        assert all(p == (255, 0, 0) for p in img.getdata())
+        assert all(p == (255, 0, 0) for p in pixel_values(img))
 
     def test_simulate_plot_single_horizontal_line(self):
         """Single horizontal line should be rendered."""
@@ -364,7 +365,7 @@ class TestSimulatePlot:
         )
         # Line should be at y=10mm ≈ 38px, spanning x=10mm to 90mm
         # Check that some pixels are black (not white)
-        pixels = list(img.getdata())
+        pixels = pixel_values(img)
         assert any(p != (255, 255, 255) for p in pixels)
 
     def test_simulate_plot_pen_up_not_rendered(self):
@@ -384,7 +385,7 @@ class TestSimulatePlot:
             paper_color="#FFFFFF",
         )
         # All pixels should still be white
-        assert all(p == (255, 255, 255) for p in img.getdata())
+        assert all(p == (255, 255, 255) for p in pixel_values(img))
 
     def test_simulate_plot_mixed_pen_up_down(self):
         """Only pen-down strokes should be rendered."""
@@ -409,7 +410,7 @@ class TestSimulatePlot:
             paper_color="#FFFFFF",
         )
         # Should have drawn line at y=50mm but not at y=10mm
-        pixels = list(img.getdata())
+        pixels = pixel_values(img)
         assert any(p != (255, 255, 255) for p in pixels)
 
     def test_simulate_plot_different_colors(self):
@@ -435,7 +436,7 @@ class TestSimulatePlot:
             paper_color="#FFFFFF",
         )
         # Should have non-white pixels
-        pixels = list(img.getdata())
+        pixels = pixel_values(img)
         assert any(p != (255, 255, 255) for p in pixels)
 
     def test_simulate_plot_stroke_width(self):
@@ -467,8 +468,8 @@ class TestSimulatePlot:
             paper_height_mm=100.0,
         )
         # Thick line should have more non-white pixels
-        thin_non_white = sum(1 for p in img_thin.getdata() if p != (255, 255, 255))
-        thick_non_white = sum(1 for p in img_thick.getdata() if p != (255, 255, 255))
+        thin_non_white = sum(1 for p in pixel_values(img_thin) if p != (255, 255, 255))
+        thick_non_white = sum(1 for p in pixel_values(img_thick) if p != (255, 255, 255))
         assert thick_non_white > thin_non_white
 
     def test_simulate_plot_size_matches_shared_render_size_px(self):
@@ -514,7 +515,7 @@ class TestSimulatePlot:
             paper_color="#FFFFFF",
         )
         # Should form a rectangle - check corners have black pixels
-        pixels = list(img.getdata())
+        pixels = pixel_values(img)
         assert any(p != (255, 255, 255) for p in pixels)
 
     def test_simulate_plot_travel_color_none_leaves_pen_up_invisible(self):
@@ -576,8 +577,8 @@ class TestSimulatePlot:
             [travel], 10.0, 10.0, dpi_px_per_mm=10.0, travel_color="#C8C8C8", travel_width_mm=0.5
         )
 
-        thin_ink = sum(p == (200, 200, 200) for p in thin.getdata())
-        thick_ink = sum(p == (200, 200, 200) for p in thick.getdata())
+        thin_ink = sum(p == (200, 200, 200) for p in pixel_values(thin))
+        thick_ink = sum(p == (200, 200, 200) for p in pixel_values(thick))
         assert 0 < thin_ink < thick_ink
 
 

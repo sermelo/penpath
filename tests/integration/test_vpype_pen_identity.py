@@ -15,6 +15,7 @@ from PIL import Image, ImageColor
 
 from penpath.cli.main import main
 from penpath.core.svg_parse import parse_svg_strokes
+from pil_pixels import pixel_values
 
 SVG_NS = "{http://www.w3.org/2000/svg}"
 INKSCAPE_NS = "{http://www.inkscape.org/namespaces/inkscape}"
@@ -214,7 +215,7 @@ class TestPenpathSvgLayout:
 
         assert result.exit_code == 0, result.output
         with Image.open(preview) as image:
-            pixels = list(image.getdata())
+            pixels = pixel_values(image)
         reds = [pixel for pixel in pixels if pixel[0] > 200 and pixel[1] < 60 and pixel[2] < 60]
         blues = [pixel for pixel in pixels if pixel[2] > 150 and pixel[0] < 100]
         assert reds

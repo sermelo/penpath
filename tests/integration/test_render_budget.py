@@ -11,6 +11,7 @@ from penpath.core import (
     render_size_px,
     simulate_plot,
 )
+from pil_pixels import pixel_values
 
 
 def test_render_budget_guards_a_real_a5_simulate_plot_flow() -> None:
@@ -25,7 +26,7 @@ def test_render_budget_guards_a_real_a5_simulate_plot_flow() -> None:
     image = simulate_plot([stroke], width_mm, height_mm, dpi_px_per_mm=px_per_mm)
 
     assert image.size == size
-    assert any(pixel != (255, 255, 255) for pixel in image.getdata())
+    assert any(pixel != (255, 255, 255) for pixel in pixel_values(image))
 
 
 def test_render_budget_refuses_old_50_px_per_mm_before_allocating() -> None:

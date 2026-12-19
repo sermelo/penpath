@@ -16,10 +16,15 @@ threads and in git history. Measurement-only work (Patch Hatch, TSP, Squiggle) i
   byte.
 - `tests/fixtures/projects/` and `tests/fixtures/profiles/` — sample inputs.
 - `tests/benchmarks/` — scripts run by path, not collected by pytest.
+- `tests/pil_pixels.py` — `pixel_values(image)`, an image's pixels as a list on
+  every supported Pillow version. Use it instead of `Image.getdata()`, which
+  Pillow 14 removes.
 
 `pyproject.toml` registers the `slow` marker and sets
 `addopts = "-vs --strict-markers -m 'not slow'"`. A bare pytest run is fast;
-an explicit `-m` replaces that default rather than adding to it. Install the
+an explicit `-m` replaces that default rather than adding to it. It also turns any
+Pillow deprecation warning into an error (`filterwarnings`), so a call Pillow
+will remove fails a test before the next Pillow major arrives. Install the
 tools once with `uv sync --extra dev --extra vpype` (vpype is needed by the
 integration tests). All commands below start at the repository root.
 
