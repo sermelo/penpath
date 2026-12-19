@@ -50,7 +50,7 @@ class Mipmap:
         """Size of the full picture."""
         return self.image.size()
 
-    def isNull(self) -> bool:  # ruff: ignore[invalid-function-name] (QImage-style)
+    def isNull(self) -> bool:  # ruff: ignore[non-lowercase-function-name] (QImage-style)
         """Whether there is no picture."""
         return self.image.isNull()
 

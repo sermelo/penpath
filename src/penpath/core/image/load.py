@@ -138,7 +138,7 @@ def _apply_exif_orientation(img: Image.Image) -> Image.Image:
     """
     try:
         exif = img.getexif()
-    except Exception:  # ruff: ignore[blind-except]  # damaged EXIF: keep the pixels as stored
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]  # damaged EXIF: keep the pixels as stored
         return img
 
     if exif is None:

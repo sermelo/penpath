@@ -190,7 +190,7 @@ class PictureView(QGraphicsView):
             self.scale(fit * zoom, fit * zoom)
             self.item.set_zoom(fit * zoom * self.devicePixelRatioF())
 
-    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Zoom all tiles together."""
         self.wheelZoom.emit(1 if event.angleDelta().y() > 0 else -1)
 
@@ -290,7 +290,7 @@ class SplitPicture(QWidget):
         self.split = min(1.0, max(0.0, split))
         self.update()
 
-    def paintEvent(self, event: QPaintEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def paintEvent(self, event: QPaintEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Draw A, then B right of the divider, both fitted alike."""
         del event
         painter = QPainter(self)

@@ -424,7 +424,7 @@ def _worker_main(tasks: Queue[Any], results: Queue[Any], cancel: EventType, runn
             results.put(("done", request.job_id, files))
         except Cancelled:
             results.put(("cancelled", request.job_id, "cancelled"))
-        except Exception as e:  # ruff: ignore[blind-except] (any failure becomes the node's reason)
+        except Exception as e:  # ruff: ignore[catch-exception-or-base-exception] (any failure becomes the node's reason)
             reason = f"{type(e).__name__}: {e}"
             results.put(("failed", request.job_id, reason, traceback.format_exc()))
 

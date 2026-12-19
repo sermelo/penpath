@@ -107,7 +107,7 @@ class CropFrame(QGraphicsObject):
 
     # -- geometry ----------------------------------------------------------------
 
-    def boundingRect(self) -> QRectF:  # ruff: ignore[invalid-function-name] (Qt override)
+    def boundingRect(self) -> QRectF:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Everything drawn: the dimmed picture and the handles round the frame."""
         pad = self._handle_size()
         return self.bounds.united(self.rect).adjusted(-pad, -pad, pad, pad)
@@ -251,12 +251,12 @@ class CropFrame(QGraphicsObject):
         rect = rect.intersected(self.bounds)
         self.set_rect(self._fit_aspect(rect, part))
 
-    def hoverMoveEvent(self, event: QGraphicsSceneHoverEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def hoverMoveEvent(self, event: QGraphicsSceneHoverEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Show a resize or move cursor over the handles and the frame."""
         part = self.part_at(event.pos())
         self.setCursor(self._CURSORS.get(part or "", Qt.CursorShape.ArrowCursor))
 
-    def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Start dragging a handle or the frame."""
         self._grab = self.part_at(event.pos())
         self._start = event.pos()
@@ -264,12 +264,12 @@ class CropFrame(QGraphicsObject):
         if self._grab is None:
             event.ignore()
 
-    def mouseMoveEvent(self, event: QGraphicsSceneMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mouseMoveEvent(self, event: QGraphicsSceneMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Drag."""
         if self._grab is not None:
             self.drag(self._grab, self._start, event.pos(), self._start_rect)
 
-    def mouseReleaseEvent(self, _event: QGraphicsSceneMouseEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def mouseReleaseEvent(self, _event: QGraphicsSceneMouseEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Stop dragging."""
         self._grab = None
 
@@ -306,13 +306,13 @@ class _View(QGraphicsView):
         if not rect.isEmpty():
             self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
 
-    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def wheelEvent(self, event: QWheelEvent) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Zoom at the cursor."""
         factor = 1.2 if event.angleDelta().y() > 0 else 1 / 1.2
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.scale(factor, factor)
 
-    def resizeEvent(self, event: object) -> None:  # ruff: ignore[invalid-function-name] (Qt override)
+    def resizeEvent(self, event: object) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)
         """Keep the picture fitted."""
         super().resizeEvent(event)  # type: ignore[arg-type]
         self.fit()
