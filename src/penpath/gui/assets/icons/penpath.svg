@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>penpath</title>
+  <!-- Blue tile, a sheet of paper, a plotted line ending under a pen nib. -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#0052cc"/>
+  <rect x="44" y="52" width="148" height="164" rx="10" fill="#ffffff"/>
+  <path d="M64 176 C 84 120, 104 120, 116 150 S 146 184, 158 128" fill="none"
+        stroke="#051a3e" stroke-width="9" stroke-linecap="round"/>
+  <g transform="translate(158 128) rotate(35)">
+    <path d="M0 0 L -15 -34 L -15 -98 L 15 -98 L 15 -34 Z" fill="#051a3e"/>
+    <path d="M0 0 L -15 -34 L 15 -34 Z" fill="#dae2ff"/>
+    <circle cx="0" cy="-6" r="4.5" fill="#051a3e"/>
+  </g>
+</svg>

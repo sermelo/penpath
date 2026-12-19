@@ -2,14 +2,37 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from penpath import __version__
 from penpath.gui.main_window import SESSION_SUFFIX, MainWindow
+
+ICON_FILE = Path(__file__).parent / "assets" / "icons" / "penpath.svg"
+"""The app icon (SVG source; Qt renders it at every size the OS asks for)."""
+
+APP_USER_MODEL_ID = "penpath.penpath.gui"
+"""Windows taskbar id: groups penpath's windows under its own icon, not python.exe's."""
+
+
+def app_icon() -> QIcon:
+    """Return the penpath app icon."""
+    return QIcon(str(ICON_FILE))
+
+
+def _set_windows_app_id() -> None:
+    """On Windows, give the process its own taskbar identity (best effort)."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    with contextlib.suppress(AttributeError, OSError):
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
 
 
 def open_path(window: MainWindow, path: Path) -> None:
@@ -23,15 +46,29 @@ def open_path(window: MainWindow, path: Path) -> None:
 
 
 def application(argv: Sequence[str] | None = None) -> QApplication:
-    """Return the running QApplication, creating it if needed."""
+    """Return the running QApplication, creating it if needed.
+
+    A new one gets penpath's name, icon and (on Windows) taskbar id. On macOS
+    the application menu keeps the name of the running program ("Python") when
+    penpath is started from a pip install: it comes from the app bundle.
+    """
     app = QApplication.instance()
     if isinstance(app, QApplication):
         return app
+    _set_windows_app_id()
     app = QApplication(list(argv) if argv is not None else sys.argv[:1])
+    brand(app)
+    return app
+
+
+def brand(app: QApplication) -> None:
+    """Give an application penpath's name, version and icon (every window shows it)."""
     app.setApplicationName("penpath")
+    app.setApplicationDisplayName("penpath")
     app.setApplicationVersion(__version__)
     app.setOrganizationName("penpath")
-    return app
+    app.setDesktopFileName("penpath")
+    app.setWindowIcon(app_icon())
 
 
 def run(path: Path | None = None) -> int:
@@ -54,4 +91,4 @@ def run(path: Path | None = None) -> int:
     return app.exec()
 
 
-__all__ = ["application", "open_path", "run"]
+__all__ = ["APP_USER_MODEL_ID", "ICON_FILE", "app_icon", "application", "brand", "open_path", "run"]

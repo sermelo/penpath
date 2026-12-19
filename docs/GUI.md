@@ -320,6 +320,10 @@ in the [README](../README.md#installation).
   ([#331](https://github.com/sermelo/penpath/issues/331)), and so are
   decorative frames ([#332](https://github.com/sermelo/penpath/issues/332)).
 - **No sending to the plotter** ([#330](https://github.com/sermelo/penpath/issues/330)).
+- **macOS menu bar says "Python"** when penpath is installed with pip: macOS
+  takes the application menu's name from the app bundle, which is the Python
+  program here. The Dock and the windows show penpath's icon. The downloadable
+  app ([#354](https://github.com/sermelo/penpath/issues/354)) will say penpath.
 - **No installers**: install with pip for now. Downloadable apps are planned
   ([#354](https://github.com/sermelo/penpath/issues/354)).
 
