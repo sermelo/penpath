@@ -1,10 +1,12 @@
 name: Visual diff
 
-# Draws fixed free-licence photos with every PFM and preset on the PR's base
-# and on the PR (its merge commit), then posts one comment with what looks
-# different and uploads a before/after sheet of only the changed drawings
-# (#396). Intended changes: add the `visual-change` label, the check then
-# passes (the report is still posted).
+# On the PR's base and on the PR (its merge commit):
+# - draws fixed free-licence photos with every PFM and preset (#396);
+# - walks through the GUI offscreen and screenshots every window (#398).
+# One PR comment says which drawings and screens look different; the
+# artifacts hold before/after sheets of only those. Changed drawings fail the
+# check unless the PR has the `visual-change` label (the report is still
+# posted); changed screens never fail, a failed GUI walkthrough on the PR does.
 
 on:
   pull_request:
@@ -15,6 +17,8 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - "scripts/visual_diff.py"
+      - "scripts/gui_native_check.py"
+      - "scripts/gui_screens_diff.py"
       - ".github/workflows/visual-diff.yml"
   workflow_dispatch:
 
@@ -100,27 +104,126 @@ jobs:
           path: out/report
           if-no-files-found: ignore
 
-      # Read-only tokens (forks, Dependabot) cannot comment: the job summary
-      # still has the report.
-      - name: Post or update the PR comment
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- penpath-visual-diff -->")) | .id' | head -n 1)
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@out/report/report.md >/dev/null
-          else
-            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@out/report/report.md >/dev/null
-          fi
-
       - name: Fail on unreviewed changes
         if: steps.compare.outputs.status != '0'
         run: |
           echo "Drawings changed, broke or went missing; see the comment or job summary."
           echo "If intended, add the visual-change label."
           exit 1
+
+  gui-screens:
+    name: GUI screens vs main
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'labeled' && github.event.action != 'unlabeled')
+      || github.event.label.name == 'visual-change'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v7
+        with:
+          path: head
+
+      - name: Checkout base
+        uses: actions/checkout@v7
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install Qt's EGL library
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0
+
+      - name: Sync both environments
+        run: |
+          (cd head && uv sync --frozen --extra gui --extra vpype)
+          (cd base && uv sync --frozen --extra gui --extra vpype)
+
+      # Each side walks through with its own copy of the script (it drives
+      # that version's GUI). --stable-temp keeps temporary paths shown in
+      # dialogs the same on both sides; a base without it is compared anyway.
+      - name: Walk through on base
+        working-directory: base
+        run: |
+          flag=""
+          grep -q -- "--stable-temp" scripts/gui_native_check.py && flag="--stable-temp"
+          .venv/bin/python scripts/gui_native_check.py $flag --out ../out/gui-base || true
+
+      - name: Walk through on PR
+        working-directory: head
+        run: .venv/bin/python scripts/gui_native_check.py --stable-temp --out ../out/gui-head || true
+
+      - name: Compare screenshots
+        id: compare
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          head/.venv/bin/python head/scripts/gui_screens_diff.py out/gui-base out/gui-head \
+            -o out/gui-report --run-url "$RUN_URL"
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat out/gui-report/report.md >> "$GITHUB_STEP_SUMMARY"
+          cp -r out/gui-head out/gui-report/walkthrough-pr
+
+      - name: Upload sheets
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gui-screens
+          path: out/gui-report
+          if-no-files-found: ignore
+
+      - name: Fail if the PR's walkthrough failed
+        if: steps.compare.outputs.status != '0'
+        run: |
+          echo "A GUI walkthrough step failed on the PR; see walkthrough-pr/report.md."
+          exit 1
+
+  comment:
+    name: PR comment
+    needs: [visual-diff, gui-screens]
+    if: >-
+      always() && github.event_name == 'pull_request'
+      && needs.visual-diff.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the reports
+        uses: actions/download-artifact@v8
+        with:
+          path: reports
+
+      # Read-only tokens (forks, Dependabot) cannot comment: each job's
+      # summary still has its report.
+      - name: Post or update the PR comment
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          for part in reports/visual-diff/report.md reports/gui-screens/report.md; do
+            if [ -f "$part" ]; then cat "$part"; else echo "_${part%/report.md}: no report (job failed)_"; fi
+            echo
+          done | sed 's#^_reports/#_#' > comment.md
+          # The drawings report starts with the marker that finds this comment.
+          grep -q "<!-- penpath-visual-diff -->" comment.md || sed -i '1i <!-- penpath-visual-diff -->' comment.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- penpath-visual-diff -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md >/dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@comment.md >/dev/null
+          fi
