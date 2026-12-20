@@ -86,7 +86,9 @@ def test_photo_style_variations_compare_export_save_reopen_export(
     assert {v.id for v in variants} <= {n.id for n in reopened}
     # The drawing comes from the session's cache: the same files as before.
     second = _export(again, qtbot, node.id, tmp_path / "second")
-    assert second == first
+    # The project file records when it was written and the photo's new place.
+    assert second[".svg"] == first[".svg"]
+    assert second[".gcode"] == first[".gcode"]
     again.close()
 
 
@@ -114,7 +116,7 @@ def test_undo_redo_disable_then_export_matches_a_direct_drawing(
 
     replayed = window.disable(dots.id)
     assert replayed.parent == root
-    assert replayed.project is not None and replayed.project.pfm.name == "hatch"
+    assert replayed.project is not None and replayed.project.pfm.pfm_type == "hatch"
     assert session.node(lines.id).id == lines.id  # the original branch is kept
     via_disable = _export(window, qtbot, replayed.id, tmp_path / "disabled")
     window.close()
