@@ -223,6 +223,49 @@ Each `render` takes about 4-5 minutes on 4 cores, `compare` about 2-3.
 `tests/integration/test_visual_diff_script.py` checks the steps on small
 hand-made drawings.
 
+### GUI screens on pull requests
+
+The same workflow's `gui-screens` job (#398) runs the GUI walkthrough below
+(`scripts/gui_native_check.py`) offscreen on Linux, on the PR's base and on
+the PR, each side with its own copy of the script and its own install.
+`--stable-temp` puts the walkthrough's files in a fixed temporary folder, so
+paths shown in dialogs are the same on both sides. Two runs of the same code
+then give identical screenshots, apart from about 16 pixels of a busy
+indicator in the style gallery.
+
+`scripts/gui_screens_diff.py` pairs the screenshots by name (the step number
+is dropped, so a new step doesn't shift every name). A screen counts as
+changed when more than 50 pixels and 0.02 % of its pixels differ by more than
+24/255 in a channel, or its size changed. The report (changed, new and
+missing screens, and any walkthrough step that failed) is the second part of
+the PR comment and the job summary. The `gui-screens` artifact holds
+main | PR | difference sheets (changed pixels in red over the PR's screen)
+and the PR's whole walkthrough (report and screenshots).
+
+Changed screens never fail the check: look at the sheet. A walkthrough step
+that fails on the PR does fail it (a failure on main too is only reported).
+
+Run it locally from a checkout of main in `../main`:
+
+```bash
+(cd ../main && QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/gui_native_check.py --stable-temp --out /tmp/gui-base)
+QT_QPA_PLATFORM=offscreen uv run python scripts/gui_native_check.py --stable-temp --out /tmp/gui-head
+uv run python scripts/gui_screens_diff.py /tmp/gui-base /tmp/gui-head -o /tmp/gui-report
+```
+
+### GUI journeys
+
+`tests/gui/test_journeys.py` chains the window's actions the way a person
+does, and checks the files at the end:
+
+- open a photo, choose a style, try two seeds as variations, compare them,
+  export, Save as, close, reopen the session and export again: the same SVG
+  and G-code (from the session's cache);
+- add two steps, undo and redo through them, disable the first: the replayed
+  step exports the same SVG and G-code as drawing that style straight on the
+  photo;
+- the exported G-code passes the safety replay (`tests/gcode_safety.py`).
+
 ### Native GUI check (Windows and macOS, nightly)
 
 CI's GUI tests run offscreen. The nightly workflow's `gui-native` job also runs

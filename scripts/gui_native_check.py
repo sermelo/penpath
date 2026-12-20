@@ -55,6 +55,11 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path("gui-check"), help="report folder")
     parser.add_argument("--keep", action="store_true", help="keep the temporary folder")
+    parser.add_argument(
+        "--stable-temp",
+        action="store_true",
+        help="use a fixed temporary folder name, so screenshots of two runs compare (#398)",
+    )
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):  # a cp1252 console must not stop the run
         sys.stdout.reconfigure(errors="replace")
@@ -62,7 +67,12 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
     shutil.rmtree(out, ignore_errors=True)
     (out / "shots").mkdir(parents=True)
 
-    tmp = Path(tempfile.mkdtemp(prefix="penpath check ñ 写真 "))
+    if args.stable_temp:
+        tmp = Path(tempfile.gettempdir()) / "penpath check ñ 写真"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir()
+    else:
+        tmp = Path(tempfile.mkdtemp(prefix="penpath check ñ 写真 "))
     os.environ["PENPATH_RECOVERY_DIR"] = str(tmp / "recovery")
 
     from PySide6.QtCore import QSettings, QTimer, qVersion

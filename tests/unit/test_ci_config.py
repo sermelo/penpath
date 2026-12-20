@@ -435,7 +435,8 @@ def test_nightly_walks_through_the_gui_natively_on_windows_and_macos() -> None:
 def test_workflows_do_not_install_system_packages() -> None:
     """Dependencies come from wheels; apt steps broke on some runner images (#232).
 
-    Only the Linux GUI job may install Qt's EGL library, in its own step.
+    Only the Linux GUI jobs (CI's GUI tests and the PR walkthrough, #398) may
+    install Qt's EGL library, in its own step.
     """
     for workflow in sorted(_WORKFLOWS_DIR.glob("*.yml")):
         data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
@@ -443,7 +444,7 @@ def test_workflows_do_not_install_system_packages() -> None:
             for step in job.get("steps", []):
                 if "apt-get" not in str(step.get("run", "")):
                     continue
-                allowed = name == "gui" and step.get("name") == _QT_APT_STEP
+                allowed = name in ("gui", "gui-screens") and step.get("name") == _QT_APT_STEP
                 assert allowed, f"{workflow.name} job {name} installs system packages with apt-get"
                 assert step.get("if") == "runner.os == 'Linux'"
 
@@ -531,6 +532,30 @@ def test_visual_diff_draws_each_side_with_its_own_install() -> None:
     assert "head/.venv/bin/python head/scripts/visual_diff.py compare" in commands
     checkouts = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout")]
     assert any("base.sha" in str(s.get("with", {}).get("ref", "")) for s in checkouts)
-    comment = next(s for s in steps if "issues/comments" in str(s.get("run", "")))
-    assert comment["continue-on-error"] is True
-    assert "visual-diff" in commands  # comment marker, so one comment is updated
+
+
+def test_one_pr_comment_carries_the_drawing_and_gui_reports() -> None:
+    """The comment job waits for both diffs and posts or updates one comment (#396, #398)."""
+    jobs = _visual_diff_workflow()["jobs"]
+    comment = jobs["comment"]
+    assert set(comment["needs"]) == {"visual-diff", "gui-screens"}
+    assert "always()" in comment["if"]
+    post = next(s for s in comment["steps"] if "issues/comments" in str(s.get("run", "")))
+    assert post["continue-on-error"] is True
+    assert "<!-- penpath-visual-diff -->" in post["run"]  # marker: one comment, updated
+    assert "visual-diff/report.md" in post["run"] and "gui-screens/report.md" in post["run"]
+
+
+def test_gui_screens_walk_through_each_side_offscreen() -> None:
+    """Base and PR each run their own walkthrough; the PR's script compares them (#398)."""
+    job = _visual_diff_workflow()["jobs"]["gui-screens"]
+    assert job["env"]["QT_QPA_PLATFORM"] == "offscreen"
+    steps = {s.get("name"): s for s in job["steps"]}
+    assert steps["Walk through on base"]["working-directory"] == "base"
+    assert steps["Walk through on PR"]["working-directory"] == "head"
+    assert "--stable-temp" in steps["Walk through on PR"]["run"]
+    assert (
+        "head/scripts/gui_screens_diff.py out/gui-base out/gui-head"
+        in (steps["Compare screenshots"]["run"])
+    )
+    assert "--extra gui" in steps["Sync both environments"]["run"]
