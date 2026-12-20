@@ -58,7 +58,8 @@ def test_non_terminal_reports_flushed_numbered_lines(clock: None) -> None:
     assert stream.flushes >= 4
 
 
-def test_terminal_keeps_bar_and_final_summary(clock: None) -> None:
+def test_terminal_keeps_bar_and_final_summary(clock: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TERM", "xterm")  # rich skips cursor codes on a dumb terminal
     stream = StringIO()
     reporter = StageReporter(Console(file=stream, force_terminal=True), total_stages=2)
 

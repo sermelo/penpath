@@ -56,7 +56,16 @@ jobs:
         run: uv pip install "mutmut>=3.10,<4"
 
       - name: Run mutmut on the changed modules
-        run: uv run python scripts/mutation_nightly.py --since "24 hours ago" --budget 120 --out mutation-report
+        # In a capped cgroup: a mutant can turn a loop into an endless one that
+        # eats gigabytes in seconds (JobQueue.poll appending forever), and with
+        # no cap that took the whole runner down. OOMPolicy=continue makes the
+        # kernel kill only the runaway mutant (reported as "segfault") instead
+        # of systemd stopping mutmut with it.
+        run: |
+          sudo -E env "PATH=$PATH" systemd-run --scope --quiet --unit=mutation \
+            --uid="$(id -u)" --gid="$(id -g)" \
+            -p MemoryMax=12G -p MemorySwapMax=0 -p TasksMax=4000 -p OOMPolicy=continue \
+            uv run python scripts/mutation_nightly.py --since "24 hours ago" --budget 120 --out mutation-report
 
       - name: Report in the job summary
         if: always()

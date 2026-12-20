@@ -330,6 +330,13 @@ diff) into the job summary and uploads it with `results.json` as the
 `mutation-report` artifact. It is report-only: survivors don't fail it; mutmut
 failing to run does (for example a unit test failing on the unchanged code).
 
+On GitHub mutmut runs in a capped cgroup (`systemd-run --scope`, 12 GB, no
+swap, 4000 tasks). Some mutants turn a loop into an endless one that fills
+memory in seconds (`JobQueue.poll` appending forever); without the cap the
+first nightly runs lost the whole runner. With `OOMPolicy=continue` the kernel
+kills only that mutant, and mutmut reports it as `segfault` (the "Other"
+column). Treat it as killed: the tests did notice.
+
 For a survivor, add or tighten a test so it fails, or mark the line
 `# pragma: no mutate` when the change cannot matter. To try one module by hand:
 

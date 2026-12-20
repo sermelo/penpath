@@ -623,6 +623,10 @@ def test_nightly_mutation_tests_the_changed_modules_with_a_budget() -> None:
         in run
     )
     assert job["timeout-minutes"] > 120
+    # A runaway mutant must not take the runner down, nor mutmut with it.
+    assert "systemd-run --scope" in run
+    assert "-p MemoryMax=" in run and "-p OOMPolicy=continue" in run
+    assert "-p TasksMax=" in run
     assert "mutmut>=3.10,<4" in _step(job, "Install mutmut")["run"]
     summary = _step(job, "Report in the job summary")
     assert summary["if"] == "always()"
