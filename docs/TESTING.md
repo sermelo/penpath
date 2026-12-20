@@ -162,6 +162,67 @@ per test). A failure prints the smallest example found and a
 bug, then keep the case as a plain test (as
 `test_every_style_copes_with_a_one_pixel_wide_picture` does).
 
+### Visual diff on pull requests
+
+Golden files say *that* a drawing changed; someone still has to look at it to
+say whether the change is good. The `Visual diff` workflow
+(`.github/workflows/visual-diff.yml`, #396) runs `scripts/visual_diff.py` on
+every pull request that touches `src/`, the dependencies or the script:
+
+1. `cases` lists the drawings: every PFM and every PFM preset on three
+   free-licence photos (`face.jpg`, `photo.jpg`, `cathedral.jpg`), plus
+   `hatch`, `flow_hatch` and `sketch_lines` with the `stabilo_88` palette on
+   `sunflower.jpg`. A6 page, seed 1, no vpype: 75 drawings.
+2. `render` draws them all twice: with the PR's base and with the PR (its merge
+   commit), each with its own install. The step needs only the standard
+   library, so the PR's copy of the script drives the base's `python -m
+   penpath convert`.
+3. `compare` (PR's environment) renders both SVGs at 4 px/mm and puts each pair
+   in one of: `identical` (same bytes), `minor` (bytes differ, nothing to look
+   at), `changed`, `new`, `broken` (draws on main, fails on the PR),
+   `removed`, `failed` (fails on both).
+
+A drawing is `changed` when either:
+
+- the **tone difference** is above 2 %: the mean difference of the two
+  renders blurred to 3 mm (what the eye sees from a step back, so moved hatch
+  lines or dots don't count but a lighter face does; colour drawings per
+  channel); or
+- a **plot number** moved past its tolerance: ink length, inked share of the
+  page and plot time (`aquila` profile) 4 %, pen lifts and strokes 20 %.
+
+The limits come from two runs of all 75 drawings. Changing only the seed
+(other random lines, same look) gave tone differences up to 1.6 % and lift or
+stroke counts off by up to 12 %; it flags 2 drawings, both through their
+numbers. A real tone change (`--max-coverage 0.8` -> `0.7`) flags 27 of 33
+changed drawings; the other 6 (spiral, regions, triangles) hardly changed.
+
+The workflow posts one PR comment (updated on each push) with a table of the
+flagged drawings, before -> after for each number. The job summary carries the
+same report, for PRs whose token can't comment (forks, Dependabot). It uploads
+the `visual-diff` artifact: `report.md`, `report.json` and
+`sheets/changed_N.png`, with main | PR | difference rows for the changed and
+new drawings only. It also lists drawings that got much slower to draw
+(1.5x and 3 s); that never fails the check.
+
+The check fails when a drawing is `changed`, `broken` or `removed`. If the
+change is intended, look at the sheet and add the `visual-change` label: the
+workflow runs again, still posts the report, and passes. The check is not one
+of the required ones.
+
+Run it locally, with a checkout of main in `../main` (its own `.venv`):
+
+```bash
+uv run python scripts/visual_diff.py cases -o /tmp/vd/cases.json
+../main/.venv/bin/python scripts/visual_diff.py render /tmp/vd/cases.json /tmp/vd/base
+uv run python scripts/visual_diff.py render /tmp/vd/cases.json /tmp/vd/head
+uv run python scripts/visual_diff.py compare /tmp/vd/base /tmp/vd/head -o /tmp/vd/report
+```
+
+Each `render` takes about 4-5 minutes on 4 cores, `compare` about 2-3.
+`tests/integration/test_visual_diff_script.py` checks the steps on small
+hand-made drawings.
+
 ### Native GUI check (Windows and macOS, nightly)
 
 CI's GUI tests run offscreen. The nightly workflow's `gui-native` job also runs

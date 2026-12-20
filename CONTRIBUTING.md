@@ -59,6 +59,9 @@ grouped pull request per ecosystem; each major update gets its own.
   --print-hashes` for `EXPECTED` in `scripts/smoke_test.py`) and say why
   in a comment. A visible change in drawings needs a `CHANGELOG.md`
   entry, or an `ignore` entry in `dependabot.yml` for that version.
+- **The `Visual diff` check** shows which drawings a bump changes (the
+  report is in the job summary: Dependabot's token can't comment). Look at
+  its sheet; if the change is fine, add the `visual-change` label.
 - **Python 3.11 stays supported**: `uv lock` resolves for the whole
   `requires-python` range, so a version that drops 3.11 is only used on
   newer Pythons. Check that the `Older Python (3.11)` job is green and

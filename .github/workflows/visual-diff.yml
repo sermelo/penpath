@@ -1,0 +1,126 @@
+name: Visual diff
+
+# Draws fixed free-licence photos with every PFM and preset on the PR's base
+# and on the PR (its merge commit), then posts one comment with what looks
+# different and uploads a before/after sheet of only the changed drawings
+# (#396). Intended changes: add the `visual-change` label, the check then
+# passes (the report is still posted).
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - "src/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "scripts/visual_diff.py"
+      - ".github/workflows/visual-diff.yml"
+  workflow_dispatch:
+
+# A new push cancels the running diff; a label other than visual-change gets
+# its own group, so it does not cancel one (its job is skipped).
+concurrency:
+  group: >-
+    visual-diff-${{ github.event.pull_request.number || github.ref }}-${{
+    (github.event.action == 'labeled' || github.event.action == 'unlabeled')
+    && github.event.label.name != 'visual-change' && github.run_id || 'run' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  visual-diff:
+    name: Drawings vs main
+    # A label other than visual-change does not change the outcome.
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'labeled' && github.event.action != 'unlabeled')
+      || github.event.label.name == 'visual-change'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v7
+        with:
+          path: head
+
+      - name: Checkout base
+        uses: actions/checkout@v7
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Sync both environments
+        run: |
+          (cd head && uv sync --frozen)
+          (cd base && uv sync --frozen)
+
+      - name: List the drawings
+        run: head/.venv/bin/python head/scripts/visual_diff.py cases -o out/cases.json
+
+      # The PR's copy of the script drives each side's own install.
+      - name: Draw on base
+        run: base/.venv/bin/python head/scripts/visual_diff.py render out/cases.json out/base
+
+      - name: Draw on PR
+        run: head/.venv/bin/python head/scripts/visual_diff.py render out/cases.json out/head
+
+      - name: Compare
+        id: compare
+        env:
+          ACCEPT: ${{ contains(github.event.pull_request.labels.*.name, 'visual-change') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          flags=()
+          [ "$ACCEPT" = "true" ] && flags+=(--accept)
+          head/.venv/bin/python head/scripts/visual_diff.py compare out/base out/head \
+            -o out/report --run-url "$RUN_URL" "${flags[@]}"
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat out/report/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload sheets
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-diff
+          path: out/report
+          if-no-files-found: ignore
+
+      # Read-only tokens (forks, Dependabot) cannot comment: the job summary
+      # still has the report.
+      - name: Post or update the PR comment
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- penpath-visual-diff -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@out/report/report.md >/dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@out/report/report.md >/dev/null
+          fi
+
+      - name: Fail on unreviewed changes
+        if: steps.compare.outputs.status != '0'
+        run: |
+          echo "Drawings changed, broke or went missing; see the comment or job summary."
+          echo "If intended, add the visual-change label."
+          exit 1
