@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -21,6 +22,19 @@ def _editor_argv(editor: str) -> list[str]:
         return shlex.split(editor)
     argv = shlex.split(editor, posix=False)
     return [part[1:-1] if len(part) > 1 and part[0] == part[-1] == '"' else part for part in argv]
+
+
+def _resolve_program(program: str) -> str:
+    """Return the path Windows should start for ``program``.
+
+    Without a shell, Windows only finds ``.exe`` files on ``PATH``, but most
+    editor launchers are ``.cmd`` shims (VS Code's ``code.cmd``, ``subl``).
+    ``shutil.which`` honours ``PATHEXT`` and finds them. Elsewhere the OS
+    searches ``PATH`` itself, so the name is kept as it is.
+    """
+    if os.name != "nt":
+        return program
+    return shutil.which(program) or program
 
 
 @click.group(name="config")
@@ -82,7 +96,14 @@ def config_edit(path: str | None) -> None:
         or os.environ.get("EDITOR")
         or ("notepad" if os.name == "nt" else "vi")
     )
-    argv = _editor_argv(editor)
+    try:
+        argv = _editor_argv(editor)
+    except ValueError as e:
+        click.echo(
+            f"VISUAL/EDITOR could not be read ({e}): {editor}. Check its quotes.",
+            err=True,
+        )
+        raise click.Abort from None
     if not argv:
         click.echo(
             "VISUAL/EDITOR is empty. Set it to an editor command, such as 'code --wait'.",
@@ -90,7 +111,7 @@ def config_edit(path: str | None) -> None:
         )
         raise click.Abort
     try:
-        subprocess.run([*argv, str(config_path)], check=True)
+        subprocess.run([_resolve_program(argv[0]), *argv[1:], str(config_path)], check=True)
     except subprocess.CalledProcessError as e:
         click.echo(f"Editor exited with code {e.returncode}", err=True)
         raise click.Abort from e

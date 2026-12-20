@@ -1,6 +1,7 @@
 """End-to-end tests for penpath CLI."""
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from penpath.cli.commands.config_cmd import _editor_argv
+from penpath.cli.commands.config_cmd import _editor_argv, _resolve_program
 from penpath.cli.main import main
 
 
@@ -156,6 +157,7 @@ default_paper = "a3"
             calls.append(cmd)
 
         monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(shutil, "which", lambda _name: None)  # keep names as typed
 
         monkeypatch.setenv("VISUAL", "myvisual")
         monkeypatch.setenv("EDITOR", "myeditor")
@@ -183,6 +185,7 @@ default_paper = "a3"
             calls.append(cmd)
 
         monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(shutil, "which", lambda _name: None)  # keep names as typed
         monkeypatch.delenv("VISUAL", raising=False)
         monkeypatch.setenv("EDITOR", "code --wait")
 
@@ -203,6 +206,7 @@ default_paper = "a3"
             calls.append(cmd)
 
         monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(shutil, "which", lambda _name: None)  # keep names as typed
         monkeypatch.delenv("VISUAL", raising=False)
         monkeypatch.setenv("EDITOR", '"my editor" --wait')
 
@@ -260,6 +264,78 @@ default_paper = "a3"
 
         assert result.exit_code != 0
         assert "VISUAL/EDITOR is empty" in result.output
+
+    def test_config_edit_unbalanced_quote_is_a_clear_error(
+        self, runner: CliRunner, temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A missing closing quote ends with a message, not a traceback (#325)."""
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        monkeypatch.setenv("VISUAL", 'code "--wait')
+
+        result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+
+        assert result.exit_code != 0
+        assert not isinstance(result.exception, ValueError)
+        assert "could not be read" in result.output
+        assert "Check its quotes" in result.output
+
+    def test_resolve_program_uses_which_on_windows_only(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """On Windows a ``.cmd`` shim on PATH is found; the name stays if nothing is (#325)."""
+        found = {"code": r"C:\Tools\code.cmd"}
+        monkeypatch.setattr(shutil, "which", found.get)
+
+        monkeypatch.setattr(os, "name", "nt")
+        assert _resolve_program("code") == r"C:\Tools\code.cmd"
+        assert _resolve_program("missing") == "missing"
+
+        monkeypatch.setattr(os, "name", "posix")
+        assert _resolve_program("code") == "code"
+
+    def test_config_edit_not_found_names_the_original_program(
+        self, runner: CliRunner, temp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        monkeypatch.setenv("VISUAL", "penpath-no-such-editor --wait")
+
+        result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+
+        assert result.exit_code != 0
+        assert "Editor 'penpath-no-such-editor' not found" in result.output
+
+    @pytest.mark.skipif(
+        sys.platform != "win32", reason="PATHEXT lookup of .cmd shims is Windows-only"
+    )
+    def test_config_edit_runs_a_cmd_shim_from_path_on_windows(
+        self,
+        runner: CliRunner,
+        temp_config_dir: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """EDITOR="fakeedit --wait" finds fakeedit.cmd on PATH, like VS Code's code.cmd (#325)."""
+        config_path = temp_config_dir / "config.toml"
+        config_path.write_text("default_pen = 'fine'")
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = tmp_path / "editor.py"
+        recorded = tmp_path / "argv.txt"
+        script.write_text(
+            "import sys\n"
+            "from pathlib import Path\n"
+            "Path(sys.argv[1]).write_text(repr(sys.argv[2:]))\n"
+        )
+        (bin_dir / "fakeedit.cmd").write_text(f'@"{sys.executable}" "{script}" "{recorded}" %*\r\n')
+        monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+        monkeypatch.setenv("VISUAL", "fakeedit --wait")
+
+        result = runner.invoke(main, ["config", "edit", "--path", str(config_path)])
+
+        assert result.exit_code == 0, result.output
+        assert recorded.read_text() == repr(["--wait", str(config_path)])
 
 
 class TestConvertCommand:
@@ -909,7 +985,7 @@ class TestInfoPaletteMatch:
 
 
 class TestMainModule:
-    CWD = Path(__file__).resolve().parents[1]
+    CWD = Path(__file__).resolve().parents[3]
 
     def test_main_module_execution(self) -> None:
         import subprocess
