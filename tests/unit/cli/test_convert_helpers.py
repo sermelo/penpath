@@ -358,3 +358,42 @@ def test_run_conversion_maps_image_load_errors_to_click(
             no_downscale=False,
             quiet=True,
         )
+
+
+def test_convert_with_only_a_project_draws_the_project_image(tmp_path: Path) -> None:
+    """``penpath convert --project P -o OUT``: the command the GUI's export shows (#395)."""
+    from click.testing import CliRunner
+
+    from penpath.cli.main import main
+
+    image = tmp_path / "image.png"
+    Image.new("L", (40, 30), "black").save(image)
+    project_path = tmp_path / "project.yaml"
+    _project_yaml(project_path, image, tmp_path / "from_project.svg")
+    output = tmp_path / "out.svg"
+
+    result = CliRunner().invoke(
+        main, ["convert", "--project", str(project_path), "-o", str(output), "--no-vpype", "-q"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "<path" in output.read_text(encoding="utf-8")
+
+    result = CliRunner().invoke(main, ["convert", "--project", str(project_path), "--no-vpype"])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "from_project.svg").is_file()  # the project's own output path
+
+
+def test_convert_needs_a_photo_or_a_project(tmp_path: Path) -> None:
+    from click.testing import CliRunner
+
+    from penpath.cli.main import main
+
+    result = CliRunner().invoke(main, ["convert"])
+    assert result.exit_code == 2
+    assert "Missing argument 'INPUT_PATH' (or give --project)" in result.output
+
+    project_path = tmp_path / "project.yaml"
+    _project_yaml(project_path, tmp_path / "gone.png", tmp_path / "out.svg")
+    result = CliRunner().invoke(main, ["convert", "--project", str(project_path)])
+    assert result.exit_code == 1
+    assert "Failed to load project" in result.output and "gone.png" in result.output

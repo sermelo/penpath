@@ -79,6 +79,8 @@ FONTS_DIR = Path(__file__).resolve().parent.parent / "presets" / "fonts"
 SINGLE_PEN = "single pen"
 PALETTE_KEY = "palette"
 """Not a project key: choosing a palette sets ``pens`` and remembers the palette's name."""
+BACKGROUND_KEY = "image.background"
+"""Paper masking: choosing a palette turns it on (one pen: off), as ``penpath convert`` does."""
 
 
 def hershey_fonts() -> tuple[str, ...]:
@@ -504,6 +506,7 @@ class Inspector(QWidget):
         self.values: dict[str, object] = {}
         """The draft: dotted keys set on the base step's project."""
         self.palette_name: str | None = None
+        self._auto_background = False
         self._dump: dict[str, Any] = {}
         self._base_dump: dict[str, Any] = {}
         self.forms: dict[str, Form] = {}
@@ -564,6 +567,8 @@ class Inspector(QWidget):
         self.base = node if node is not None and node.project is not None else None
         self.values = {}
         self.palette_name = None
+        self._auto_background = False
+        """Whether ``image.background`` in the draft came from a palette choice, not by hand."""
         self.invalid = False
         """Whether the draft's values do not validate (the error label says why)."""
         self.error.setVisible(False)
@@ -622,6 +627,8 @@ class Inspector(QWidget):
 
     def _store(self, key: str, value: object) -> None:
         """Keep a value in the draft, or drop it when it equals the base step's."""
+        if key == BACKGROUND_KEY:
+            self._auto_background = False  # a palette choice sets it back right after
         if key == PALETTE_KEY:
             base_name = self.base.project.palette_name if self.base and self.base.project else None
             self.palette_name = value if isinstance(value, str) else None
@@ -893,14 +900,19 @@ class Inspector(QWidget):
         name = self.palette_combo.currentData()
         if name == "":
             return
+        # Paper masking defaults like ``penpath convert``: on with a palette, off
+        # for one pen (unless the draft already sets it by hand).
+        by_hand = BACKGROUND_KEY in self.values and not self._auto_background
+        background = {} if by_hand else {BACKGROUND_KEY: name is not None}
         if name is None:
             pens: list[dict[str, Any]] = get_key(self._dump, "pens", []) or []  # type: ignore[assignment]
             pen = get_key(self._dump, "pen") or (dict(pens[-1]) if pens else None)
-            self.edit_many({PALETTE_KEY: None, "pens": [], "pen": pen})
+            self.edit_many({PALETTE_KEY: None, "pens": [], "pen": pen, **background})
         else:
             palette = get_palette(name)
             pens = [p.model_dump(mode="json") for p in palette.pens]
-            self.edit_many({PALETTE_KEY: name, "pen": None, "pens": pens})
+            self.edit_many({PALETTE_KEY: name, "pen": None, "pens": pens, **background})
+        self._auto_background = not by_hand
         self._build()
 
     def _page_tab(self) -> QWidget:

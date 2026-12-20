@@ -106,6 +106,30 @@ then runs `uv run pytest tests/unit tests/integration -vs -m 'slow or not slow'`
 It stops at the first failed command. On a host without GNU time, use
 `PENPATH_NIGHTLY_TIME=gtime bash scripts/nightly.sh`.
 
+### GUI and CLI give the same drawing
+
+`tests/gui/test_cli_parity.py` checks that the desktop app and `penpath convert`
+make the same files for the same steps. Each scenario lists its steps once; a
+step says what a person does in the window (choose a style, type a setting,
+add a filter, choose a palette, Apply, Undo) and which `convert` options ask
+for the same thing. The test drives the real Inspector widgets and the Export
+dialog, runs `penpath convert` and `penpath gcode` in a subprocess with the
+options written in the scenario (never the GUI's own command), and requires
+byte-identical SVG and G-code. It also runs the `penpath convert --project`
+command the Export dialog shows and requires the same SVG.
+
+On a mismatch the message gives the stroke count per pen layer on both sides
+and the first differing SVG elements or G-code lines; both sides' files stay in
+pytest's temporary folder.
+
+The test compares vpype-optimised files, so it needs the `vpype` extra: it
+skips without vpype locally and fails in CI (`CI` set), whose GUI job installs
+the extra. Add a scenario when the GUI gains a control that changes the
+drawing: a step helper (`style`, `setting`, `page`, `margin`, `filter_step`,
+`palette`, `apply`, `undo`) or a new one beside them. Keep pages small
+(`SMALL` = 100 x 100 mm) and end with one Apply so each scenario stays at a
+few seconds per drawing.
+
 ### Native GUI check (Windows and macOS, nightly)
 
 CI's GUI tests run offscreen. The nightly workflow's `gui-native` job also runs

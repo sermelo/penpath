@@ -162,7 +162,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0
 
       - name: Sync dependencies
-        run: uv sync --python 3.13 --extra dev --extra gui
+        run: uv sync --python 3.13 --extra dev --extra gui --extra vpype
 
       - name: Install test dependencies
         run: uv pip install pytest pytest-qt
