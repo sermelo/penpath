@@ -5,6 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
 time_bin="${PENPATH_NIGHTLY_TIME:-/usr/bin/time}"
+# Property-based tests run many random examples here; PR CI runs a fixed few (#397).
+export HYPOTHESIS_PROFILE="${HYPOTHESIS_PROFILE:-nightly}"
 
 uv sync --python 3.14 --extra dev --extra vpype
 uv pip install pytest pytest-cov

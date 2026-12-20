@@ -130,6 +130,38 @@ drawing: a step helper (`style`, `setting`, `page`, `margin`, `filter_step`,
 (`SMALL` = 100 x 100 mm) and end with one Apply so each scenario stays at a
 few seconds per drawing.
 
+### G-code safety and property-based tests
+
+`tests/gcode_safety.py` replays G-code like a machine (its own small reader,
+apart from the writer and the preview) and reports moves outside the
+machine's travel, the pen below `z_down`, `M25` on Marlin profiles, inches or
+arcs, ink off the page, ink that is not exactly the drawing (missing, extra,
+overshooting or doubled strokes and dots), a pause with the pen on the paper,
+a pen change without a pause, a frame that is not the frame asked for, and
+the pen left down at the end. `tests/unit/test_gcode_safety.py` breaks good
+G-code on purpose and checks each problem is found.
+
+It is used by:
+
+- `tests/integration/test_gcode_safety.py`: real drawings (stipple, hatch,
+  flow_hatch, tsp, a palette) through `penpath gcode` for every built-in
+  profile, with and without a frame, and the golden G-code;
+- `tests/unit/core/output/test_gcode_properties.py` (hypothesis): random
+  drawings with dots, repeated points and strokes shorter than a ramp, on
+  random pages placed anywhere on every profile's bed;
+- `tests/integration/test_pfm_properties.py` (hypothesis): every PFM on random
+  pictures (grey, colour, transparent; flat, noise, gradient, checker, white,
+  black) and pages: no error, strokes inside the margins, the same SVG for the
+  same seed, and safe G-code for the Aquila.
+
+Hypothesis settings live in `tests/conftest.py`. The default `ci` profile runs
+a fixed set of examples (`derandomize=True`), so a PR never fails by chance;
+`scripts/nightly.sh` sets `HYPOTHESIS_PROFILE=nightly` (150 random examples
+per test). A failure prints the smallest example found and a
+`@reproduce_failure(...)` line: add it above the test to replay it, fix the
+bug, then keep the case as a plain test (as
+`test_every_style_copes_with_a_one_pixel_wide_picture` does).
+
 ### Native GUI check (Windows and macOS, nightly)
 
 CI's GUI tests run offscreen. The nightly workflow's `gui-native` job also runs

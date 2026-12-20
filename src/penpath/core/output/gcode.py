@@ -668,7 +668,9 @@ def _ramped_path(
     Ported from the Aquila reference's ``ramped`` helper: a lead-in before the
     first point and a lead-out after the last, with Z falling linearly from
     ``z_hover`` to ``z_down`` over ``lead_in + ramp_mm`` and rising the same way
-    at the end. Marks where Z reaches ``z_down`` are inserted so every emitted
+    at the end. The pen reaches ``z_touch`` exactly at the stroke's first point
+    and leaves it at the last; a stroke shorter than two ramps presses down
+    over half its length. Marks where Z reaches ``z_down`` are inserted so every emitted
     G1 interpolates a straight, correctly timed descent.
     """
     lead = lead_in_mm(profile)
@@ -702,16 +704,27 @@ def _ramped_path(
     for a, b in pairwise(path):
         cumulative.append(cumulative[-1] + math.dist(a, b))
     total = cumulative[-1]
-    ramp_distance = min(lead + ramp, total / 2)
+    # The lead-in always ends at the stroke's first point at z_touch, so ink starts
+    # and stops exactly at the stroke's ends. A stroke shorter than two ramps
+    # presses down over half its length instead of ``ramp`` (steeper, same depth);
+    # before #397 the whole slope was shortened and short strokes were inked
+    # beyond both ends.
+    press = min(ramp, (total - 2 * lead) / 2)
+    touch = profile.pen.z_touch if profile.pen.z_touch is not None else hover  # set: lead exists
 
     def z_at(distance: float) -> float:
-        fall = min(1.0, distance / ramp_distance, (total - distance) / ramp_distance)
-        return hover - (hover - down) * fall
+        edge = max(0.0, min(distance, total - distance))
+        if edge <= lead:
+            return hover - (hover - touch) * (edge / lead if lead > 0 else 1.0)
+        return touch - (touch - down) * min(1.0, (edge - lead) / press)
 
+    marks = {lead + press, total - lead - press}
+    if press < ramp:  # the slope changes where the pen touches the paper
+        marks |= {lead, total - lead}
     result: list[tuple[Coordinate, float]] = []
     for index, (a, b) in enumerate(pairwise(path)):
         result.append((a, z_at(cumulative[index])))
-        for mark in sorted({ramp_distance, total - ramp_distance}):
+        for mark in sorted(marks):
             if cumulative[index] < mark < cumulative[index + 1]:
                 ratio = (mark - cumulative[index]) / (cumulative[index + 1] - cumulative[index])
                 result.append(

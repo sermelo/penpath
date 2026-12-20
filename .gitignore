@@ -37,6 +37,7 @@ env/
 .coverage
 .coverage.*
 .pytest_cache/
+.hypothesis/
 htmlcov/
 .tox/
 

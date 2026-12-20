@@ -471,8 +471,8 @@ def raise_strokes(
 
 
 def _clipped(points: list[tuple[float, float]], cols: int, rows: int) -> list[LineString]:
-    """Cut a polyline to the parts inside the image."""
-    if len(points) < 2:
+    """Cut a polyline to the parts inside the image (none in a one-pixel-wide image)."""
+    if len(points) < 2 or cols < 2 or rows < 2:
         return []
     inside = clip_by_rect(LineString(points), 0.0, 0.0, cols - 1.0, rows - 1.0)
     if isinstance(inside, LineString):
