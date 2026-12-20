@@ -54,7 +54,9 @@ class Thumbnails:
     """Small PNG copies of pictures, made once per file in a temporary folder."""
 
     def __init__(self) -> None:
-        self._folder = tempfile.TemporaryDirectory(prefix="penpath-thumbs-")
+        self._folder = tempfile.TemporaryDirectory(
+            prefix="penpath-thumbs-", ignore_cleanup_errors=True
+        )
         self._made: dict[tuple[str, int], Path | None] = {}
 
     def get(self, path: Path) -> Path | None:
