@@ -502,3 +502,35 @@ def test_nightly_runs_the_property_tests_with_random_examples() -> None:
     conftest = (_REPO_ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
     assert 'register_profile(\n        "nightly"' in conftest
     assert "derandomize=True" in conftest
+
+
+def _visual_diff_workflow() -> dict[Any, Any]:
+    workflow = yaml.safe_load((_WORKFLOWS_DIR / "visual-diff.yml").read_text(encoding="utf-8"))
+    assert isinstance(workflow, dict)
+    return workflow
+
+
+def test_visual_diff_runs_on_pull_requests_and_the_label() -> None:
+    """Pushes to a PR and the visual-change label start it; main pushes don't (#396)."""
+    triggers = _visual_diff_workflow()[True]
+    pull_request = triggers["pull_request"]
+    assert {"opened", "synchronize", "labeled", "unlabeled"} <= set(pull_request["types"])
+    assert "src/**" in pull_request["paths"]
+    assert "scripts/visual_diff.py" in pull_request["paths"]
+    assert "push" not in triggers
+    job = _visual_diff_workflow()["jobs"]["visual-diff"]
+    assert "visual-change" in job["if"]
+
+
+def test_visual_diff_draws_each_side_with_its_own_install() -> None:
+    """The PR's script drives base's and head's own environments, then compares in head's."""
+    steps = _visual_diff_workflow()["jobs"]["visual-diff"]["steps"]
+    commands = "\n".join(str(step.get("run", "")) for step in steps)
+    assert "base/.venv/bin/python head/scripts/visual_diff.py render" in commands
+    assert "head/.venv/bin/python head/scripts/visual_diff.py render" in commands
+    assert "head/.venv/bin/python head/scripts/visual_diff.py compare" in commands
+    checkouts = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout")]
+    assert any("base.sha" in str(s.get("with", {}).get("ref", "")) for s in checkouts)
+    comment = next(s for s in steps if "issues/comments" in str(s.get("run", "")))
+    assert comment["continue-on-error"] is True
+    assert "visual-diff" in commands  # comment marker, so one comment is updated
