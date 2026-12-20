@@ -71,7 +71,7 @@ def test_runner_runs_nightly_workload_in_order(stubbed_tools: Path, tmp_path: Pa
     assert result.returncode == 0, result.stderr
     assert "penpath convert wall time: 0.42 s" in result.stdout
     assert stubbed_tools.read_text(encoding="utf-8").splitlines() == [
-        f"{_REPO_ROOT}|sync --python 3.14 --extra dev --extra vpype",
+        f"{_REPO_ROOT}|sync --python 3.13 --extra dev --extra vpype",
         f"{_REPO_ROOT}|pip install pytest pytest-cov",
         (
             f"{_REPO_ROOT}|run penpath convert "

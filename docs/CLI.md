@@ -336,9 +336,8 @@ The `vpype` extra is installed with:
 pip install "penpath[vpype]"
 ```
 
-Plain `pip install vpype` works too. With pip this needs Python 3.11 to 3.13:
-vpype 1.15 declares `Requires-Python <3.14`, so pip refuses it on Python 3.14
-(uv ignores that bound and installs it). Without it the run prints
+Plain `pip install vpype` works too. Both need Python 3.11 to 3.13: vpype 1.15
+declares `Requires-Python <3.14`, and penpath follows it. Without it the run prints
 `vpype not found, falling back to direct SVG export (install it with: pip install "penpath[vpype]")`;
 penpath's own simplify → merge → sort still runs but vpype's extra
 `linemerge → linesimplify → reloop → linesort` pass does not. `--no-vpype`

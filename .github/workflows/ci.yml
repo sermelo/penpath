@@ -18,7 +18,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -50,7 +50,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -76,7 +76,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -108,7 +108,7 @@ jobs:
         run: uv run coverage report --omit='*/penpath/gui/*' --fail-under=75 --show-missing
 
   # The required "Unit Tests" and "Integration Tests" checks run on the newest
-  # Python (3.14). This job covers the older supported versions down to the
+  # supported Python (3.13; 3.14 waits for vpype, #412/#413). This job covers the older supported versions down to the
   # requires-python floor: unit tests on each, mypy and integration tests on the
   # floor.
   test-older-python:
@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12"]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -210,7 +210,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -237,7 +237,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -282,7 +282,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -308,8 +308,7 @@ jobs:
   # venv (in a folder with a space and a non-ASCII letter, like a Windows
   # profile "C:\Users\José Muñoz") and run that venv's own `penpath` without
   # activating it, vpype hidden from PATH. The smoke script checks the output
-  # bytes against the Linux reference. Python 3.13: vpype 1.15 declares
-  # Requires-Python <3.14, which pip honours (uv does not).
+  # bytes against the Linux reference.
   installed-wheel:
     name: Installed wheel (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -374,7 +373,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -406,7 +405,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -433,7 +432,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
@@ -489,7 +488,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v7
