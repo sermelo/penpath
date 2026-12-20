@@ -35,8 +35,9 @@ Rules in effect:
 - **Block creation** of a branch matching the condition.
 
 `Coverage Report` is intentionally not a required check. It runs with
-`if: always()` and its coverage step uses `continue-on-error: true`, so
-it is report-only.
+`if: always()` and combines the coverage data the unit, integration and
+GUI jobs upload (#399); it is report-only. The 75 % floor is enforced
+inside `Unit Tests`.
 
 ## Verify
 

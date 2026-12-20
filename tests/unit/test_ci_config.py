@@ -343,7 +343,7 @@ def _nightly_workflow() -> dict[str, object]:
 def _nightly_jobs() -> dict[str, Any]:
     jobs = _nightly_workflow()["jobs"]
     assert isinstance(jobs, dict)
-    assert set(jobs) == {"full-suite", "gui-native"}
+    assert set(jobs) == {"full-suite", "gui-native", "mutation"}
     return jobs
 
 
@@ -559,3 +559,74 @@ def test_gui_screens_walk_through_each_side_offscreen() -> None:
         in (steps["Compare screenshots"]["run"])
     )
     assert "--extra gui" in steps["Sync both environments"]["run"]
+
+
+def _step(job: dict[str, Any], name: str) -> dict[str, Any]:
+    for step in job["steps"]:
+        if step.get("name") == name:
+            return dict(step)
+    raise AssertionError(f"No {name!r} step found in job")
+
+
+def test_unit_integration_and_gui_coverage_combine_in_one_report() -> None:
+    """Each suite uploads its data; the report job combines them (#399)."""
+    jobs = _ci_jobs()
+    suites = {
+        "test": ("Run unit tests with coverage", "unit"),
+        "integration-rest": ("Run integration tests", "integration"),
+        "gui": ("Run GUI tests", "gui"),
+    }
+    for job_id, (step_name, suite) in suites.items():
+        run = _step(jobs[job_id], step_name)
+        assert "--cov=penpath" in run["run"], job_id
+        assert run["env"]["COVERAGE_FILE"] == f"{suite}.coverage"
+        upload = _step(jobs[job_id], "Upload the coverage data")
+        assert upload["with"] == {
+            "name": f"coverage-{suite}",
+            "path": f"{suite}.coverage",
+            "retention-days": 7,
+        }
+    assert _step(jobs["gui"], "Upload the coverage data")["if"] == "runner.os == 'Linux'"
+
+    report = jobs["coverage-report"]
+    assert set(report["needs"]) == set(suites)
+    assert report["if"] == "always()"
+    download = _step(report, "Download the coverage data")
+    assert download["with"]["pattern"] == "coverage-*"
+    assert "scripts/coverage_combine.py coverage-data" in _step(report, "Combine the suites")["run"]
+    assert "Run tests with coverage XML" not in {s.get("name") for s in report["steps"]}
+
+
+def test_unit_tests_keep_the_coverage_floor_without_the_gui() -> None:
+    """The required Unit Tests check still fails under 75 %, measured on non-GUI code."""
+    floor = _step(_ci_jobs()["test"], "Check the unit coverage floor")
+    assert floor["env"]["COVERAGE_FILE"] == "unit.coverage"
+    assert "--fail-under=75" in floor["run"]
+    assert "--omit='*/penpath/gui/*'" in floor["run"]
+    coverage = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+        "coverage"
+    ]
+    assert "omit" not in coverage["run"], "the GUI job's coverage must be recorded"
+    assert coverage["run"]["relative_files"] is True
+
+
+def test_nightly_mutation_tests_the_changed_modules_with_a_budget() -> None:
+    """Run mutmut on the day's changed modules; report even when stopped (#399)."""
+    job = _nightly_jobs()["mutation"]
+    checkout = next(
+        s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")
+    )
+    assert checkout["with"]["fetch-depth"] == 0, "git log --since needs the history"
+    run = _step(job, "Run mutmut on the changed modules")["run"]
+    assert (
+        'scripts/mutation_nightly.py --since "24 hours ago" --budget 120 --out mutation-report'
+        in run
+    )
+    assert job["timeout-minutes"] > 120
+    assert "mutmut>=3.10,<4" in _step(job, "Install mutmut")["run"]
+    summary = _step(job, "Report in the job summary")
+    assert summary["if"] == "always()"
+    assert "mutation-report/REPORT.md" in summary["run"] and "GITHUB_STEP_SUMMARY" in summary["run"]
+    upload = _step(job, "Upload the report")
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "mutation-report"
