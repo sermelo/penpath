@@ -1171,7 +1171,11 @@ class MainWindow(QMainWindow):
         if self.session_folder is not None:
             folder = self.session_folder / "cache"
         else:
-            self._temp_cache = tempfile.TemporaryDirectory(prefix="penpath-cache-")
+            # Windows cannot delete a file still open (the drawing on screen):
+            # leaving one behind in the temp folder must not stop "Save as".
+            self._temp_cache = tempfile.TemporaryDirectory(
+                prefix="penpath-cache-", ignore_cleanup_errors=True
+            )
             folder = Path(self._temp_cache.name)
         self.queue = JobQueue(
             StageCache(folder),

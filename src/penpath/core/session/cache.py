@@ -119,22 +119,24 @@ def _file_hash(path: Path) -> str:
     return _file_hashes[memo]
 
 
-def _files(value: object, out: dict[str, str]) -> dict[str, str]:
-    """Content hashes of every string in ``value`` that names an existing file."""
+def _by_content(value: object) -> object:
+    """Return ``value`` with every string naming an existing file replaced by its content hash.
+
+    Keys then follow what a file holds, not where it is: a photo or mask copied
+    into a session folder (Save as) keeps its cached results.
+    """
     if isinstance(value, Mapping):
-        for item in value.values():
-            _files(item, out)
-    elif isinstance(value, list | tuple):
-        for item in value:
-            _files(item, out)
-    elif isinstance(value, str) and value and len(value) < 4096:
+        return {key: _by_content(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_by_content(item) for item in value]
+    if isinstance(value, str) and value and len(value) < 4096:
         path = Path(value)
         try:
             if path.is_file():
-                out[value] = _file_hash(path)
+                return f"file:{_file_hash(path)}"
         except OSError:
             pass
-    return out
+    return value
 
 
 def _hash(stage: str, fields: Mapping[str, Any]) -> str:
@@ -198,11 +200,10 @@ def stage_keys(
         "prepared",
         {
             "version": version,
-            "image": prep_image,
+            "image": _by_content(prep_image),
             "paper": data["paper"],
             # One pen: only its width sizes the working image; a palette splits by colour.
             "pens": pens if palette else [_pen_shape(pen) for pen in pens],
-            "files": _files(prep_image, {}),
             "run": {"max_resolution_px": max_resolution_px, "no_downscale": no_downscale},
             "draft": draft,
         },
@@ -220,10 +221,9 @@ def stage_keys(
         "drawing",
         {
             "prepared": prepared,
-            **draw_fields,
+            "fields": _by_content(draw_fields),
             # Several drawing pens are ordered (and colour pens matched) by colour.
             "pens": [_pen_shape(pen) for pen in pens] if single else pens,
-            "files": _files(draw_fields, {}),
         },
     )
     svg = _hash(

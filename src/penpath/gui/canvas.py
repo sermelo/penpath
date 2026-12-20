@@ -85,7 +85,7 @@ class PreviewCanvas(QGraphicsView):
         self._hidden: set[str] = set()
         self._travel = False
         self._renders: dict[tuple[str | None, bool], QImage] = {}
-        self._temp = tempfile.TemporaryDirectory(prefix="penpath-gui-")
+        self._temp = tempfile.TemporaryDirectory(prefix="penpath-gui-", ignore_cleanup_errors=True)
         self.zoomChanged.connect(self._zoom_changed)
 
     # -- what is shown -------------------------------------------------------------
