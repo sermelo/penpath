@@ -97,6 +97,12 @@ def test_chain_edges_draws_every_edge_exactly_once() -> None:
     assert len(paths) < len(edges) / 3
 
 
+def test_points_on_one_line_are_joined_in_order() -> None:
+    """A one-pixel-wide image has no triangles (#397: Qhull raised)."""
+    points = np.array([[0.0, 3.0], [0.0, 0.0], [0.0, 1.0], [0.0, 2.0]])
+    assert mesh_edges(points).tolist() == [[0, 3], [1, 2], [2, 3]]
+
+
 def test_mesh_edges_needs_three_points() -> None:
     assert mesh_edges(np.array([[0.0, 0.0], [1.0, 1.0]])).shape == (0, 2)
 

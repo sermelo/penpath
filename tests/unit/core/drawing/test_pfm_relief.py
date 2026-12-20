@@ -312,3 +312,9 @@ def test_lines_off_the_subject_are_dropped(tmp_path: Path) -> None:
     plain = relief_strokes(photo, ReliefSettings(depth=depth), PX_PER_MM, 0.3)
     lined = relief_strokes(photo, ReliefSettings(depth=depth, lines=True), PX_PER_MM, 0.3)
     assert len(lined) == len(plain)
+
+
+@pytest.mark.parametrize("size", [(1, 1), (1, 60), (60, 1)])
+def test_one_pixel_wide_image_draws_nothing(size: tuple[int, int]) -> None:
+    """No area to draw in, so no strokes (#397: GEOS raised on the empty clip rectangle)."""
+    assert relief_strokes(Image.new("L", size, 0), ReliefSettings(), PX_PER_MM, 0.3) == []

@@ -1259,7 +1259,10 @@ With `pen.ramp_mm`, `z_touch` and `z_hover`, each stroke gains a lead-in of
 `lead_in_mm = ramp_mm * (z_hover - z_touch) / (z_touch - z_down)` and an equal
 lead-out. Z falls from `z_hover` to `z_down` over `lead_in_mm + ramp_mm` and
 rises the same way, so the pen lands and lifts **while moving** with no ink dot
-at the start. The lead-in/out are above the paper and are not inked in previews
+at the start. The pen reaches `z_touch` exactly at the stroke's first point and
+leaves the paper at its last, so ink covers the stroke and nothing more; a
+stroke shorter than two `ramp_mm` presses down over half its length instead.
+The lead-in/out are above the paper and are not inked in previews
 (the simulator clips at `z_touch`), so the PNG still matches the reviewed SVG.
 G-code uses nozzle coordinates (`nozzle = pen - bed.pen_offset_mm`) and every
 emitted point, lead-in/out included, is checked against the usable area.

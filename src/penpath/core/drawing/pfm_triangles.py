@@ -95,9 +95,19 @@ def _border_points(width: int, height: int, spacing_px: float) -> NDArray[np.flo
 
 
 def mesh_edges(points: NDArray[np.float64]) -> NDArray[np.int64]:
-    """Return the unique edges ``(i, j)``, ``i < j``, of the Delaunay mesh of ``points``."""
+    """Return the unique edges ``(i, j)``, ``i < j``, of the Delaunay mesh of ``points``.
+
+    Points all on one line (a one-pixel-wide image) have no triangles: their
+    edges join each point to the next along the line.
+    """
     if len(points) < 3:
         return np.empty((0, 2), dtype=np.int64)
+    spread = points - points.mean(axis=0)
+    if np.linalg.matrix_rank(spread, tol=1e-9) < 2:
+        direction = np.linalg.svd(spread, full_matrices=False)[2][0]
+        order = np.argsort(spread @ direction, kind="stable")
+        pairs = np.sort(np.column_stack((order[:-1], order[1:])), axis=1)
+        return np.unique(pairs, axis=0).astype(np.int64)
     simplices = Delaunay(points).simplices
     pairs = np.vstack((simplices[:, [0, 1]], simplices[:, [1, 2]], simplices[:, [0, 2]]))
     pairs.sort(axis=1)

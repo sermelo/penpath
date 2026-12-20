@@ -59,6 +59,7 @@ dev = [
     "hatch",
     "vulture>=2.14,<3",
     "pylint>=4,<5",
+    "hypothesis>=6.100",
 ]
 test = [
     "vpype>=1.15",

@@ -10,6 +10,28 @@ import pytest
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
+try:  # property-based tests (#397): fixed examples by default, random ones nightly
+    from hypothesis import HealthCheck, settings
+
+    settings.register_profile(
+        "ci",
+        max_examples=8,
+        derandomize=True,  # the same examples on every run: a PR never fails by chance
+        deadline=None,
+        suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
+        print_blob=True,
+    )
+    settings.register_profile(
+        "nightly",
+        max_examples=150,
+        deadline=None,
+        suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
+        print_blob=True,
+    )
+    settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
+except ImportError:  # the property tests skip without hypothesis
+    pass
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(

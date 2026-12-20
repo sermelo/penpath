@@ -493,3 +493,12 @@ def test_gui_job_installs_vpype_for_the_parity_tests() -> None:
     """tests/gui/test_cli_parity.py compares vpype-optimised files (#395)."""
     job = _ci_jobs()["gui"]
     assert "--extra vpype" in _run_command(job, "Sync dependencies")
+
+
+def test_nightly_runs_the_property_tests_with_random_examples() -> None:
+    """PR CI uses the fixed `ci` hypothesis profile; the nightly explores (#397)."""
+    script = (_REPO_ROOT / "scripts" / "nightly.sh").read_text(encoding="utf-8")
+    assert 'export HYPOTHESIS_PROFILE="${HYPOTHESIS_PROFILE:-nightly}"' in script
+    conftest = (_REPO_ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+    assert 'register_profile(\n        "nightly"' in conftest
+    assert "derandomize=True" in conftest
