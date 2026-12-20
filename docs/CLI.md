@@ -505,8 +505,9 @@ penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s 
 # Saved looks: sketch (the default) or outline
 penpath convert photo.jpg --style outline -o outline.svg
 
-# Project file
+# Project file (draws the project's own image; give a photo first to draw another one)
 penpath convert --project my_project.yaml
+penpath convert other_photo.jpg --project my_project.yaml -o other.svg
 
 # Built-in palette or inline list (list order assigns colours; drawing is light → dark)
 penpath convert photo.jpg --palette stabilo_88

@@ -487,3 +487,9 @@ def test_every_test_file_is_in_a_folder_ci_runs() -> None:
         if path.relative_to(tests_dir).parts[0] not in _CI_TEST_DIRS
     )
     assert stray == []
+
+
+def test_gui_job_installs_vpype_for_the_parity_tests() -> None:
+    """tests/gui/test_cli_parity.py compares vpype-optimised files (#395)."""
+    job = _ci_jobs()["gui"]
+    assert "--extra vpype" in _run_command(job, "Sync dependencies")

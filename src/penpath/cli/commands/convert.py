@@ -571,8 +571,20 @@ def _apply_text_options(
     project.text = [*project.text, *items]
 
 
+def _input_or_project_image(input_path: Path | None, project_path: Path | None) -> Path:
+    """Return the photo to draw: INPUT_PATH, else the ``--project`` file's own image."""
+    if input_path is not None:
+        return input_path
+    if project_path is None:
+        raise click.UsageError("Missing argument 'INPUT_PATH' (or give --project).")
+    try:
+        return load_yaml(project_path).image.path  # validation checks that the image exists
+    except ProjectLoadError as e:
+        raise click.ClickException(f"Failed to load project: {e}") from e
+
+
 @click.command(name="convert")
-@click.argument("input_path", type=click.Path(exists=True, path_type=Path))
+@click.argument("input_path", required=False, type=click.Path(exists=True, path_type=Path))
 @click.argument("output_path", required=False, type=click.Path(path_type=Path))
 @click.option(
     "-o", "--output", "output_option", type=click.Path(path_type=Path), help="Output SVG path"
@@ -1000,7 +1012,7 @@ def _apply_text_options(
 @click.pass_context
 def convert_cmd(
     ctx: click.Context,
-    input_path: Path,
+    input_path: Path | None,
     output_path: Path | None,
     output_option: Path | None,
     project_path: Path | None,
@@ -1061,9 +1073,11 @@ def convert_cmd(
 ) -> None:
     """Convert a raster image to a plottable SVG with the selected PFM.
 
-    INPUT_PATH: Path to input image (PNG, JPG, TIFF, BMP)
+    INPUT_PATH: Path to input image (PNG, JPG, TIFF, BMP); optional with
+    --project, which then draws the project's own image
     OUTPUT_PATH: Output SVG path (default: <input>_plot.svg beside input)
     """
+    input_path = _input_or_project_image(input_path, project_path)
     (
         explicit_background_method,
         explicit_saturation,

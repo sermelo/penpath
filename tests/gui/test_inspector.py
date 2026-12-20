@@ -175,6 +175,21 @@ def test_palette_and_single_pen(inspector: Inspector) -> None:
     assert project.pens == [] and project.pen is not None
 
 
+def test_palette_turns_paper_masking_on_like_the_cli(inspector: Inspector) -> None:
+    def choose(name: str | None) -> None:  # the tab is rebuilt after each choice
+        inspector.palette_combo.setCurrentIndex(inspector.palette_combo.findData(name))
+
+    choose("stabilo_88")
+    assert inspector.draft_project().image.background is True  # convert --palette's default
+    choose(None)
+    assert inspector.draft_project().image.background is False  # one pen: off
+
+    inspector.edit("image.background", True)  # set by hand: the pens choice keeps it
+    choose("stabilo_88")
+    choose(None)
+    assert inspector.draft_project().image.background is True
+
+
 def test_texts_add_edit_remove(inspector: Inspector) -> None:
     texts = inspector.text_list
     texts.add()

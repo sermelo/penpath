@@ -422,10 +422,11 @@ class TestConvertCommand:
         assert output_path.exists()
 
     def test_convert_help_shows_optional_positional_output(self, runner: CliRunner) -> None:
-        """--help documents INPUT_PATH [OUTPUT_PATH]."""
+        """--help documents [INPUT_PATH] [OUTPUT_PATH] (the photo is optional with --project)."""
         result = runner.invoke(main, ["convert", "--help"])
         assert result.exit_code == 0
-        assert "INPUT_PATH [OUTPUT_PATH]" in result.output
+        assert "[INPUT_PATH] [OUTPUT_PATH]" in result.output
+        assert "optional with" in result.output
 
     def test_convert_with_filters(
         self, runner: CliRunner, test_image: Path, tmp_path: Path
