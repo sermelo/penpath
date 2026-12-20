@@ -107,6 +107,30 @@ def test_photo_content_is_part_of_the_key(tmp_path: Path) -> None:
     assert stage_keys(project).prepared != before.prepared
 
 
+def test_a_moved_photo_keeps_its_keys(tmp_path: Path) -> None:
+    """Keys follow the photo's content, not its path: Save as copies it into the session."""
+    moved = tmp_path / "session ñ.penpath" / "source" / "circle.png"
+    moved.parent.mkdir(parents=True)
+    shutil.copy(CIRCLE, moved)
+    there = build_project(moved, pfm="stipple", settings={"seed": 7})
+    assert stage_keys(there) == stage_keys(_project())
+
+
+def test_a_moved_mask_keeps_its_keys_and_a_new_mask_changes_them(tmp_path: Path) -> None:
+    """Mask and depth files in the settings are keyed by content too."""
+    first, second, other = tmp_path / "a.png", tmp_path / "b ñ.png", tmp_path / "c.png"
+    shutil.copy(CIRCLE, first)
+    shutil.copy(CIRCLE, second)
+    shutil.copy(GRADIENT, other)
+    base = _project()
+    keys = {
+        name: stage_keys(with_values(base, {"image.background_subject": str(path)}))
+        for name, path in (("first", first), ("second", second), ("other", other))
+    }
+    assert keys["first"] == keys["second"]
+    assert keys["first"].drawing != keys["other"].drawing
+
+
 def test_run_options_draft_version_and_profile() -> None:
     """Drafts, resolution, vpype, version and profile each key their own results."""
     project = _project()
