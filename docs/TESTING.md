@@ -302,6 +302,44 @@ at 2x, not the layout of a real high-DPI screen.
 To run it by hand: Actions > Nightly > Run workflow. Run it locally on any
 desktop; with `QT_QPA_PLATFORM=offscreen` it also runs without a display.
 
+### Mutation testing (nightly)
+
+Agents write most of penpath's tests, so some may pass whatever the code does.
+The nightly workflow's `mutation` job runs [mutmut](https://github.com/boxed/mutmut)
+on the `src/penpath` modules a commit touched in the last 24 hours (the GUI
+is left out: the job has no Qt):
+
+```bash
+uv pip install "mutmut>=3.10,<4"
+uv run python scripts/mutation_nightly.py --since "24 hours ago" --budget 120 --out mutation-report
+```
+
+mutmut changes the code one small edit at a time (`<` to `<=`, `+` to `-`, a
+constant to another, ...) and runs the unit tests that reach the changed
+function. A mutant the tests still pass on ("survived") is code that runs but
+that no test checks. The settings are in `[tool.mutmut]` in `pyproject.toml`;
+the script adds `only_mutate` for the run and puts the file back afterwards.
+mutmut first runs the whole unit suite twice (a clean run, then one that
+records which tests reach which function), so even one changed module takes
+about 17 minutes locally (`core/cancel.py`: 20 mutants, 16 killed, 4 survived).
+
+`--budget` (minutes) stops `mutmut run`; the mutants it finished are still
+reported and the rest are marked `not checked`. The job writes
+`mutation-report/REPORT.md` (counts per module, then each surviving mutant's
+diff) into the job summary and uploads it with `results.json` as the
+`mutation-report` artifact. It is report-only: survivors don't fail it; mutmut
+failing to run does (for example a unit test failing on the unchanged code).
+
+For a survivor, add or tighten a test so it fails, or mark the line
+`# pragma: no mutate` when the change cannot matter. To try one module by hand:
+
+```bash
+uv run python scripts/mutation_nightly.py --files src/penpath/core/cancel.py --budget 60
+uv run mutmut show penpath.core.cancel.x_check__mutmut_1   # one mutant's diff
+```
+
+To run the nightly job by hand: Actions > Nightly > Run workflow.
+
 ### Coverage, types and lint
 
 ```bash
@@ -311,11 +349,31 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 ```
 
-The coverage-report job runs `uv run pytest tests/unit --cov=penpath --cov-report=xml
---cov-report=term-missing`; it reports but does not block a pull request. The
-blocking CI jobs are `Lint & Format`, `Type Check (mypy)`, `Unit Tests`,
-`Integration Tests` and `Build Wheel`, plus the `Quality Gates (Slow)` job on
-`main`.
+Coverage is measured in three CI jobs and combined into one report (#399):
+
+| Job | Tests | Data file |
+|---|---|---|
+| `Unit Tests` | `tests/unit` | `unit.coverage` |
+| `Integration Tests` | `tests/integration` (not slow) | `integration.coverage` |
+| `GUI (ubuntu-latest)` | `tests/gui`, `tests/unit/test_gui_extra.py` | `gui.coverage` |
+
+`[tool.coverage.run]` uses `patch = ["subprocess"]`, so the job queue's
+`spawn` workers and CLI subprocesses are measured too, and `relative_files`,
+so the files combine. `Unit Tests` keeps its floor, 75 % of the non-GUI code
+(`coverage report --omit='*/penpath/gui/*' --fail-under=75`). The
+`Coverage Report` job downloads the three files and runs
+
+```bash
+uv run python scripts/coverage_combine.py coverage-data --summary "$GITHUB_STEP_SUMMARY"
+```
+
+which writes each suite's total and the combined total (whole package and
+without `penpath.gui`) and a per-file table to the job summary, `coverage.xml`
+for Codecov and `htmlcov/` (the `coverage-html` artifact). A line any suite
+runs counts as covered. A suite whose job failed is listed as "no data". The
+report job does not block a pull request. The blocking CI jobs are
+`Lint & Format`, `Type Check (mypy)`, `Unit Tests`, `Integration Tests` and
+`Build Wheel`, plus the `Quality Gates (Slow)` job on `main`.
 
 ## Enforced gates
 

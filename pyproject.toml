@@ -159,8 +159,12 @@ skip-magic-trailing-comma = false
 line-ending = "lf"
 
 [tool.coverage.run]
-# The GUI needs a display and PySide6; its tests run in the GUI job (tests/gui).
-omit = ["*/penpath/gui/*"]
+# The unit, integration and GUI jobs each record data; the Coverage Report job
+# combines them (#399). Relative paths so data from any job combines.
+relative_files = true
+source_pkgs = ["penpath"]
+# Measure the job queue's spawn workers and CLI subprocesses too.
+patch = ["subprocess"]
 
 [tool.mypy]
 strict = true
@@ -254,4 +258,27 @@ markers = [
 dev = [
     "types-shapely>=2.2.0.20261117",
     "types-PyYAML>=6.0.12",
+]
+
+[tool.mutmut]
+# Nightly mutation testing (#399): scripts/mutation_nightly.py adds
+# only_mutate (the modules changed that day) for each run.
+source_paths = ["src/penpath"]
+# The nightly job has no Qt.
+do_not_mutate = ["src/penpath/gui/*"]
+pytest_add_cli_args_test_selection = ["tests/unit"]
+pytest_add_cli_args = ["-q", "-p", "no:cacheprovider"]
+# Tests read these files; mutmut runs them in a copy of the repo (mutants/).
+also_copy = [
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "LICENSE",
+    ".gitattributes",
+    ".github",
+    ".pre-commit-config.yaml",
+    "docs",
+    "examples",
+    "scripts",
 ]

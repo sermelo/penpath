@@ -36,6 +36,9 @@ env/
 # Testing
 .coverage
 .coverage.*
+*.coverage
+*.coverage.*
+coverage.xml
 .pytest_cache/
 .hypothesis/
 htmlcov/
@@ -54,3 +57,7 @@ dmypy.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Mutation testing (scripts/mutation_nightly.py, #399)
+mutants/
+mutation-report/

@@ -26,6 +26,51 @@ jobs:
       - name: Run nightly workload
         run: bash scripts/nightly.sh
 
+  mutation:
+    # Mutation testing of the src modules committed in the last day (#399):
+    # surviving mutants mark code the tests run but do not check. Report-only;
+    # the budget stops mutmut and the finished mutants are still reported.
+    name: Mutation testing (changed modules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --extra dev --extra vpype
+
+      - name: Install mutmut
+        run: uv pip install "mutmut>=3.10,<4"
+
+      - name: Run mutmut on the changed modules
+        run: uv run python scripts/mutation_nightly.py --since "24 hours ago" --budget 120 --out mutation-report
+
+      - name: Report in the job summary
+        if: always()
+        shell: bash
+        run: cat mutation-report/REPORT.md >> "$GITHUB_STEP_SUMMARY" || echo "no report written" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          path: mutation-report
+          retention-days: 14
+
   gui-native:
     # The GUI on each OS's own window system (not offscreen): native dialogs,
     # fonts, screen scale, spawn workers, non-ASCII paths (#353). Screenshots
