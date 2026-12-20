@@ -205,6 +205,24 @@ def undo() -> Step:
 # -- running both sides ---------------------------------------------------------------
 
 
+def split_command(command: str) -> list[str]:
+    """Split a command line as the user's shell would (cmd.exe quoting on Windows)."""
+    if os.name != "nt":
+        return shlex.split(command)
+    import ctypes
+    from ctypes import wintypes
+
+    split = ctypes.windll.shell32.CommandLineToArgvW  # type: ignore[attr-defined]
+    split.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+    split.restype = ctypes.POINTER(wintypes.LPWSTR)
+    count = ctypes.c_int()
+    argv = split(command, ctypes.byref(count))
+    try:
+        return [argv[i] for i in range(count.value)]
+    finally:
+        ctypes.windll.kernel32.LocalFree(argv)  # type: ignore[attr-defined]
+
+
 def _penpath(*args: str) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -366,7 +384,7 @@ def test_gui_and_cli_give_the_same_files(
     assert_same("G-code", gui_gcode, cli_gcode)
 
     # The command shown in the Export dialog reproduces the drawing.
-    args = shlex.split(command)
+    args = split_command(command)
     assert args[:2] == ["penpath", "convert"], command
     replay = tmp_path / "replay.svg"
     _penpath(*args[1:], "-o", str(replay), "--quiet")
