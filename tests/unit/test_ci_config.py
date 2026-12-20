@@ -128,6 +128,26 @@ def test_workflows_and_classifiers_stay_below_the_python_ceiling() -> None:
         assert _version(pin) < ceiling, f"scripts/nightly.sh uses Python {pin}"
 
 
+def test_inline_python_in_workflows_runs_on_every_supported_python() -> None:
+    """``python -c`` code in workflows compiles as written (#412).
+
+    Python 3.14 strips the common indentation of ``-c`` code; 3.13 and older raise
+    IndentationError, which broke the wheel checks when CI moved to 3.13.
+    """
+    blocks = []
+    for path in sorted(_WORKFLOWS_DIR.glob("*.y*ml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job in workflow["jobs"].values():
+            for step in job["steps"]:
+                for code in re.findall(
+                    r'python -c "\n(.*?)\n"', str(step.get("run", "")), re.DOTALL
+                ):
+                    blocks.append((path.name, step.get("name"), code))
+    assert blocks, "expected the wheel checks' inline Python"
+    for workflow, name, code in blocks:
+        compile(code, f"{workflow}: {name}", "exec")
+
+
 def test_ci_covers_every_supported_python_minor() -> None:
     """CI runs tests on each minor from requires-python up to every classifier version."""
     pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
