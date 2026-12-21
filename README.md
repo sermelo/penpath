@@ -2,11 +2,11 @@
 
 **Turn a photo into a drawing your pen plotter can draw.** penpath turns an
 image into clean, plot-ready lines, shows you the result before you plot, and
-writes the G-code for your machine, all from one command-line tool. It is free
-software (GPL-3.0-or-later).
+writes the G-code for your machine, from a desktop app or the command line. It
+is free software (GPL-3.0-or-later).
 
 [![PyPI](https://img.shields.io/pypi/v/penpath.svg)](https://pypi.org/project/penpath/)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
+[![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20%E2%80%93%203.13-blue.svg)](https://www.python.org/)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Build status](https://github.com/sermelo/penpath/workflows/CI/badge.svg)](https://github.com/sermelo/penpath/actions)
 
@@ -23,6 +23,8 @@ its source photo and the command that made it.
 
 ## Why penpath
 
+- **A desktop app**: try styles and settings side by side, go back to any
+  step, and export when you like one, without the command line.
 - **Fifteen drawing styles**: engraving, flowing and straight hatching, hatching
   that changes direction with each part of the picture, sketchy lines, quick
   edge sketches, outlines, stippling, spirals, squiggles, triangle meshes, a 3D
@@ -36,15 +38,34 @@ its source photo and the command that made it.
   sheet, and score how close the drawing is to the photo.
 - **Straight to the machine**: G-code for a pen plotter or a 3D printer with a
   pen holder, with pen-change pauses and a frame to check the paper.
-- **Reproducible and scriptable**: the same seed always gives the same file;
-  use it from the command line, a YAML project file or Python.
-- **A desktop app too**: try styles and settings side by side, go back to any
-  step, and export when you like one, without the command line.
+- **Reproducible and scriptable**: the same seed always gives the same file
+  (in the app a step keeps its seed, so it draws the same every time); use it
+  from the command line, a YAML project file or Python.
 
 ## Quickstart
 
 penpath runs on Linux, Windows and macOS. It needs Python 3.11, 3.12 or 3.13
-(3.14 once vpype supports it):
+(3.14 once vpype supports it); [Installation](#installation) has the details
+for each OS.
+
+### In the desktop app
+
+```bash
+pip install "penpath[gui,vpype]"
+penpath gui photo.jpg
+```
+
+Pick a style from *View > Style gallery* (Ctrl+G), change its settings in the
+Inspector, draw a few versions side by side and compare them, then
+*File > Export* (Ctrl+E) the SVG and the G-code for your machine. Every change
+is a step in a tree, so you can always go back and branch.
+
+![The penpath window with a flow_hatch owl and three spacings to choose from](docs/images/gui/main_window.png)
+
+The [GUI guide](docs/GUI.md) walks through a first drawing step by step. On a
+minimal Linux install Qt may need `sudo apt install libegl1 libxkbcommon0`.
+
+### On the command line
 
 ```bash
 pip install "penpath[vpype]"
@@ -53,15 +74,22 @@ pip install "penpath[vpype]"
 Turn a photo into a drawing, look at it, and make the G-code:
 
 ```bash
-# Photo -> plot-ready SVG (photo_plot.svg)
-penpath convert photo.jpg
+# Photo -> plot-ready SVG (cathedral_plot.svg), in the default style
+penpath convert cathedral.jpg --paper 297x210
 
 # See what the plot will look like
-penpath preview photo_plot.svg -o photo_preview.png
+penpath preview cathedral_plot.svg -o cathedral_preview.png
 
 # SVG -> G-code for your machine
-penpath gcode photo_plot.svg --profile generic -o photo.gcode
+penpath gcode cathedral_plot.svg --profile generic -o cathedral.gcode
 ```
+
+| The photo | The preview of the plot |
+|:---------:|:-----------------------:|
+| ![A cathedral facade photo](docs/images/sources/cathedral.jpg) | ![The cathedral drawn with sketchy strokes](docs/images/gallery/sketch_lines_cathedral.png) |
+
+The sections below show each option as a command-line flag; in the desktop
+app they are settings in the Inspector's Image, Style, Pens, Page and Text tabs.
 
 ## Pick a style for your photo
 
@@ -301,7 +329,6 @@ feature-line tracer on faces, and `soft_background` blurs and lightens in CIE
 Lab before separation so a softened green tree stays green instead of drifting
 to brown or fading to black outlines only.
 
-
 Some foliage falls between two pens in hue, for example olive or khaki
 Christmas-tree needles between a green and a brown pen. The `hue` filter
 rotates a soft hue window before separation, so those colours reach the pen
@@ -404,23 +431,6 @@ The [cookbook](docs/COOKBOOK.md) has an example of every option, and
 [docs/CLI.md](docs/CLI.md) is the full reference (every flag, filter, paper,
 pen and project-file key).
 
-## Use the desktop app
-
-`penpath gui` does the same work in a window. Every change is a step in a
-tree, so you can go back and branch. You can draw several styles or
-settings at once and compare them, then export the SVG, G-code or project
-file of the one you like.
-
-```bash
-pip install "penpath[gui,vpype]"
-penpath gui photo.jpg
-```
-
-![The penpath window with a flow_hatch owl and three spacings to choose from](docs/images/gui/main_window.png)
-
-The [GUI guide](docs/GUI.md) walks through it, with shortcuts and where
-sessions are kept.
-
 ## From Python
 
 ```python
@@ -478,6 +488,7 @@ penpath runs on Linux, Windows and macOS. Install the recommended extras
 ```bash
 python3 -m pip install "penpath[vpype]"
 python3 -m pip install "penpath[vpype,ml]"     # also background removal and depth maps
+python3 -m pip install "penpath[gui,vpype,ml]" # also the desktop app
 ```
 
 penpath supports Python 3.11 to 3.13. vpype 1.15 declares
@@ -492,6 +503,7 @@ ticked), then in PowerShell or Command Prompt use the Python launcher `py`:
 ```powershell
 py -m pip install "penpath[vpype]"
 py -m pip install "penpath[vpype,ml]"
+py -m pip install "penpath[gui,vpype,ml]"
 ```
 
 If `penpath` itself is not on `PATH`, run `py -m penpath` (or activate the
