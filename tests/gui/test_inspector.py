@@ -249,6 +249,21 @@ def test_draft_preview_then_apply_makes_one_child(window: MainWindow, qtbot: QtB
     assert window.history.item(node.id) is not None
 
 
+def test_an_auto_seed_draft_previews_the_seed_apply_stores(
+    window: MainWindow, qtbot: QtBot
+) -> None:
+    """A draft with seed "auto" is previewed with the seed its step gets (#408)."""
+    window.inspector.edit("pfm.settings.seed", None)
+    window.inspector.emit_draft()
+    draft = window._draft
+    assert draft is not None and draft.project is not None
+    previewed = draft.project.pfm.settings.seed  # type: ignore[union-attr]
+    assert previewed is not None
+    node = window.apply_draft()
+    assert node is not None and node.project is not None
+    assert node.project.pfm.settings.seed == previewed  # type: ignore[union-attr]
+
+
 @pytest.mark.parametrize(
     ("answer", "moved", "children"),
     [

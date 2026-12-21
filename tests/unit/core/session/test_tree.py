@@ -20,7 +20,9 @@ from penpath.core.session import (
     SessionError,
     SessionState,
     diff_projects,
+    fix_seed,
 )
+from penpath.core.session.tree import SEED_RANGE
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures"
 CIRCLE = FIXTURES / "images" / "reference" / "circle.png"
@@ -461,3 +463,42 @@ def test_from_state_drops_stale_redo_entries() -> None:
     assert Session.from_state(state).redo().id == "n2"  # type: ignore[union-attr]
     assert isinstance(state, SessionState)
     assert all(isinstance(g, Group) for g in state.groups)
+
+
+# -- fixed seeds (#408) -------------------------------------------------------
+
+
+def _seedless(path: Path = CIRCLE) -> Project:
+    project = _project()
+    project.image.path = path
+    project.pfm = make_pfm_settings("stipple", StippleSettings(seed=None))
+    return project
+
+
+def test_fix_seed_sets_a_seed_from_the_settings() -> None:
+    project = _seedless()
+    project.palette_name = "stabilo_88"
+    fixed = fix_seed(project)
+    seed = fixed.pfm.settings.seed  # type: ignore[union-attr]
+    assert isinstance(seed, int) and 0 <= seed < SEED_RANGE
+    assert project.pfm.settings.seed is None  # type: ignore[union-attr]  # not changed
+    assert fixed.palette_name == "stabilo_88"
+    # Same settings, same seed, whatever the photo's path (another session's copy).
+    assert fix_seed(_seedless(Path("elsewhere") / "circle.png")).pfm.settings.seed == seed  # type: ignore[union-attr]
+    other = _seedless()
+    other.pfm.settings.dot_density = 2.0  # type: ignore[union-attr]
+    assert fix_seed(other).pfm.settings.seed != seed  # type: ignore[union-attr]
+
+
+def test_fix_seed_keeps_a_set_seed() -> None:
+    project = _project(seed=7)
+    assert fix_seed(project) is project
+
+
+def test_session_steps_store_a_fixed_seed() -> None:
+    session = Session(_seedless(), clock=lambda: NOW)
+    assert session.root.project.pfm.settings.seed is not None  # type: ignore[union-attr]
+    node = session.apply("draw", _seedless(), {"pfm": "stipple"})
+    assert node.project.pfm.settings.seed == fix_seed(_seedless()).pfm.settings.seed  # type: ignore[union-attr]
+    kept = session.apply("draw", _project(seed=3))
+    assert kept.project.pfm.settings.seed == 3  # type: ignore[union-attr]
