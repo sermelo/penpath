@@ -237,12 +237,19 @@ def _penpath(*args: str) -> subprocess.CompletedProcess[str]:
     return done
 
 
-def run_cli(scenario: Scenario, out: Path) -> tuple[Path, Path]:
-    """Make the scenario's SVG and G-code with the CLI."""
+def run_cli(scenario: Scenario, out: Path, seed: int | None = None) -> tuple[Path, Path]:
+    """Make the scenario's SVG and G-code with the CLI.
+
+    ``seed`` is the one the session fixed for a style whose seed the scenario
+    leaves unset (#408); ``convert`` would otherwise run with no seed.
+    """
     out.mkdir(parents=True, exist_ok=True)
     svg, gcode = out / "drawing.svg", out / "drawing.gcode"
     photo = REFERENCE / scenario.photo
-    _penpath("convert", str(photo), "-o", str(svg), "--quiet", *scenario.cli_args())
+    args = scenario.cli_args()
+    if seed is not None and not any(arg.startswith("seed=") for arg in args):
+        args += ["-s", f"seed={seed}"]
+    _penpath("convert", str(photo), "-o", str(svg), "--quiet", *args)
     _penpath("gcode", str(svg), "--profile", scenario.profile, "-o", str(gcode))
     return svg, gcode
 
@@ -379,7 +386,10 @@ def test_gui_and_cli_give_the_same_files(
     scenario: Scenario, window: MainWindow, qtbot: QtBot, tmp_path: Path
 ) -> None:
     gui_svg, gui_gcode, command = run_gui(scenario, window, qtbot, tmp_path / "gui")
-    cli_svg, cli_gcode = run_cli(scenario, tmp_path / "cli")
+    assert window.session is not None and window.session.active.project is not None
+    seed = window.session.active.project.pfm.settings.seed  # type: ignore[union-attr]
+    assert seed is not None  # the session fixes an unset seed (#408)
+    cli_svg, cli_gcode = run_cli(scenario, tmp_path / "cli", seed)
     assert_same("SVG", gui_svg, cli_svg)
     assert_same("G-code", gui_gcode, cli_gcode)
 

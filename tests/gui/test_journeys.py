@@ -32,7 +32,13 @@ def _window(qtbot: QtBot) -> MainWindow:
 def _drawn(window: MainWindow, qtbot: QtBot, node_id: str) -> Path:
     """Wait for a node's full drawing; return its SVG."""
     window.want_full_result(node_id)
-    qtbot.waitUntil(lambda: window.full_svg(node_id) is not None, timeout=DRAW_MS)
+    try:
+        qtbot.waitUntil(lambda: window.full_svg(node_id) is not None, timeout=DRAW_MS)
+    except Exception as error:  # say where the node got stuck
+        session = window.session
+        status = session.node(node_id).status if session is not None else "no session"
+        message = window.statusBar().currentMessage()
+        raise AssertionError(f"{node_id} not drawn: status {status!r}, status bar {message!r}") from error
     svg = window.full_svg(node_id)
     assert svg is not None
     return svg
