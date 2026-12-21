@@ -51,7 +51,8 @@ def _disc(radius: float) -> NDArray[np.bool_]:
 def _small_holes(mask: NDArray[np.bool_], max_pixels: float) -> NDArray[np.bool_]:
     """Holes of ``mask`` smaller than ``max_pixels``."""
     holes = np.asarray(ndimage.binary_fill_holes(mask)) & ~mask
-    return holes & ~drop_small(holes, max_pixels)
+    small: NDArray[np.bool_] = holes & ~drop_small(holes, max_pixels)
+    return small
 
 
 def skin_mask(image: Image.Image, *, hair_split: bool = True) -> NDArray[np.bool_]:
