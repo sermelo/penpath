@@ -352,6 +352,9 @@ tune the match (`hue`, `width`, `min_chroma`, `min_saturation`, `min_area`,
 ## Check it before you plot
 
 ```bash
+# Photo -> photo_plot.svg
+penpath convert photo.jpg
+
 # Simulated plot, with pen-up travel drawn as thin lines
 penpath preview photo_plot.svg -o preview.png --travel
 
