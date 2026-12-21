@@ -47,7 +47,7 @@ DRAW_TIMEOUT_MS = 240_000
 
 if shutil.which("vpype") is None:
     if os.environ.get("CI"):  # CI installs the vpype extra: never skip there by accident
-        raise RuntimeError("the GUI/CLI parity tests need vpype (install penpath[vpype])")
+        raise RuntimeError("the GUI/CLI parity tests need vpype (pip install vpype)")
     pytestmark = pytest.mark.skip(reason="the parity tests compare the vpype-optimised output")
 
 GuiAction = Callable[[MainWindow, QtBot], None]

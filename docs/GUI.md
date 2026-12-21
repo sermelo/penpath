@@ -19,14 +19,12 @@ The GUI is an optional extra. Like penpath itself it needs Python 3.11 to
 3.13 (3.14 waits for vpype).
 
 ```bash
-python3 -m pip install "penpath[gui,vpype,ml]"
+python3 -m pip install "penpath[gui,ml]"
 penpath gui
 ```
 
 - `gui` adds PySide6 (Qt for Python, LGPL), plus the Inter and Hanken Grotesk
   fonts (SIL OFL).
-- `vpype` makes shorter plots (merged and sorted lines). It is optional but
-  recommended.
 - `ml` adds the small local models behind *Cut out*, *Erase*, *Upscale* and
   the depth filters. The models are downloaded the first time a step needs
   one; the GUI asks first and shows the name, size and licence.
@@ -37,7 +35,7 @@ penpath gui
 |---|---|
 | Linux | A minimal install may lack Qt's system libraries. On Debian/Ubuntu: `sudo apt install libegl1 libxkbcommon0`. |
 | macOS | Install Python from python.org. `ml` works on Apple silicon only (onnxruntime has no Intel Mac wheels). The other features work on Intel Macs too. |
-| Windows | Install Python from python.org, then `py -m pip install "penpath[gui,vpype,ml]"`. |
+| Windows | Install Python from python.org, then `py -m pip install "penpath[gui,ml]"`. |
 
 You can also open something straight away:
 

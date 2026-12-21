@@ -1378,7 +1378,7 @@ wheels = [
 
 [[package]]
 name = "penpath"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
@@ -1395,6 +1395,7 @@ dependencies = [
     { name = "svgwrite" },
     { name = "tomli-w" },
     { name = "typer" },
+    { name = "vpype" },
 ]
 
 [package.optional-dependencies]
@@ -1418,12 +1419,6 @@ gui = [
 ]
 ml = [
     { name = "onnxruntime" },
-]
-test = [
-    { name = "vpype" },
-]
-vpype = [
-    { name = "vpype" },
 ]
 
 [package.dev-dependencies]
@@ -1459,8 +1454,7 @@ requires-dist = [
     { name = "svgwrite", specifier = ">=1.4,<2" },
     { name = "tomli-w", specifier = ">=1,<2" },
     { name = "typer", specifier = ">=0.12,<1" },
-    { name = "vpype", marker = "extra == 'test'", specifier = ">=1.15" },
-    { name = "vpype", marker = "extra == 'vpype'", specifier = ">=1.15" },
+    { name = "vpype", specifier = ">=1.15,<2" },
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.14,<3" },
 ]
 provides-extras = ["dev", "test", "ml", "vpype", "gui", "docs"]

@@ -318,7 +318,7 @@ def test_installed_wheel_job_runs_penpath_from_a_clean_unactivated_venv() -> Non
     assert "uv build" in _run_command(job, "Build the wheel")
     command = _run_command(job, "Install the wheel into a clean venv and smoke test it")
     assert "python -m venv" in command
-    assert "[vpype]" in command
+    assert 'pip install "${wheel}"' in command, "no extras: a plain install must bring vpype"
     assert "scripts/smoke_test.py" in command
     assert "--isolated-path" in command
     assert "--penpath" in command
@@ -332,7 +332,7 @@ def test_installed_wheel_job_walks_through_the_gui() -> None:
 
     name = "Walk through the GUI from the installed wheel"
     command = _run_command(job, name)
-    assert "[gui,vpype]" in command
+    assert "[gui]" in command
     assert "scripts/gui_native_check.py --installed" in command
     assert "activate" not in command
     assert "uv run" not in command

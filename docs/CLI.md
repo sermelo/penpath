@@ -328,17 +328,13 @@ method); masked N% of pixels as no ink` line, and the key layer adds a
 too. `--quiet` removes all of it, including "SVG saved to"; errors remain and
 the SVG is still written.
 
-#### Optional: vpype
+#### vpype
 
-The `vpype` extra is installed with:
-
-```bash
-pip install "penpath[vpype]"
-```
-
-Plain `pip install vpype` works too. Both need Python 3.11 to 3.13: vpype 1.15
-declares `Requires-Python <3.14`, and penpath follows it. Without it the run prints
-`vpype not found, falling back to direct SVG export (install it with: pip install "penpath[vpype]")`;
+vpype is installed with penpath since 0.4.0 (before, it was the `vpype` extra;
+`pip install "penpath[vpype]"` still works). It needs Python 3.11 to 3.13: vpype
+1.15 declares `Requires-Python <3.14`, and penpath follows it. If the `vpype`
+command is missing all the same, the run prints
+`vpype not found, falling back to direct SVG export (install it with: pip install vpype)`;
 penpath's own simplify → merge → sort still runs but vpype's extra
 `linemerge → linesimplify → reloop → linesort` pass does not. `--no-vpype`
 skips it on purpose; penpath writes the final SVG on both paths. Each used pen
@@ -499,6 +495,7 @@ small, most of the extra time is drawing the extra treatment styles
 (`flow_hatch`/`stipple`) over the whole image and clipping them to parts.
 
 # Engraving-style cross-hatching; a white background stays paper
+# (family_cutout.png: made by `penpath cutout family.jpg`, see penpath cutout below)
 penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s skin=auto
 
 # Saved looks: sketch (the default) or outline

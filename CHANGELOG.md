@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+A desktop app. `penpath gui` (the new `gui` extra) turns a photo into a drawing step by step. Every change is a step in a history tree you can go back to, styles are tried as drafts in a gallery, and variations of any setting are drawn side by side and compared by ink and plot time. The result exports as SVG, G-code or a project file that `penpath convert --project` draws byte for byte the same. Sessions are folders that save themselves and survive crashes, and `penpath session` drives them from the terminal. The GUI is a preview: CI checks it on Linux, Windows and macOS installed from the wheel, and nightly on the real window systems of Windows and macOS, but the hands-on check on a real Windows PC and a real Mac is still to do (#353). Also: Windows and macOS support, and much more testing (visual diff of every style on each PR, G-code safety checks, property-based and mutation tests). **Python 3.11 to 3.13 only** for now: vpype does not allow 3.14 yet, and pip on 3.14 installs penpath 0.3.0.
+
 ### Added
 - CI checks the GUI as a user installs it: the `installed-wheel` job now also installs the wheel's `gui` extra into the clean venv and runs the GUI walkthrough offscreen from it on Linux, Windows and macOS. The new `scripts/gui_native_check.py --installed` step fails if penpath runs from the checkout or if the wheel's fonts or window icon don't load (`docs/TESTING.md`).
 - Nightly mutation testing and combined coverage (#399): the nightly workflow's new `mutation` job runs mutmut on the `src/penpath` modules committed in the last 24 hours (GUI aside) with a 2-hour budget, and puts the surviving mutants' diffs in the job summary and the `mutation-report` artifact (`scripts/mutation_nightly.py`, settings in `[tool.mutmut]`). The unit, integration and GUI jobs now each upload coverage data, including the job queue's worker processes and CLI subprocesses (`patch = ["subprocess"]`), and the `Coverage Report` job combines them (`scripts/coverage_combine.py`: per-suite and combined totals in the job summary, `coverage.xml` for Codecov, HTML artifact) instead of running the unit tests a second time. `Unit Tests` keeps its 75 % floor on the non-GUI code (`docs/TESTING.md`). The mutation job runs in a capped cgroup, so a mutant that eats all the memory is killed alone instead of taking the runner down.
@@ -43,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `penpath info profile NAME --as NEW_NAME --save` appends the profile to your user `profiles.yaml` (creating the config folder and file as UTF-8 with LF endings) and prints its path; without `--save` the entry still goes to stdout. The README and CLI docs now have Windows and macOS install steps, per-OS config and cache folders, the `py -m pip` / `--save` profile workflow and the Intel-Mac `ml` extra caveat.
 
 ### Changed
+- **vpype is installed with penpath**: `pip install penpath` now brings the line optimisation that needed `penpath[vpype]` before, so plots are shorter by default (9 more packages, about 10 MB). `penpath[vpype]` still works, and `--no-vpype` still skips it.
+- The README puts the desktop app first (#419): a GUI quickstart, then the command line on the cathedral photo shown next to its drawing; the Python badge says 3.11 – 3.13 and the install commands include the `gui` extra.
 - penpath supports Python 3.11 to 3.13 (`requires-python = ">=3.11,<3.14"`, #412): vpype 1.15 declares `Requires-Python <3.14`, so pip refused the recommended `penpath[vpype]` install on 3.14. CI's main Python is now 3.13. 3.14 comes back once a vpype release supports it (#413). pip on 3.14 installs penpath 0.3.0 instead; use Python 3.13.
 
 ### Fixed
@@ -181,7 +187,8 @@ First release on PyPI.
 
 - Declare the package licence as GPL-3.0-or-later so the published metadata matches the GPLv3 text in [LICENSE](LICENSE).
 
-[Unreleased]: https://github.com/sermelo/penpath/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/sermelo/penpath/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/sermelo/penpath/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/sermelo/penpath/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/sermelo/penpath/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sermelo/penpath/releases/tag/v0.1.0

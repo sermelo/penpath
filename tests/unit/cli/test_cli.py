@@ -70,7 +70,7 @@ class TestCLI:
         result = runner.invoke(main, ["--version"])
         assert result.exit_code == 0
         assert "penpath" in result.output
-        assert "0.3.0" in result.output
+        assert "0.4.0" in result.output
 
     def test_no_args_shows_help(self, runner: CliRunner) -> None:
         result = runner.invoke(main, [])

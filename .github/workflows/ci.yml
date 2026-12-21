@@ -342,7 +342,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then bin="$venv/Scripts"; exe=".exe"; else bin="$venv/bin"; exe=""; fi
           python -m venv "$venv"
           wheel="$(ls dist/penpath-*.whl)"
-          "$bin/python$exe" -m pip install "${wheel}[vpype]"
+          "$bin/python$exe" -m pip install "${wheel}"
           python scripts/smoke_test.py --penpath "$bin/penpath$exe" --python "$bin/python$exe" --isolated-path
 
       - name: Install Qt's EGL library
@@ -361,7 +361,7 @@ jobs:
           venv="$RUNNER_TEMP/wheel venv ñ"
           if [ "$RUNNER_OS" = "Windows" ]; then bin="$venv/Scripts"; exe=".exe"; else bin="$venv/bin"; exe=""; fi
           wheel="$(ls dist/penpath-*.whl)"
-          "$bin/python$exe" -m pip install "${wheel}[gui,vpype]"
+          "$bin/python$exe" -m pip install "${wheel}[gui]"
           "$bin/penpath$exe" gui --help > /dev/null
           "$bin/python$exe" scripts/gui_native_check.py --installed --out gui-check
 
