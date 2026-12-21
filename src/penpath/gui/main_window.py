@@ -193,6 +193,8 @@ class MainWindow(QMainWindow):
         """Nodes queued again after a crash."""
         self._pending = False
         """Changes not written yet (the autosave timer writes them)."""
+        self._closed = False
+        """Set by :meth:`closeEvent`: job events still on their way are dropped."""
         self.queue: JobQueue | None = None
         self._workers = workers
         self._use_vpype = use_vpype
@@ -1264,7 +1266,7 @@ class MainWindow(QMainWindow):
 
     def _on_event(self, event: JobEvent) -> None:
         """Apply a job event on the GUI thread: status, progress, and the canvas."""
-        if self.session is None:
+        if self.session is None or self._closed:
             return
         if event.node_id == DRAFT_ID:
             self._draft_event(event)
@@ -1786,6 +1788,7 @@ class MainWindow(QMainWindow):
             self.clean_cache(wait=True)
         self._stop_queue()
         self.plot_numbers.close_pool()
+        self._closed = True
         event.accept()
 
     def _wait_cleaning(self) -> None:
