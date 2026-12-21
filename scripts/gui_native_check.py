@@ -14,6 +14,10 @@ Run from the repository root (``gui`` and ``vpype`` extras installed)::
     python scripts/gui_native_check.py --out gui-check
     QT_SCALE_FACTOR=2 python scripts/gui_native_check.py --out gui-check-2x
 
+``--installed`` first checks that penpath comes from an installed wheel, not
+this checkout, and that the wheel's fonts and window icon load (CI's
+``installed-wheel`` job).
+
 Settings, recovery folders and sessions go to a temporary folder whose path
 has spaces and non-ASCII characters; the user's own settings are untouched.
 """
@@ -59,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
         "--stable-temp",
         action="store_true",
         help="use a fixed temporary folder name, so screenshots of two runs compare (#398)",
+    )
+    parser.add_argument(
+        "--installed",
+        action="store_true",
+        help="also check penpath is an installed wheel with its fonts and icon",
     )
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):  # a cp1252 console must not stop the run
@@ -360,7 +369,18 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
         pump(1.0)
         return f"{len(statuses)} steps"
 
+    def installed(_step: Step) -> str:
+        import penpath
+
+        package = Path(penpath.__file__).resolve().parent
+        assert not package.is_relative_to(ROOT / "src"), f"penpath runs from {package}"
+        missing = [name for name, found in env["fonts_bundled"].items() if not found]
+        assert not missing, f"bundled fonts not loaded: {missing}"
+        assert not window.windowIcon().isNull(), "no window icon"
+        return str(package)
+
     checks: list[tuple[str, Callable[[Step], str | None]]] = [
+        *([("penpath is the installed wheel", installed)] if args.installed else []),
         ("start the window", start),
         ("open a photo from a non-ASCII path", open_photo),
         ("crop dialog makes a step", crop),
