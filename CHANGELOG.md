@@ -47,6 +47,7 @@ A desktop app. `penpath gui` (the new `gui` extra) turns a photo into a drawing 
 - `penpath info profile NAME --as NEW_NAME --save` appends the profile to your user `profiles.yaml` (creating the config folder and file as UTF-8 with LF endings) and prints its path; without `--save` the entry still goes to stdout. The README and CLI docs now have Windows and macOS install steps, per-OS config and cache folders, the `py -m pip` / `--save` profile workflow and the Intel-Mac `ml` extra caveat.
 
 ### Changed
+- **vpype is installed with penpath**: `pip install penpath` now brings the line optimisation that needed `penpath[vpype]` before, so plots are shorter by default (9 more packages, about 10 MB). `penpath[vpype]` still works, and `--no-vpype` still skips it.
 - The README puts the desktop app first (#419): a GUI quickstart, then the command line on the cathedral photo shown next to its drawing; the Python badge says 3.11 – 3.13 and the install commands include the `gui` extra.
 - penpath supports Python 3.11 to 3.13 (`requires-python = ">=3.11,<3.14"`, #412): vpype 1.15 declares `Requires-Python <3.14`, so pip refused the recommended `penpath[vpype]` install on 3.14. CI's main Python is now 3.13. 3.14 comes back once a vpype release supports it (#413). pip on 3.14 installs penpath 0.3.0 instead; use Python 3.13.
 

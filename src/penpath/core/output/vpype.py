@@ -194,8 +194,7 @@ def _optimise_one_pen(
             stdout = _run_cancellable(cmd)
         except FileNotFoundError as e:
             raise FileNotFoundError(
-                f"vpype executable not found at '{vpype_path}'. "
-                'Install it with: pip install "penpath[vpype]"'
+                f"vpype executable not found at '{vpype_path}'. Install it with: pip install vpype"
             ) from e
         except subprocess.CalledProcessError as e:
             stderr = e.stderr.decode("utf-8", errors="replace") if e.stderr else "Unknown error"

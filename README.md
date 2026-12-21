@@ -51,7 +51,7 @@ for each OS.
 ### In the desktop app
 
 ```bash
-pip install "penpath[gui,vpype]"
+pip install "penpath[gui]"
 penpath gui photo.jpg
 ```
 
@@ -68,7 +68,7 @@ minimal Linux install Qt may need `sudo apt install libegl1 libxkbcommon0`.
 ### On the command line
 
 ```bash
-pip install "penpath[vpype]"
+pip install penpath
 ```
 
 Turn a photo into a drawing, look at it, and make the G-code:
@@ -485,13 +485,12 @@ except penpath.Cancelled:
 
 ## Installation
 
-penpath runs on Linux, Windows and macOS. Install the recommended extras
-(vpype line optimisation):
+penpath runs on Linux, Windows and macOS:
 
 ```bash
-python3 -m pip install "penpath[vpype]"
-python3 -m pip install "penpath[vpype,ml]"     # also background removal and depth maps
-python3 -m pip install "penpath[gui,vpype,ml]" # also the desktop app
+python3 -m pip install penpath            # the command line and the library
+python3 -m pip install "penpath[ml]"      # also background removal and depth maps
+python3 -m pip install "penpath[gui,ml]"  # also the desktop app
 ```
 
 penpath supports Python 3.11 to 3.13. vpype 1.15 declares
@@ -504,9 +503,9 @@ On **Windows**, install Python 3.13 from
 ticked), then in PowerShell or Command Prompt use the Python launcher `py`:
 
 ```powershell
-py -m pip install "penpath[vpype]"
-py -m pip install "penpath[vpype,ml]"
-py -m pip install "penpath[gui,vpype,ml]"
+py -m pip install penpath
+py -m pip install "penpath[ml]"
+py -m pip install "penpath[gui,ml]"
 ```
 
 If `penpath` itself is not on `PATH`, run `py -m penpath` (or activate the
@@ -515,12 +514,12 @@ environment where you installed it).
 On **macOS**, install Python 3.11 to 3.13 (for example Python 3.13 from
 python.org) and run the `python3 -m pip install` commands above. The `ml`
 extra uses onnxruntime, which publishes macOS wheels for Apple silicon
-(`arm64`) only: on an Intel Mac install penpath without `ml` (drawing and
-`vpype` work; `cutout`, `erase`, `upscale`, `depth` and the depth-based
+(`arm64`) only: on an Intel Mac install penpath without `ml` (drawing
+works; `cutout`, `erase`, `upscale`, `depth` and the depth-based
 filters are unavailable).
 
-- `vpype` merges, simplifies and sorts the lines for a shorter plot. Without it
-  penpath still writes a good SVG with its own optimisation.
+- vpype, which merges, simplifies and sorts the lines for a shorter plot, is
+  installed with penpath since 0.4.0. The old `penpath[vpype]` still works.
 - `ml` adds onnxruntime for `penpath cutout` (background removal),
   `penpath erase` (paint objects out of a photo),
   `penpath upscale` (small photos 4x larger) and `penpath depth` (depth maps).
@@ -529,7 +528,7 @@ filters are unavailable).
 - `gui` adds PySide6 for `penpath gui`, the desktop app (see the
   [GUI guide](docs/GUI.md)), with the Inter and Hanken Grotesk fonts (SIL OFL).
 - Latest unreleased code:
-  `pip install "penpath[vpype] @ git+https://github.com/sermelo/penpath.git"`.
+  `pip install "penpath @ git+https://github.com/sermelo/penpath.git"`.
 
 Where penpath keeps its files:
 

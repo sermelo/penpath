@@ -292,7 +292,7 @@ class Drawing:
             except FileNotFoundError:
                 report.message(
                     "vpype not found, falling back to direct SVG export "
-                    '(install it with: pip install "penpath[vpype]")',
+                    "(install it with: pip install vpype)",
                     style="yellow",
                     markup=False,
                 )

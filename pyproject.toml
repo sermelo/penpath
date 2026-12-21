@@ -47,6 +47,7 @@ dependencies = [
     "platformdirs>=4,<5",
     "tomli-w>=1,<2",
     "scikit-image>=0.24,<1",
+    "vpype>=1.15,<2",
 ]
 [project.optional-dependencies]
 dev = [
@@ -60,17 +61,15 @@ dev = [
     "pylint>=4,<5",
     "hypothesis>=6.100",
 ]
-test = [
-    "vpype>=1.15",
-]
+test = []
 # Optional: make depth maps with a small neural network (`penpath depth`,
 # `depth=auto`). Depth Anything V2 Small, Apache-2.0, downloaded on first use.
 ml = [
     "onnxruntime>=1.20",
 ]
-vpype = [
-    "vpype>=1.15",
-]
+# Empty since 0.4.0, when vpype became a normal dependency: keeps
+# `pip install "penpath[vpype]"` working.
+vpype = []
 # Optional: the desktop app (`penpath gui`), Qt for Python (LGPL-3.0).
 gui = [
     "PySide6>=6.8,<7",

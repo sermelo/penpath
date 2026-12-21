@@ -25,8 +25,7 @@ threads and in git history. Measurement-only work (Patch Hatch, TSP, Squiggle) i
 an explicit `-m` replaces that default rather than adding to it. It also turns any
 Pillow deprecation warning into an error (`filterwarnings`), so a call Pillow
 will remove fails a test before the next Pillow major arrives. Install the
-tools once with `uv sync --extra dev --extra vpype` (vpype is needed by the
-integration tests). All commands below start at the repository root.
+tools once with `uv sync --extra dev`. All commands below start at the repository root.
 
 The reference images are `tests/fixtures/images/reference/circle.png`,
 `gradient.png`, `sphere.png`, `face.jpg`, `photo.jpg` and `santa.jpg`. Basic
@@ -296,7 +295,7 @@ summary. It fails if a step fails or a message box appears.
 ### The GUI from an installed wheel (every PR)
 
 CI's `installed-wheel` job builds the wheel, installs it with
-`pip install "penpath-*.whl[gui,vpype]"` into a clean, unactivated venv on
+`pip install "penpath-*.whl[gui]"` into a clean, unactivated venv on
 Linux, Windows and macOS, and runs the same walkthrough offscreen from that
 venv:
 

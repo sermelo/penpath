@@ -8,9 +8,8 @@ are provenance, not a second implementation and not part of this package.
 
 ## Before you start
 
-- Install penpath (`pip install penpath`) and, for the SVG export used by
-  `convert`, the optional vpype (`pip install "penpath[vpype]"`). From a source
-  checkout, `uv sync --extra vpype` and use `python -m penpath`.
+- Install penpath (`pip install penpath`). From a source checkout, `uv sync`
+  and use `python -m penpath`.
 - A saved CR Touch mesh is required: the start block runs `M420 S1 Z0` (no fade).
 - The paper must fit the pen's usable area: X 10..187.3 mm, Y 10..181.4 mm (bed
   220 × 220 mm, pen offset (-22.7, -28.6) mm, and a 10 mm safety margin inside

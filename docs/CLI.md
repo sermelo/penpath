@@ -328,17 +328,13 @@ method); masked N% of pixels as no ink` line, and the key layer adds a
 too. `--quiet` removes all of it, including "SVG saved to"; errors remain and
 the SVG is still written.
 
-#### Optional: vpype
+#### vpype
 
-The `vpype` extra is installed with:
-
-```bash
-pip install "penpath[vpype]"
-```
-
-Plain `pip install vpype` works too. Both need Python 3.11 to 3.13: vpype 1.15
-declares `Requires-Python <3.14`, and penpath follows it. Without it the run prints
-`vpype not found, falling back to direct SVG export (install it with: pip install "penpath[vpype]")`;
+vpype is installed with penpath since 0.4.0 (before, it was the `vpype` extra;
+`pip install "penpath[vpype]"` still works). It needs Python 3.11 to 3.13: vpype
+1.15 declares `Requires-Python <3.14`, and penpath follows it. If the `vpype`
+command is missing all the same, the run prints
+`vpype not found, falling back to direct SVG export (install it with: pip install vpype)`;
 penpath's own simplify → merge → sort still runs but vpype's extra
 `linemerge → linesimplify → reloop → linesort` pass does not. `--no-vpype`
 skips it on purpose; penpath writes the final SVG on both paths. Each used pen

@@ -13,7 +13,7 @@ styles and documentation fixes are all welcome.
 ```bash
 git clone https://github.com/sermelo/penpath.git
 cd penpath
-uv sync --extra dev --extra vpype
+uv sync --extra dev
 uv run pre-commit install   # optional: run the fast checks on every commit
 ```
 
