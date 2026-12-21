@@ -384,7 +384,7 @@ jobs:
         run: uv sync --extra dev --extra vpype --extra ml
 
       - name: Cache the models
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ matrix.cache }}
           key: penpath-models-${{ runner.os }}-${{ hashFiles('src/penpath/core/image/depth_model.py', 'src/penpath/core/image/cutout.py', 'src/penpath/core/image/inpaint.py', 'src/penpath/core/image/prompt_mask.py', 'src/penpath/core/image/upscale.py') }}
