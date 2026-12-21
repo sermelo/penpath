@@ -8,6 +8,7 @@ by checking the files a person would plot.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from pytestqt.qtbot import QtBot
@@ -140,20 +141,28 @@ def test_undo_redo_disable_then_export_matches_a_direct_drawing(
 
 
 def test_a_step_draws_the_same_after_its_cache_is_gone(qtbot: QtBot, tmp_path: Path) -> None:
-    """A style button's step (seed left at "auto") is drawn again identically (#408)."""
+    """A style button's step (seed left at "auto") is drawn again identically (#408).
+
+    The session is saved and closed, its cache folder deleted (another
+    computer, a cleared cache), then reopened: the step is drawn from scratch.
+    """
     window = _window(qtbot)
     window.open_photo(CIRCLE)
     node = window.use_style("stipple")
     assert node is not None and node.project is not None
     assert node.project.pfm.settings.seed is not None  # type: ignore[union-attr]
     first = _export(window, qtbot, node.id, tmp_path / "first")
-    assert window.queue is not None
-    window.queue.cache.clear()  # nothing kept, not even the active step's results
-    assert window.full_svg(node.id) is None
-    second = _export(window, qtbot, node.id, tmp_path / "second")
+    folder = window.save_session_as(tmp_path / "session")
+    window.close()
+    shutil.rmtree(folder / "cache")
+
+    again = _window(qtbot)
+    assert again.open_session(folder) == []
+    assert again.full_svg(node.id) is None  # nothing cached: drawn again
+    second = _export(again, qtbot, node.id, tmp_path / "second")
     assert second[".svg"] == first[".svg"]
     assert second[".gcode"] == first[".gcode"]
-    window.close()
+    again.close()
 
 
 def test_a_journey_export_is_safe_to_plot(qtbot: QtBot, tmp_path: Path) -> None:
