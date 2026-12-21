@@ -50,6 +50,7 @@ from penpath.core.session import (
     create_session,
     disable_step,
     edit_step,
+    fix_seed,
     format_size,
     load_session,
     make_variations,
@@ -192,6 +193,8 @@ class MainWindow(QMainWindow):
         """Nodes queued again after a crash."""
         self._pending = False
         """Changes not written yet (the autosave timer writes them)."""
+        self._closed = False
+        """Set by :meth:`closeEvent`: job events still on their way are dropped."""
         self.queue: JobQueue | None = None
         self._workers = workers
         self._use_vpype = use_vpype
@@ -605,7 +608,8 @@ class MainWindow(QMainWindow):
             parent=self.session.active_id,
             kind=self.inspector.step_kind(),  # type: ignore[arg-type]
             params={},
-            project=project,
+            # The seed Apply will store (#408), so the preview is the step's drawing.
+            project=fix_seed(project),
             label="draft",
         )
         self._draft = node
@@ -1262,7 +1266,7 @@ class MainWindow(QMainWindow):
 
     def _on_event(self, event: JobEvent) -> None:
         """Apply a job event on the GUI thread: status, progress, and the canvas."""
-        if self.session is None:
+        if self.session is None or self._closed:
             return
         if event.node_id == DRAFT_ID:
             self._draft_event(event)
@@ -1784,6 +1788,7 @@ class MainWindow(QMainWindow):
             self.clean_cache(wait=True)
         self._stop_queue()
         self.plot_numbers.close_pool()
+        self._closed = True
         event.accept()
 
     def _wait_cleaning(self) -> None:

@@ -96,11 +96,14 @@ class PlotNumbersLabel(QLabel):
         self._done.finished.connect(self._finished)
         self._cache: dict[tuple[str, float, str | None], PlotNumbers | str] = {}
         self._wanted: tuple[str, float, str | None] | None = None
+        self._closed = False
         self.numbers: PlotNumbers | None = None
 
     def show_svg(self, svg: Path | None, profile: str | None, *, draft: bool = False) -> None:
         """Show the numbers of ``svg`` (``None`` or a draft: clear them)."""
         self.numbers = None
+        if self._closed:  # the window has closed: no worker left to measure
+            return
         if svg is None or draft or svg.suffix.lower() != ".svg" or not svg.is_file():
             self._wanted = None
             self.setText("draft preview" if draft else "")
@@ -147,7 +150,8 @@ class PlotNumbersLabel(QLabel):
         self.computed.emit(value)
 
     def close_pool(self) -> None:
-        """Stop the worker thread (pending results are dropped)."""
+        """Stop the worker thread (pending results are dropped, later SVGs ignored)."""
+        self._closed = True
         self._pool.shutdown(wait=False, cancel_futures=True)
 
 

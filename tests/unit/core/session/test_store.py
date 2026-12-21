@@ -314,6 +314,10 @@ def test_import_project_makes_a_chain(tmp_path: Path) -> None:
     expected_data = expected.model_dump(mode="json")
     final_data["image"].pop("path")
     expected_data["image"].pop("path")
+    # The file's style had no seed; the session fixes one so the steps stay the same (#408).
+    assert expected_data["pfm"]["settings"]["seed"] is None
+    assert final_data["pfm"]["settings"].pop("seed") is not None
+    expected_data["pfm"]["settings"].pop("seed")
     assert final_data == expected_data
     assert final.palette_name == expected.palette_name == "stabilo_88"
     assert load_session(tmp_path / "s").session.active_id == session.active_id

@@ -290,7 +290,11 @@ class ColourEditor(FieldEditor):
 
 
 class SeedEditor(FieldEditor):
-    """A seed: number, "auto" (``None``, random each run) and a dice for a new one."""
+    """A seed: number, "auto" (``None``) and a dice for a new one.
+
+    The session turns "auto" into a fixed seed when the step is applied (#408),
+    so a step always draws the same; the dice picks a new one.
+    """
 
     def __init__(
         self, spec: FieldSpec, parent: QWidget | None = None, palette: Palette = LIGHT
@@ -301,7 +305,9 @@ class SeedEditor(FieldEditor):
         self.box.setKeyboardTracking(False)
         self.box.valueChanged.connect(self._changed)
         self.auto = QCheckBox("auto")
-        self.auto.setToolTip("A new random drawing every run")
+        self.auto.setToolTip(
+            "Pick a seed when the step is applied (kept, so the step always draws the same)"
+        )
         self.auto.toggled.connect(self._auto_toggled)
         self.dice = QToolButton()
         self.dice.setIcon(icon("dice", palette))

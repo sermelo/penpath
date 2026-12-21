@@ -8,6 +8,7 @@ by checking the files a person would plot.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from pytestqt.qtbot import QtBot
@@ -32,7 +33,14 @@ def _window(qtbot: QtBot) -> MainWindow:
 def _drawn(window: MainWindow, qtbot: QtBot, node_id: str) -> Path:
     """Wait for a node's full drawing; return its SVG."""
     window.want_full_result(node_id)
-    qtbot.waitUntil(lambda: window.full_svg(node_id) is not None, timeout=DRAW_MS)
+    try:
+        qtbot.waitUntil(lambda: window.full_svg(node_id) is not None, timeout=DRAW_MS)
+    except Exception as error:  # say where the node got stuck
+        session = window.session
+        status = session.node(node_id).status if session is not None else "no session"
+        message = window.statusBar().currentMessage()
+        shown = f"{node_id} not drawn: status {status!r}, status bar {message!r}"
+        raise AssertionError(shown) from error
     svg = window.full_svg(node_id)
     assert svg is not None
     return svg
@@ -130,6 +138,31 @@ def test_undo_redo_disable_then_export_matches_a_direct_drawing(
     assert plain[".svg"] == via_disable[".svg"]
     assert plain[".gcode"] == via_disable[".gcode"]
     direct.close()
+
+
+def test_a_step_draws_the_same_after_its_cache_is_gone(qtbot: QtBot, tmp_path: Path) -> None:
+    """A style button's step (seed left at "auto") is drawn again identically (#408).
+
+    The session is saved and closed, its cache folder deleted (another
+    computer, a cleared cache), then reopened: the step is drawn from scratch.
+    """
+    window = _window(qtbot)
+    window.open_photo(CIRCLE)
+    node = window.use_style("stipple")
+    assert node is not None and node.project is not None
+    assert node.project.pfm.settings.seed is not None  # type: ignore[union-attr]
+    first = _export(window, qtbot, node.id, tmp_path / "first")
+    folder = window.save_session_as(tmp_path / "session")
+    window.close()
+    shutil.rmtree(folder / "cache")
+
+    again = _window(qtbot)
+    assert again.open_session(folder) == []
+    assert again.full_svg(node.id) is None  # nothing cached: drawn again
+    second = _export(again, qtbot, node.id, tmp_path / "second")
+    assert second[".svg"] == first[".svg"]
+    assert second[".gcode"] == first[".gcode"]
+    again.close()
 
 
 def test_a_journey_export_is_safe_to_plot(qtbot: QtBot, tmp_path: Path) -> None:
