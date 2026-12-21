@@ -499,6 +499,7 @@ small, most of the extra time is drawing the extra treatment styles
 (`flow_hatch`/`stipple`) over the whole image and clipping them to parts.
 
 # Engraving-style cross-hatching; a white background stays paper
+# (family_cutout.png: made by `penpath cutout family.jpg`, see penpath cutout below)
 penpath convert family_cutout.png -o ink.svg --pfm pen_and_ink -s depth=auto -s skin=auto
 
 # Saved looks: sketch (the default) or outline
