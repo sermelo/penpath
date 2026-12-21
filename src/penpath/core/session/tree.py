@@ -10,7 +10,9 @@ writes a file; that is the job queue and the session store (later tickets).
 
 from __future__ import annotations
 
+import hashlib
 import itertools
+import json
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -30,6 +32,46 @@ NodeStatus = Literal["new", "queued", "running", "ready", "failed", "cancelled",
 
 STEP_KINDS: tuple[StepKind, ...] = get_args(StepKind)
 NODE_STATUSES: tuple[NodeStatus, ...] = get_args(NodeStatus)
+
+SEED_RANGE = 100_000
+"""Seeds fixed by :func:`fix_seed` are in ``0 .. SEED_RANGE - 1`` (as the Inspector's dice)."""
+
+
+def fix_seed(project: Project) -> Project:
+    """Return ``project`` with a fixed seed when its style has a ``seed`` left at ``None`` (#408).
+
+    ``seed=None`` draws differently on every run, so a session step would change
+    once its cached drawing is gone (cache cleared, new penpath version, the
+    session opened on another computer). The seed is taken from a hash of the
+    project's settings (not the photo's path), so the Inspector's draft preview
+    and the step applied from it get the same one, and so do the same photo and
+    settings in another session. Projects whose style has no ``seed``, or a seed already set,
+    come back unchanged (the same object).
+
+    Parameters
+    ----------
+    project : Project
+        The project to check; not changed.
+
+    Returns
+    -------
+    Project
+        ``project`` itself, or a copy with ``pfm.settings.seed`` set.
+    """
+    data = project.model_dump(mode="json")
+    settings = data.get("pfm", {}).get("settings")
+    if not isinstance(settings, dict) or "seed" not in settings or settings["seed"] is not None:
+        return project
+    keyed = json.loads(json.dumps(data))
+    keyed.get("image", {}).pop("path", None)  # same photo and settings, same seed in any session
+    digest = hashlib.sha256(json.dumps(keyed, sort_keys=True).encode()).digest()
+    seed = int.from_bytes(digest[:8], "big") % SEED_RANGE
+    # A copy, not a re-validation: a snapshot whose photo has moved must still work.
+    fixed = project.model_copy(deep=True)
+    fixed.pfm = fixed.pfm.model_copy(
+        update={"settings": fixed.pfm.settings.model_copy(update={"seed": seed})}
+    )
+    return fixed
 
 
 class SessionError(ValueError):
@@ -203,7 +245,8 @@ class Session:
     Parameters
     ----------
     project : Project
-        The project of the opened photo (the root's snapshot).
+        The project of the opened photo (the root's snapshot; a seedless
+        style gets a fixed seed, see :func:`fix_seed`).
     params : Mapping[str, object] | None, optional
         The open step's parameters (e.g. the photo path chosen).
     label : str, optional
@@ -227,7 +270,7 @@ class Session:
         self._groups: dict[str, Group] = {}
         self._next_node = 1
         self._next_group = 1
-        root = self._add(None, "open", project, params, label or project.image.path.name)
+        root = self._add(None, "open", fix_seed(project), params, label or project.image.path.name)
         self.root_id = root.id
         self.active_id = root.id
 
@@ -358,7 +401,8 @@ class Session:
         kind : StepKind
             ``image``, ``draw`` or ``finish`` (``open`` is only the root).
         project : Project
-            The project after the step; a deep copy is stored.
+            The project after the step; a deep copy is stored, with a fixed
+            seed when its style's ``seed`` is ``None`` (:func:`fix_seed`).
         params : Mapping[str, object] | None, optional
             The step's parameters.
         label : str, optional
@@ -380,7 +424,7 @@ class Session:
             raise SessionError(f"cannot apply a {kind!r} step: use image, draw or finish")
         if group is not None:
             self._open_group(group)
-        node = self._add(self.active_id, kind, project, params, label)
+        node = self._add(self.active_id, kind, fix_seed(project), params, label)
         node.group = group
         self.checkout(node.id)
         return node

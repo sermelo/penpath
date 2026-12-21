@@ -50,6 +50,7 @@ from penpath.core.session import (
     create_session,
     disable_step,
     edit_step,
+    fix_seed,
     format_size,
     load_session,
     make_variations,
@@ -605,7 +606,8 @@ class MainWindow(QMainWindow):
             parent=self.session.active_id,
             kind=self.inspector.step_kind(),  # type: ignore[arg-type]
             params={},
-            project=project,
+            # The seed Apply will store (#408), so the preview is the step's drawing.
+            project=fix_seed(project),
             label="draft",
         )
         self._draft = node

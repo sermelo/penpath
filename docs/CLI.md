@@ -816,7 +816,10 @@ screenshots; this section lists every menu and button.
   - **Text**: texts on the page (text, font, size, anchor, ...), add and remove.
 
   Numbers have a slider when their range is closed; a seed has a dice (new
-  random seed) and *auto* (a new drawing every run). A changed field turns blue
+  random seed) and *auto*. In a session *auto* is turned into a fixed seed when
+  the step is applied (picked from the step's settings, so the draft preview
+  shows the same drawing), so a step draws the same every time, also after its
+  cache is gone; `penpath convert` keeps *auto* as a new drawing every run. A changed field turns blue
   with a reset button, its tab gets a dot, and rarely used settings are folded
   under *Advanced*. The search box shows only the matching settings in every tab.
   Edits are a draft: after a short pause a low-resolution preview is computed
@@ -922,7 +925,9 @@ The session folders of `penpath gui` (`NAME.penpath`), driven from a terminal: a
 session started here opens in the window, and the other way round. A session is a
 tree of steps over one photo; each step is a node (`n1`, `n2`, ...) holding the
 whole project after it, and one node is *active* (new steps go under it). Every
-command reads the folder, changes it and saves it again.
+command reads the folder, changes it and saves it again. A step whose style's
+seed is left unset gets a fixed one (from its settings), so it draws the same
+every time; set `pfm.settings.seed` to choose another.
 
 - **`new PHOTO [FOLDER]`**: starts a session (default folder: the photo's name +
   `.penpath`, in the current folder). The photo is copied into `source/`; the root
