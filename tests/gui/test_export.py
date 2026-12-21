@@ -12,6 +12,7 @@ from penpath.core.drawing.pfm_stipple import StippleSettings
 from penpath.core.models import make_pfm_settings
 from penpath.core.session import create_session, save_session
 from penpath.core.session.export import ExportError
+from penpath.core.session.jobs import JobEvent
 from penpath.gui.export import PROFILE_KEY, exportable_nodes, saved_profile
 from penpath.gui.main_window import MainWindow
 
@@ -124,3 +125,22 @@ def test_export_menu_and_a_session_without_drawings(qtbot: QtBot) -> None:
     assert dialog.export() is None
     dialog.close()
     window.close()
+
+
+def test_numbers_and_events_after_the_window_closed_are_ignored(
+    window: MainWindow, qtbot: QtBot
+) -> None:
+    """A job's "ready" that arrives after close neither measures nor raises."""
+    session = window.session
+    assert session is not None
+    active = session.active_id
+    qtbot.waitUntil(lambda: window.full_svg(active) is not None, timeout=120_000)
+    svg = window.full_svg(active)
+    assert svg is not None and window.queue is not None
+    output = window.queue.result(session.active)
+    window.close()
+    window.plot_numbers.show_svg(svg, None)  # the pool is shut down: no RuntimeError
+    assert window.plot_numbers.numbers is None
+    window._shown = None
+    window._on_event(JobEvent(0, active, False, "ready", "", output))
+    assert window._shown is None  # dropped, not drawn

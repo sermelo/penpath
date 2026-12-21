@@ -286,7 +286,7 @@ def _seed_workspace(work: Path) -> None:
             pixels[x, y] = (value, value, value)
     source = work / "seed.jpg"
     image.save(source, format="JPEG")
-    for name in ("photo.jpg", "input.jpg", "face.jpg", "engraving.png"):
+    for name in ("photo.jpg", "cathedral.jpg", "input.jpg", "face.jpg", "engraving.png"):
         shutil.copyfile(source, work / name)
     # What `penpath cutout` writes: the subject on a transparent background.
     cutout = image.convert("RGBA")

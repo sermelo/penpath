@@ -82,6 +82,7 @@ from penpath.core.session.tree import (
     SessionState,
     StepKind,
     diff_projects,
+    fix_seed,
 )
 from penpath.core.session.variants import (
     DEFAULT_CAP,
@@ -154,6 +155,7 @@ __all__ = [
     "edit_step",
     "export_node",
     "export_project",
+    "fix_seed",
     "format_size",
     "import_project",
     "load_session",
