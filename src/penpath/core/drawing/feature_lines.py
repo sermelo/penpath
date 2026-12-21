@@ -111,7 +111,8 @@ def _end_directions(paths: list[Path]) -> NDArray[np.float64]:
     vectors += [path[-1] - path[max(-4, -len(path))] for path in paths]
     array = np.asarray(vectors, dtype=np.float64)
     norms = np.hypot(array[:, 0], array[:, 1])
-    return array / np.where(norms > 0, norms, 1.0)[:, None]
+    unit: NDArray[np.float64] = array / np.where(norms > 0, norms, 1.0)[:, None]
+    return unit
 
 
 def join_lines(paths: list[Path], gap: float, max_turn_deg: float = 55.0) -> list[Path]:
