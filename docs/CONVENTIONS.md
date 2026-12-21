@@ -21,7 +21,7 @@
 | Pre-commit | `pre-commit` | `.pre-commit-config.yaml`: `ruff format`, `ruff check`, `mypy`, `vulture` (tests run in CI) |
 | Package check | `twine check --strict` | Built wheel and sdist metadata render on PyPI |
 
-**CI Matrix**: Ubuntu latest. Lint, mypy, unit, integration and build run on Python 3.14; the `Older Python` jobs run the unit tests on 3.11, 3.12 and 3.13, and mypy and the integration tests on 3.11 (the floor). The unit and integration tests (plus `scripts/smoke_test.py`: convert/gcode on a path with spaces and non-ASCII letters, bytes checked against the Linux reference) also run on `windows-latest` and `macos-latest` on Python 3.14. `Installed wheel` (all three OSes, Python 3.13 because pip honours vpype's `Requires-Python <3.14`) pip installs the built wheel into a clean venv and runs it unactivated; `ML models` (all three OSes, main pushes and manual runs) runs every onnxruntime command with the models cached in the platform cache folder. To regenerate the smoke hashes after an intentional output change: `uv run python scripts/smoke_test.py --print-hashes`. Lint, mypy, slow gates, nightly and build stay on Linux. mypy has no `python_version`: numpy ships different stubs per Python version, so it checks against the interpreter it runs on.
+**CI Matrix**: Ubuntu latest. Lint, mypy, unit, integration and build run on Python 3.13, the newest supported (`requires-python = ">=3.11,<3.14"` until vpype supports 3.14, #413); the `Older Python` jobs run the unit tests on 3.11 and 3.12, and mypy and the integration tests on 3.11 (the floor). The unit and integration tests (plus `scripts/smoke_test.py`: convert/gcode on a path with spaces and non-ASCII letters, bytes checked against the Linux reference) also run on `windows-latest` and `macos-latest` on Python 3.13. `Installed wheel` (all three OSes, Python 3.13) pip installs the built wheel into a clean venv and runs it unactivated; `ML models` (all three OSes, main pushes and manual runs) runs every onnxruntime command with the models cached in the platform cache folder. To regenerate the smoke hashes after an intentional output change: `uv run python scripts/smoke_test.py --print-hashes`. Lint, mypy, slow gates, nightly and build stay on Linux. mypy has no `python_version`: numpy ships different stubs per Python version, so it checks against the interpreter it runs on.
 
 ---
 
@@ -209,7 +209,7 @@ name = "penpath"
 version = "0.1.0"
 description = "Photo to plottable SVG CLI"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.14"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [
@@ -222,7 +222,6 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
     "typer>=0.12,<1",

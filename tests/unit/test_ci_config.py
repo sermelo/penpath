@@ -26,6 +26,13 @@ def _minimum_python() -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
+def _python_ceiling() -> tuple[int, int] | None:
+    """The ``<X.Y`` bound of requires-python, if any (#412)."""
+    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    match = re.search(r"<(\d+)\.(\d+)", pyproject["project"]["requires-python"])
+    return None if match is None else (int(match.group(1)), int(match.group(2)))
+
+
 def _version(value: str) -> tuple[int, int]:
     match = re.match(r"(\d+)\.(\d+)", value)
     assert match is not None, f"Unsupported Python version: {value}"
@@ -98,6 +105,47 @@ def test_python_classifiers_satisfy_requires_python() -> None:
         assert match is not None
         version = int(match.group(1)), int(match.group(2))
         assert version >= minimum, f"Classifier {classifier!r} is below requires-python {minimum}"
+
+
+def test_workflows_and_classifiers_stay_below_the_python_ceiling() -> None:
+    """Nothing tests or advertises a Python that requires-python excludes (#412).
+
+    vpype 1.15 declares ``Requires-Python <3.14``: pip refuses it there, so penpath
+    declares the same ceiling and CI must not test a setup pip users can't get.
+    """
+    ceiling = _python_ceiling()
+    assert ceiling == (3, 14), "Drop this ceiling only with a vpype release that allows it (#413)"
+    for workflow, pins in _setup_python_pins().items():
+        for pin in pins:
+            assert _version(pin) < ceiling, f"Python {pin} in {workflow} is not supported"
+    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    for classifier in pyproject["project"]["classifiers"]:
+        match = _PYTHON_CLASSIFIER.match(classifier)
+        if match is not None:
+            assert (int(match.group(1)), int(match.group(2))) < ceiling, classifier
+    nightly = (_REPO_ROOT / "scripts" / "nightly.sh").read_text(encoding="utf-8")
+    for pin in re.findall(r"--python (\d+\.\d+)", nightly):
+        assert _version(pin) < ceiling, f"scripts/nightly.sh uses Python {pin}"
+
+
+def test_inline_python_in_workflows_runs_on_every_supported_python() -> None:
+    """``python -c`` code in workflows compiles as written (#412).
+
+    Python 3.14 strips the common indentation of ``-c`` code; 3.13 and older raise
+    IndentationError, which broke the wheel checks when CI moved to 3.13.
+    """
+    blocks = []
+    for path in sorted(_WORKFLOWS_DIR.glob("*.y*ml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job in workflow["jobs"].values():
+            for step in job["steps"]:
+                for code in re.findall(
+                    r'python -c "\n(.*?)\n"', str(step.get("run", "")), re.DOTALL
+                ):
+                    blocks.append((path.name, step.get("name"), code))
+    assert blocks, "expected the wheel checks' inline Python"
+    for workflow, name, code in blocks:
+        compile(code, f"{workflow}: {name}", "exec")
 
 
 def test_ci_covers_every_supported_python_minor() -> None:
@@ -398,7 +446,7 @@ def test_nightly_script_times_one_photo_conversion() -> None:
 def test_nightly_script_syncs_dev_and_vpype_extras() -> None:
     """The shared runner installs the same extras and test tools as the workflow."""
     script = _nightly_script_text()
-    assert "uv sync --python 3.14 --extra dev --extra vpype" in script
+    assert "uv sync --python 3.13 --extra dev --extra vpype" in script
     assert "uv pip install pytest pytest-cov" in script
     assert os.access(_nightly_script(), os.X_OK)
 

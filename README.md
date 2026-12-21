@@ -43,11 +43,11 @@ its source photo and the command that made it.
 
 ## Quickstart
 
-penpath runs on Linux, Windows and macOS. It needs Python 3.11 or newer
-(tested on 3.11, 3.12, 3.13 and 3.14):
+penpath runs on Linux, Windows and macOS. It needs Python 3.11, 3.12 or 3.13
+(3.14 once vpype supports it):
 
 ```bash
-pip install "penpath[vpype]"    # Python 3.11-3.13; on 3.14: pip install penpath
+pip install "penpath[vpype]"
 ```
 
 Turn a photo into a drawing, look at it, and make the G-code:
@@ -480,10 +480,10 @@ python3 -m pip install "penpath[vpype]"
 python3 -m pip install "penpath[vpype,ml]"     # also background removal and depth maps
 ```
 
-The `vpype` extra needs Python 3.11 to 3.13 with pip: vpype 1.15 declares
-`Requires-Python <3.14`, so on Python 3.14 pip refuses it. There, install
-`penpath` or `penpath[ml]` without `vpype` (penpath then uses its own line
-optimisation), or use Python 3.13.
+penpath supports Python 3.11 to 3.13. vpype 1.15 declares
+`Requires-Python <3.14`, so penpath does too until a vpype release supports
+3.14. On Python 3.14, pip finds no release of this version and installs
+penpath 0.3.0, the last one that allowed 3.14; use Python 3.13 instead.
 
 On **Windows**, install Python 3.13 from
 [python.org](https://www.python.org/downloads/) (keep "Add python.exe to PATH"

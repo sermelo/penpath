@@ -15,8 +15,8 @@ reproduced from the command line: an exported project file runs with
 
 ## Install and start
 
-The GUI is an optional extra. Use Python 3.11 to 3.13: the `vpype` extra
-doesn't install on 3.14 yet.
+The GUI is an optional extra. Like penpath itself it needs Python 3.11 to
+3.13 (3.14 waits for vpype).
 
 ```bash
 python3 -m pip install "penpath[gui,vpype,ml]"

@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows and macOS support (#235): user config and cache files move to each platform's own folders via `platformdirs` (Linux paths are unchanged), `penpath` finds `vpype` next to the interpreter when it is not on `PATH`, SVG output uses LF line endings on every OS, and `penpath config edit` falls back to `notepad` on Windows. CI runs the unit and integration tests, plus a convert/gcode smoke test, on `windows-latest` and `macos-latest`.
 - `penpath info profile NAME --as NEW_NAME --save` appends the profile to your user `profiles.yaml` (creating the config folder and file as UTF-8 with LF endings) and prints its path; without `--save` the entry still goes to stdout. The README and CLI docs now have Windows and macOS install steps, per-OS config and cache folders, the `py -m pip` / `--save` profile workflow and the Intel-Mac `ml` extra caveat.
 
+### Changed
+- penpath supports Python 3.11 to 3.13 (`requires-python = ">=3.11,<3.14"`, #412): vpype 1.15 declares `Requires-Python <3.14`, so pip refused the recommended `penpath[vpype]` install on 3.14. CI's main Python is now 3.13. 3.14 comes back once a vpype release supports it (#413). pip on 3.14 installs penpath 0.3.0 instead; use Python 3.13.
+
 ### Fixed
 - A session's cached drawings are no longer lost when its photo moves: "Save as" of a new session copies the photo into the session folder, and the cache keys held the photo's (and masks') path, so every drawing was computed again (and styles without a fixed seed came out different from what was shown and exported). Keys now follow the files' content. Existing caches are rebuilt once.
 - GUI on Windows: "Save as" of a new session no longer fails with `PermissionError` when a file of the session's temporary cache is still open (the drawing on screen); the GUI's temporary folders now skip files they cannot delete yet.
