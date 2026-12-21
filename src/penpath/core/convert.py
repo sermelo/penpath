@@ -25,6 +25,7 @@ from shapely import LineString
 from penpath.core.cancel import Cancelled, cancel_scope, check_cancelled, is_cancelled
 from penpath.core.coverage import (
     calibrate_darkness_scale,
+    calibration_pixels_per_mm,
     cap_coverage,
     scale_darkness,
     tone_feedback,
@@ -366,8 +367,13 @@ def _draw_capped(
     pen_width_mm: float,
     calibrate: bool,
     feedback_passes: int = 0,
+    draw_at: Callable[[float], Callable[[Image.Image], list[LineString]]] | None = None,
 ) -> list[LineString]:
     """Draw ``image`` so black covers at most ``max_coverage`` of the paper.
+
+    ``draw_at(pixels_per_mm)`` gives ``draw`` bound to another scale; with it
+    a tiny picture on large paper is calibrated at a raised scale
+    (:func:`penpath.core.coverage.calibration_pixels_per_mm`, #401).
 
     With ``feedback_passes`` the image is first corrected so the real ink
     follows its tone (:func:`penpath.core.coverage.tone_feedback`), after the
@@ -387,7 +393,9 @@ def _draw_capped(
         return draw(image)
     original = image
     if calibrate:
-        scale = calibrate_darkness_scale(draw, max_coverage, pixels_per_mm, pen_width_mm)
+        scale_ppm = calibration_pixels_per_mm(pixels_per_mm) if draw_at else pixels_per_mm
+        patch_draw = draw_at(scale_ppm) if draw_at and scale_ppm != pixels_per_mm else draw
+        scale = calibrate_darkness_scale(patch_draw, max_coverage, scale_ppm, pen_width_mm)
         if scale < 1.0:
             image = scale_darkness(image, scale)
     if feedback_passes > 0:
@@ -932,6 +940,17 @@ def _draw_pen(
         }
     if project.image.equalize_levels:
         image = apply_tone_levels(image, pfm_tone_targets(pen_settings, pens[index].width_mm))
+
+    def draw_at(scale_ppm: float) -> Callable[[Image.Image], list[LineString]]:
+        return partial(
+            _draw_with,
+            pfm_fn=plan.draw,
+            settings=pen_settings,
+            style=project.style,
+            kwargs={**pfm_kwargs, "pixels_per_mm": scale_ppm},
+            outline_method=project.image.outline_method,
+        )
+
     draw_pen = partial(
         _draw_with,
         pfm_fn=plan.draw,
@@ -948,6 +967,7 @@ def _draw_pen(
         pens[index].width_mm,
         isinstance(pen_settings, _CALIBRATED_SETTINGS),
         project.image.tone_feedback,
+        draw_at if "pixels_per_mm" in pfm_kwargs else None,  # styles told the scale
     )
 
 

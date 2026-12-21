@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,10 @@ from shapely import LineString
 
 from penpath.cli.main import main
 from penpath.core.coverage import (
+    CALIBRATION_MIN_PX,
+    CALIBRATION_PATCH_MM,
     calibrate_darkness_scale,
+    calibration_pixels_per_mm,
     cap_coverage,
     coverage_map,
     measure_coverage,
@@ -239,3 +243,33 @@ def test_tone_feedback_keeps_a_gradient_in_order() -> None:
         corrected = tone_feedback(gradient, _stepped_drawer, PPM, PEN, passes=passes)
         bands = _band_ink(_stepped_drawer(corrected))
         assert all(b <= a + 0.01 for a, b in itertools.pairwise(bands)), bands
+
+
+def test_calibration_scale_is_raised_for_tiny_pictures() -> None:
+    """Under 16 px per 30 mm the patch is drawn at a raised scale (#401)."""
+    raised = CALIBRATION_MIN_PX / CALIBRATION_PATCH_MM
+    assert calibration_pixels_per_mm(0.05) == pytest.approx(raised)
+    assert calibration_pixels_per_mm(raised) == pytest.approx(raised)
+    assert calibration_pixels_per_mm(3.0) == 3.0
+
+
+def test_tiny_pictures_calibrate_a_30_mm_patch_at_the_raised_scale() -> None:
+    """A 1 px picture on 20 mm paper no longer draws a 320 mm patch (#401)."""
+    from penpath.core.convert import _draw_capped
+
+    drawn: list[tuple[float, int]] = []
+
+    def draw_at(scale_ppm: float) -> Callable[[Image.Image], list[LineString]]:
+        def draw(image: Image.Image) -> list[LineString]:
+            drawn.append((scale_ppm, image.width))
+            return _parallel(2.0, image.width)  # dense: needs thinning
+
+        return draw
+
+    _draw_capped(Image.new("L", (1, 1), 0), draw_at(0.05), 0.6, 0.05, PEN, True, draw_at=draw_at)
+    patches = [entry for entry in drawn if entry[1] > 1]
+    assert patches, "the calibration patch was drawn"
+    raised = CALIBRATION_MIN_PX / CALIBRATION_PATCH_MM
+    assert {width for _, width in patches} == {CALIBRATION_MIN_PX}
+    assert all(scale == pytest.approx(raised) for scale, _ in patches)
+    assert drawn[-1] == (0.05, 1)  # the picture itself at its real scale

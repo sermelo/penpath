@@ -41,8 +41,7 @@ PATTERNS = ("flat", "noise", "gradient", "checker", "white", "black")
 @st.composite
 def pictures(draw: st.DrawFn) -> Image.Image:
     """A small picture in L, RGB or RGBA with one of :data:`PATTERNS`."""
-    # From 4 px: one-pixel-wide pictures have their own test below, and tiny ones
-    # make the coverage calibration very slow (#401).
+    # From 4 px: one-pixel-wide pictures have their own test below.
     width = draw(st.integers(4, 96))
     height = draw(st.integers(4, 96))
     mode = draw(st.sampled_from(["L", "RGB", "RGBA"]))
@@ -131,14 +130,7 @@ def test_every_style_draws_any_picture_inside_the_page_reproducibly_and_safely(
     assert problems == [], f"files in {folder}\n" + "\n".join(problems[:10])
 
 
-# patch_hatch takes about a minute on 1 x 1 px (#401): nightly only.
-_TINY_PFMS = [
-    pytest.param(pfm, marks=pytest.mark.slow) if pfm == "patch_hatch" else pfm
-    for pfm in list_pfms()
-]
-
-
-@pytest.mark.parametrize("pfm", _TINY_PFMS)
+@pytest.mark.parametrize("pfm", list_pfms())
 @pytest.mark.parametrize("size", [(1, 1), (1, 40), (40, 1)])
 def test_every_style_copes_with_a_one_pixel_wide_picture(
     pfm: str, size: tuple[int, int], tmp_path: Path

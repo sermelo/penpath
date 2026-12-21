@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
 CALIBRATION_PATCH_MM = 30.0
 """Side of the square test patch drawn during calibration."""
+CALIBRATION_MIN_PX = 16
+"""Smallest calibration patch side in pixels, so a style has room for its pattern."""
 
 _TOLERANCE = 0.02
 
@@ -112,6 +114,19 @@ def scale_darkness(image: Image.Image, scale: float) -> Image.Image:
     return Image.fromarray(np.clip(np.rint(scaled), 0, 255).astype(np.uint8))
 
 
+def calibration_pixels_per_mm(pixels_per_mm: float) -> float:
+    """Scale to calibrate at: the real one, raised so the patch is 16 px (#401).
+
+    Below 16 px per :data:`CALIBRATION_PATCH_MM` (a tiny picture on large
+    paper), a 16 px patch at the real scale covers far more paper than the
+    patch is meant to (320 mm at 0.05 px/mm) and a hatching style takes most
+    of a minute to draw it. Styles that are told the scale space their lines
+    in millimetres, so calibrating them at the raised scale finds the same
+    darkness scale on a 30 mm patch.
+    """
+    return max(pixels_per_mm, CALIBRATION_MIN_PX / CALIBRATION_PATCH_MM)
+
+
 def calibrate_darkness_scale(
     draw: Callable[[Image.Image], list[LineString]],
     max_coverage: float,
@@ -146,7 +161,7 @@ def calibrate_darkness_scale(
     """
     if max_coverage >= 1.0:
         return 1.0
-    side = max(16, round(CALIBRATION_PATCH_MM * pixels_per_mm))
+    side = max(CALIBRATION_MIN_PX, round(CALIBRATION_PATCH_MM * pixels_per_mm))
 
     def coverage_at(darkness: float) -> float:
         level = round(255.0 * (1.0 - darkness))
@@ -463,8 +478,10 @@ def _darkness_image(darkness: NDArray[np.float64]) -> Image.Image:
 
 
 __all__ = [
+    "CALIBRATION_MIN_PX",
     "CALIBRATION_PATCH_MM",
     "calibrate_darkness_scale",
+    "calibration_pixels_per_mm",
     "cap_coverage",
     "coverage_map",
     "measure_coverage",
