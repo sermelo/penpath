@@ -38,7 +38,8 @@ def _drawn(window: MainWindow, qtbot: QtBot, node_id: str) -> Path:
         session = window.session
         status = session.node(node_id).status if session is not None else "no session"
         message = window.statusBar().currentMessage()
-        raise AssertionError(f"{node_id} not drawn: status {status!r}, status bar {message!r}") from error
+        shown = f"{node_id} not drawn: status {status!r}, status bar {message!r}"
+        raise AssertionError(shown) from error
     svg = window.full_svg(node_id)
     assert svg is not None
     return svg
