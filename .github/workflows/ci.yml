@@ -345,6 +345,39 @@ jobs:
           "$bin/python$exe" -m pip install "${wheel}[vpype]"
           python scripts/smoke_test.py --penpath "$bin/penpath$exe" --python "$bin/python$exe" --isolated-path
 
+      - name: Install Qt's EGL library
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0
+
+      # The GUI as a user gets it (0.4.0): the wheel's `gui` extra, its fonts
+      # and icon, the whole walkthrough. Offscreen: the nightly gui-native job
+      # covers the real window systems.
+      - name: Walk through the GUI from the installed wheel
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/wheel venv ñ"
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="$venv/Scripts"; exe=".exe"; else bin="$venv/bin"; exe=""; fi
+          wheel="$(ls dist/penpath-*.whl)"
+          "$bin/python$exe" -m pip install "${wheel}[gui,vpype]"
+          "$bin/penpath$exe" gui --help > /dev/null
+          "$bin/python$exe" scripts/gui_native_check.py --installed --out gui-check
+
+      - name: Add the GUI report to the summary
+        if: always()
+        shell: bash
+        run: cat gui-check/report.md >> "$GITHUB_STEP_SUMMARY" || echo "no GUI report written" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the GUI screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installed-wheel-gui-${{ matrix.os }}
+          path: gui-check
+          retention-days: 7
+
   # The `ml` extra (#326): every model-backed command on Linux, Windows and
   # macOS (arm64; onnxruntime has no Intel macOS wheels). Main pushes and
   # manual runs only: the first run downloads about 420 MB. The models stay in

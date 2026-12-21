@@ -326,6 +326,20 @@ def test_installed_wheel_job_runs_penpath_from_a_clean_unactivated_venv() -> Non
     assert "uv run" not in command
 
 
+def test_installed_wheel_job_walks_through_the_gui() -> None:
+    """The wheel's gui extra is installed and the walkthrough checks it runs from the wheel."""
+    job = _ci_jobs()["installed-wheel"]
+
+    name = "Walk through the GUI from the installed wheel"
+    command = _run_command(job, name)
+    assert "[gui,vpype]" in command
+    assert "scripts/gui_native_check.py --installed" in command
+    assert "activate" not in command
+    assert "uv run" not in command
+    step = next(s for s in job["steps"] if s.get("name") == name)
+    assert step["env"]["QT_QPA_PLATFORM"] == "offscreen"
+
+
 def test_ml_job_runs_the_models_on_every_os_with_a_model_cache() -> None:
     """The ml job installs the extra, caches the platform cache folder and runs --ml."""
     job = _ci_jobs()["ml-models"]
@@ -483,8 +497,8 @@ def test_nightly_walks_through_the_gui_natively_on_windows_and_macos() -> None:
 def test_workflows_do_not_install_system_packages() -> None:
     """Dependencies come from wheels; apt steps broke on some runner images (#232).
 
-    Only the Linux GUI jobs (CI's GUI tests and the PR walkthrough, #398) may
-    install Qt's EGL library, in its own step.
+    Only the Linux GUI jobs (CI's GUI tests, the PR walkthrough, #398, and the
+    installed wheel's walkthrough) may install Qt's EGL library, in its own step.
     """
     for workflow in sorted(_WORKFLOWS_DIR.glob("*.yml")):
         data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
@@ -492,7 +506,8 @@ def test_workflows_do_not_install_system_packages() -> None:
             for step in job.get("steps", []):
                 if "apt-get" not in str(step.get("run", "")):
                     continue
-                allowed = name in ("gui", "gui-screens") and step.get("name") == _QT_APT_STEP
+                gui_job = name in ("gui", "gui-screens", "installed-wheel")
+                allowed = gui_job and step.get("name") == _QT_APT_STEP
                 assert allowed, f"{workflow.name} job {name} installs system packages with apt-get"
                 assert step.get("if") == "runner.os == 'Linux'"
 

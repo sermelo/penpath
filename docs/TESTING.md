@@ -293,6 +293,24 @@ run never hangs. The job uploads `report.md`, `report.json` and the screenshots
 as the artifact `gui-check-<os>-scale-<n>`, and puts the report in the job
 summary. It fails if a step fails or a message box appears.
 
+### The GUI from an installed wheel (every PR)
+
+CI's `installed-wheel` job builds the wheel, installs it with
+`pip install "penpath-*.whl[gui,vpype]"` into a clean, unactivated venv on
+Linux, Windows and macOS, and runs the same walkthrough offscreen from that
+venv:
+
+```bash
+QT_QPA_PLATFORM=offscreen "$venv/bin/python" scripts/gui_native_check.py --installed --out gui-check
+```
+
+`--installed` adds a first step that fails if penpath is imported from the
+checkout's `src/` instead of the wheel, or if the wheel's bundled fonts (Inter,
+Hanken Grotesk) or window icon don't load. So a GUI file missing from the
+wheel, or a `gui` extra that doesn't install, fails the PR. The report goes in
+the job summary; the screenshots are uploaded as `installed-wheel-gui-<os>`
+when the job fails.
+
 Look through the screenshots after GUI changes. They show what the steps
 can't check: clipped text, the wrong font (`fonts_bundled` in the report),
 and scaling. The runners' screens are 1024 x 768, so at scale 2 the window is
