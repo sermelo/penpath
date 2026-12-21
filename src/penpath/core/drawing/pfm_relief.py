@@ -292,7 +292,10 @@ class _Frame:
 
     def to_image(self, s: NDArray[np.float64], t: NDArray[np.float64]) -> NDArray[np.float64]:
         """Image ``(x, y)`` points of frame coordinates."""
-        return self.centre + np.outer(s, self.along) + np.outer(t, self.across)
+        points: NDArray[np.float64] = (
+            self.centre + np.outer(s, self.along) + np.outer(t, self.across)
+        )
+        return points
 
 
 def ridgelines(
