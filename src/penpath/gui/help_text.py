@@ -8,7 +8,7 @@ markup taken out (:func:`plain`).
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 
 HELP_FILE = Path(__file__).with_name("help_text.yaml")
+PICTURES = HELP_FILE.with_name("assets") / "help"
 COMMON = "common"
 """Group whose entries serve every group without its own."""
 FILTERS = "filter"
@@ -38,12 +39,16 @@ class HelpText:
         A clearer name for the setting (empty: made from the setting's name).
     args : Mapping[str, str]
         Filters only: what each value that can be typed does.
+    compare : Sequence[float | bool]
+        The two values shown in the setting's before/after picture (empty: no
+        picture). ``scripts/help_pictures.py`` draws it.
     """
 
     short: str
     more: str = ""
     label: str = ""
     args: Mapping[str, str] = field(default_factory=dict)
+    compare: Sequence[float | bool] = ()
 
 
 @cache
@@ -67,6 +72,11 @@ def filter_help(name: str) -> HelpText:
     return all_help()[FILTERS].get(name, HelpText(""))
 
 
+def picture_file(name: str) -> Path:
+    """Return where the before/after picture of a setting (``hatch.spacing``) is kept."""
+    return PICTURES / f"{name}.png"
+
+
 def term(name: str) -> HelpText:
     """Return the explanation of a word of the app (``Style``, ``Draft``...)."""
     return all_help()[TERMS][name]
@@ -78,4 +88,13 @@ def plain(docstring: str) -> str:
     return text.replace("``", "").replace("`", "").strip()
 
 
-__all__ = ["HELP_FILE", "HelpText", "all_help", "filter_help", "help_for", "plain", "term"]
+__all__ = [
+    "HELP_FILE",
+    "HelpText",
+    "all_help",
+    "filter_help",
+    "help_for",
+    "picture_file",
+    "plain",
+    "term",
+]

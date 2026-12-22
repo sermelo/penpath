@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
+    QHBoxLayout,
     QLabel,
     QScrollArea,
     QToolButton,
@@ -14,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from penpath.gui.help_text import TERMS, all_help
+from penpath.gui.help_text import TERMS, all_help, picture_file
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
 
 
@@ -27,6 +28,12 @@ def _text(text: str, *, muted: bool = False) -> QLabel:
     return label
 
 
+def _value(value: float | bool) -> str:
+    if isinstance(value, bool):
+        return "On" if value else "Off"
+    return f"{value:g}"
+
+
 class HelpPanel(QFrame):
     """A setting's explanation; hidden until its "?" is clicked, then open until closed.
 
@@ -36,9 +43,11 @@ class HelpPanel(QFrame):
         What the setting does, and how to use it.
     key : str
         The setting's name in project files (empty: not shown).
+    picture : str
+        Name of a before/after picture to show below (empty: none).
     """
 
-    def __init__(self, short: str, more: str = "", key: str = "") -> None:
+    def __init__(self, short: str, more: str = "", key: str = "", picture: str = "") -> None:
         super().__init__()
         self.setProperty("class", "help")
         self._rows = QVBoxLayout(self)
@@ -46,7 +55,30 @@ class HelpPanel(QFrame):
         self._rows.setSpacing(SPACING_XS)
         self.texts: list[QLabel] = []
         self.say(short, more, note=f"In project files: {key}" if key else "")
+        if picture:
+            self._add_picture(picture)
         self.setVisible(False)
+
+    def _add_picture(self, name: str) -> None:
+        """Show the same part of a photo drawn with a low and a high value."""
+        group, setting = name.split(".")
+        low, high = (_value(value) for value in all_help()[group][setting].compare)
+        pixmap = QPixmap(str(picture_file(name)))
+        pixmap.setDevicePixelRatio(2.0)  # sharp on high-resolution screens too
+        self.picture = QLabel()
+        self.picture.setPixmap(pixmap)
+        self.picture.setAccessibleName(f"The same drawing with {low} and with {high}")
+        captions = QHBoxLayout()
+        captions.setSpacing(0)
+        half = round(pixmap.deviceIndependentSize().width() / 2)
+        for text in (low, high):
+            label = _text(text, muted=True)
+            label.setFixedWidth(half)  # each under its own drawing
+            captions.addWidget(label)
+        captions.addStretch(1)
+        self._rows.addSpacing(SPACING_XS)
+        self._rows.addWidget(self.picture)
+        self._rows.addLayout(captions)
 
     def say(self, short: str, more: str = "", *, note: str = "") -> None:
         """Replace the explanation; ``note`` is small print that can be copied."""

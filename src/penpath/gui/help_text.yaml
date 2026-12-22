@@ -6,6 +6,7 @@
 #     short: ...      one sentence: what it does. Shown on hover and in the "?" panel
 #     more: ...       what changes in the drawing, when to raise or lower it, what it costs
 #
+#     compare: ...    optional: two values for a before/after picture (scripts/help_pictures.py)
 #     args:           filters only: the values you can type, with the usual one in brackets
 #
 # No code names, no markup. "common" is used by every group without its own entry.
@@ -384,6 +385,7 @@ contour:
     short: How big a detail has to be to get a line.
     more: Raise it for a few bold lines. Lower it for finer details such as eyelashes, with more lines.
   line_threshold:
+    compare: [0.003, 0.02]
     label: Contrast needed
     short: How clearly something must stand out in the photo to be drawn.
     more: Lower it if faint features are missing. Raise it if skin, sky or walls get stray lines.
@@ -460,6 +462,7 @@ edge_sketch:
     short: Raises the contrast in each part of the photo, so that light areas get strokes too.
     more: The drawing gets busier. Leave it off to keep light areas open.
   busy:
+    compare: [0, 0.7]
     label: Calm busy texture
     short: Draws fewer strokes on feathers, fur, leaves and stone.
     more: >-
@@ -482,6 +485,7 @@ flow_hatch:
       0 follows the shapes in the photo and 90 crosses them. A single 0 gives lines that only
       follow the shapes. Each extra number adds crossing lines to the darker areas.
   tone_gamma:
+    compare: [0.6, 2]
     label: Middle tones
     short: Makes the middle greys lighter or darker.
     more: Above 1 lightens them and saves ink. Below 1 darkens them. Black and white stay as they are.
@@ -490,6 +494,7 @@ flow_hatch:
     short: Evens out small changes of light and dark, over this many millimetres.
     more: Raise it if grain or texture makes the lines look nervous. Lower it for crisper detail.
   direction_blur:
+    compare: [0.5, 5]
     label: Smooth the flow
     short: How calmly the lines bend around the shapes.
     more: Raise it for long, sweeping lines that follow only the big shapes. Lower it to follow small ones such as hair.
@@ -533,6 +538,7 @@ flow_hatch:
 
 hatch:
   spacing:
+    compare: [0.6, 1.6]
     label: Space between lines
     short: The distance between parallel lines, in millimetres.
     more: Lower it for a darker drawing with more detail and a longer plot. Raise it for a light, quick one.
@@ -566,6 +572,7 @@ hatch:
     more: >-
       Leave it on: the pen travels much less between lines. The drawing looks the same.
   join_runs:
+    compare: [false, true]
     label: Join lines into a zigzag
     short: Joins neighbouring lines at their ends, so that the pen stays down.
     more: >-
@@ -691,6 +698,7 @@ pen_and_ink:
     short: Where the skin is, so that faces stay light instead of full of lines.
     more: Write "auto" to find skin by its colour. Leave it empty to draw skin like everything else.
   skin_share:
+    compare: [0.1, 0.6]
     label: Shading on skin
     short: How much of the skin, starting with the darkest part, gets lines.
     more: Raise it if faces look empty. Lower it if a shadow looks like a moustache or dirt.
@@ -1106,6 +1114,7 @@ squiggle:
 
 stipple:
   dot_density:
+    compare: [0.5, 2]
     label: Number of dots
     short: How many dots are drawn. 2 gives about twice as many as 1.
     more: More dots show more detail and tone. Each dot is a pen lift, so the plot takes longer too.
@@ -1118,6 +1127,7 @@ stipple:
     short: The size of the dots in black areas, in dots of the photo.
     more: Raise it for fewer, bigger dots, which plot faster. Lower it for many small ones and more detail.
   jitter:
+    compare: [0, 1]
     label: Random direction
     short: How much the direction of the dashes varies.
     more: 0 makes them all horizontal, and 1 turns them every way. Round dots do not change.
@@ -1147,6 +1157,7 @@ triangles:
     short: The largest number of corners penpath may use.
     more: Lower it if drawing takes too long. Raise it only if dark areas on a big page look too sparse.
   relax_iterations:
+    compare: [0, 10]
     label: Evenness
     short: How evenly the triangles are spread.
     more: Raise it for regular triangles. Lower it for rough, random ones, which are ready sooner.
@@ -1157,6 +1168,7 @@ triangles:
 
 tsp:
   point_spacing:
+    compare: [0.5, 1.4]
     label: Closest line
     short: How close together the line's points are in black areas, in millimetres.
     more: Lower it for darker shadows and more detail, with a longer line.
