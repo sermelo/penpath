@@ -24,7 +24,8 @@ python3 -m pip install "penpath[ml]"    # also cutout, erase, upscale, depth
 ```
 
 The `ml` commands download a model on first use (5 to 180 MB each) and run
-locally; the photo is never uploaded. Tell the user before a large download.
+locally; the photo is never uploaded. Tell the user before a large download:
+with `--no-download`, `cutout` stops instead when its model isn't there yet.
 
 ## Workflow
 
@@ -39,13 +40,15 @@ penpath info image photo.jpg
 Decide: what is the subject (person, animal, building, landscape, object)? Is
 the background busy? Is the photo small, blurry, grainy or flat? Landscape or
 portrait? Ask the user only for what you can't see and can't default: paper
-size, pen width and colours, and the machine if they want G-code. Without
+size, pen width and colours, and the machine if they want G-code or give a time
+limit (a 3D printer can take four times as long as a pen plotter). Without
 answers use A4 and the 0.3 mm black pen, and say so.
 
 ### 2. Prepare it, if it needs it
 
 A busy background is the most common reason a drawing is hard to read.
-Removing it helps more than any setting. Small, grainy or flat photos have
+Removing it helps more than any setting, and so does cropping: a subject that
+fills the page gets more detail. Small, grainy or flat photos have
 their own fixes. See [references/prepare.md](references/prepare.md).
 
 ### 3. Pick two or three styles
@@ -54,7 +57,7 @@ their own fixes. See [references/prepare.md](references/prepare.md).
 |---------|-----------|------|
 | Person, portrait | `pen_and_ink` with `-s skin=auto` | `flow_hatch`, `contour:portrait` |
 | Animal | `flow_hatch` | `pen_and_ink`, `contour:portrait`, `patch_hatch` |
-| Building, street | `sketch_lines` | `regions`, `hatch` |
+| Building, street | `regions` with `-s merge=20 -s scribble=false` | `sketch_lines`, `hatch` |
 | Landscape, soft tones | `stipple` | `flow_hatch`, `squiggle` |
 | Object, logo, simple shape | `contour` | `hatch`, `edge_sketch` |
 | "One single line" | `tsp` | `spiral_sawtooth` |
@@ -72,7 +75,8 @@ penpath compare photo.jpg -o all_styles.png
 
 Fix the seed so that a rerun gives the same drawing, and set the paper to
 match the photo's orientation (`--paper a4` is portrait, `--paper 297x210` is
-A4 landscape). An A4 page usually takes from 10 seconds to a minute or so.
+A4 landscape, `210x148` A5 landscape). An A4 page usually takes from 10 seconds
+to a minute or so.
 
 ```bash
 penpath convert photo.jpg -o drawing.svg --pfm flow_hatch --paper a4 -s seed=42
@@ -94,13 +98,18 @@ Change one thing at a time and preview again.
 |---------|-----|
 | Subject lost in the background | `penpath cutout`, or `-f soft_background:mask=any` |
 | Scribbles on a face | `--skin auto` (any tone style), `-s skin=auto` for `pen_and_ink` |
+| Face is empty, weak mouth or eyes | crop closer; `flow_hatch` with `--skin auto --skin-share 0.5 --skin-island 5` |
+| Shadow under the nose looks like a moustache | lower `skin_share` (`pen_and_ink`), or `flow_hatch` as above |
+| Pale lips | `-f channel_mix:filter=green` (darkens reds) |
+| Hatching spent on a dark background | cut the subject out: a plain dark background needs it too |
+| Part of the subject is missing | it is as light as what is round it: `-f channel_mix:filter=auto`, or `regions`; after a cut-out, check the cut-out |
 | Too dark, heavy | `--max-coverage 0.6`, or a wider `spacing` |
 | Too pale, flat photo | `--auto-levels-clip 0.5`, `-f curve:strength=0.5` |
 | Dark areas are one block | `-f shadows_highlights:shadows=0.6` |
 | Specks everywhere | `-f denoise` |
 | Blurred, no detail | `--upscale`, a finer pen, or larger paper |
 | Weak outlines in a line style | `-f "kernel:name=unsharp,sigma=2,mix=1.5"` |
-| Too long to plot | a sparser style, smaller paper or a wider pen |
+| Too long to plot | fewer lifts on a printer; a sparser style, smaller paper or a wider pen |
 
 Two or three rounds are normally enough. If a style still doesn't work, change
 the style instead of tuning it further.
@@ -116,10 +125,16 @@ Read `machine_cost.total`: `drawing_length_mm`, `num_lifts` and
 **Don't rank styles by the likeness scores**: a good outline drawing scores
 low because most of its page is blank.
 
-### 7. G-code, only when asked
+`evaluate` gives no plot time. For that, write G-code to a scratch file with a
+profile for the user's kind of machine and read the summary. The machine matters
+a lot: one drawing with 6300 lifts took 14 minutes on `servo`, 24 on `generic`
+and 100 on `marlin_pen`, because a 3D printer lifts slowly.
+
+### 7. G-code to hand over, only when asked
 
 It needs a machine profile. See [references/machine.md](references/machine.md)
-first: wrong bed or pen heights can damage a pen or a bed.
+first: wrong bed or pen heights can damage a pen or a bed. For a 3D printer use
+`marlin_pen`, not `generic`.
 
 ```bash
 penpath gcode drawing.svg --profile generic -o drawing.gcode
@@ -129,7 +144,7 @@ penpath preview drawing.gcode -o drawing_gcode.png
 ### 8. Report
 
 Show the preview image and give: the style and why, the paper and pen, the line
-length and pen lifts, the estimated plot time (printed by `penpath gcode`), the
+length and pen lifts, the estimated plot time and for which machine, the
 pens to load in order when there is more than one, where the SVG is, and the
 exact command that made it. Offer one alternative, not a list.
 

@@ -14,9 +14,12 @@ penpath info profiles
 |---------|---------|
 | `marlin_pen` | Marlin 3D printer with a pen holder: Z lift, a pause to set each pen |
 | `servo` | Pen plotter with a servo or solenoid lift |
-| `generic` | Plain plotter that lifts the pen with Z; also good for tests |
+| `generic` | Plain plotter that lifts the pen with Z, and time estimates. **Not for a 3D printer**: it homes and draws at Z0 with no pause to fit the first pen |
 | `aquila` | One measured Voxelab Aquila; an example, not a general profile |
 | `laser_grbl` | GRBL diode laser, untested on hardware. Read penpath's `docs/LASER.md` with the user first |
+
+"A Marlin plotter" can mean either of the first two: ask whether Z or a servo
+lifts the pen.
 
 Apart from the user's own profiles, these are templates. Copy one, then edit
 the copy with the user's measured bed, offset and heights:
@@ -39,7 +42,9 @@ penpath preview plot.gcode -o plot_gcode.png
 - Look at the preview: the page must be inside the bed, with nothing cut off.
 - Read the summary on stderr: placement in mm, pen lifts and estimated time.
 - **"fitted with scale ..." means that the drawing was shrunk** because it was
-  larger than the reachable area. Tell the user, or draw it again with a smaller
+  larger than the reachable area. The `marlin_pen` template reaches 200 x 200
+  mm: an A4 drawing doesn't fit, nor does `--frame` round an A5 landscape page.
+  Tell the user, or draw it again with a smaller
   `--paper`, which keeps the line spacing right for the pen.
 - `--place center` or `--at X,Y` places the page on the bed.
 - `--frame --frame-pause` draws the page's outline first and pauses, so the user

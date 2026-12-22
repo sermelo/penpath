@@ -20,9 +20,14 @@ penpath convert photo.jpg -o own.svg --palette "red=0.4,#E4002B;blue=0.4,#1B4C9E
 
 - Colours are mixed like printed inks: up to two colour pens plus black. For
   flat artwork, `--palette-split nearest` gives each area one pen.
+- **Read the stroke count of each layer** that `convert` prints. A pen with 0
+  strokes, or leaves drawn in black, means that the pen's colour is too far from
+  the photo's: natural leaves are olive, and a bright green pen may never be
+  used. Choose a pen nearer to the real colour, if the user has one.
 - Dull photo: `--saturation 1.5`, or `--palette-adapt`.
 - Paper that shows as ink, or pale colours that vanish: `--background-threshold`
   (higher masks more), or `--no-background`.
+- `palette-match` shares overlap, so they add up to more than 100 %.
 - The hatching styles suit colour best. Cut the subject out first.
 
 ## One pen plus an accent
@@ -41,5 +46,5 @@ extra, or give a mask with `--background-subject PATH`).
 
 ## Before you hand it over
 
-Preview the SVG: the image shows every pen's colour. `penpath gcode` prints the
+Preview the SVG: the image shows every pen's colour. A G-code preview is black. `penpath gcode` prints the
 number of layers. Tell the user which pens to load, in what order.

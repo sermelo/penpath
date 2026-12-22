@@ -5,11 +5,12 @@ look, so start without `-s`. `penpath info pfm NAME` lists every setting.
 
 Line length, pen lifts and plot time are for one A4 photo of an owl with a
 0.3 mm pen on the `generic` profile (50 mm/s). Use them to compare styles: a
-darker photo takes longer, and so does a 3D printer, which lifts the pen slowly.
+darker photo takes longer, and a 3D printer takes 2 to 4 times as long, most of
+all with many lifts.
 
 | Style | Good for | Line, lifts, plot time | Presets | Worth changing |
 |-------|----------|---------------|---------|----------------|
-| `pen_and_ink` | People and animals with a clear subject, best cut out | 33 m, 3800, 18 min | `bold` | `skin=auto`, `shares=0.38,0.16,0.04`, `busy=0.25` |
+| `pen_and_ink` | People and animals with a clear subject, best cut out | 33 m, 3800, 18 min | `bold` | `skin=auto`, `skin_share` for more or less face shading, `busy=0.25` |
 | `flow_hatch` | Faces, fur, folds | 133 m, 6600, 57 min | `single` (no crossing lines) | `spacing=0.6` finer |
 | `sketch_lines` (default) | Buildings, strong light | 153 m, 1300, 54 min | `default` | `line_density=0.5` lighter, `bridge_contrast=0.3` |
 | `hatch` | Architecture, graphic images | 146 m, 7400, 63 min | | `join_runs=true` fewer lifts, `auto_thresholds=true` |
@@ -49,6 +50,8 @@ penpath info pens
 - `--pen` takes a preset (`fine` 0.3 mm, `medium` 0.5, `bold` 0.8) or
   `WIDTH[,COLOUR]`. Give the real pen's width: the hatching styles work out
   their spacing from it, so the preview matches the plot.
+- Smaller paper is drawn from a smaller copy of the photo. `--no-downscale` uses
+  every pixel; it is slower.
 - Detail depends on paper size divided by pen width. A 0.8 mm pen on A6 can't
   show a face; use a finer pen or larger paper.
 
