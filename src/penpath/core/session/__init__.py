@@ -86,6 +86,7 @@ from penpath.core.session.tree import (
 )
 from penpath.core.session.variants import (
     DEFAULT_CAP,
+    FRAME_KEY,
     PFM_KEY,
     Step,
     Variant,
@@ -108,6 +109,7 @@ from penpath.core.session.variants import (
 __all__ = [
     "ABSENT",
     "DEFAULT_CAP",
+    "FRAME_KEY",
     "NODE_STATUSES",
     "PFM_KEY",
     "STEP_KINDS",

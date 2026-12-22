@@ -2,7 +2,7 @@
 
 Runs the GUI offscreen on the public-domain owl photo (docs/images/sources),
 builds a small session (a flow_hatch step and a group of three spacings), and
-saves PNGs of the main window, a text being placed, the style gallery, the variations dialog, the
+saves PNGs of the main window, a text being placed, a frame, the style gallery, the variations dialog, the
 compare view and the export dialog into docs/images/gui/.
 
 Needs the ``gui`` and ``vpype`` extras. Run from the repository root::
@@ -37,7 +37,7 @@ def main() -> int:
 
     from PIL import Image
     from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication, QWidget
+    from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
 
     from penpath.core.session import Vary, create_session, save_session, with_values
     from penpath.gui.app import application
@@ -124,6 +124,18 @@ def main() -> int:
     wait(lambda: window._shown == ("draft", True))
     window.canvas.fit()
     shot(window, "text")
+    window.inspector.discard()
+
+    window.inspector.edit_many({"frame": "notched"})
+    window.inspector.edit_many({"frame.lines": 3, "frame.size_mm": 14.0})
+    window.inspector.tabs.setCurrentIndex(window.inspector.TABS.index("Page"))
+    wait(lambda: window._shown == ("draft", True))
+    window.canvas.fit()
+    settle()
+    page = window.inspector.tabs.currentWidget()
+    assert isinstance(page, QScrollArea)
+    page.ensureWidgetVisible(window.inspector.forms["frame"])
+    shot(window, "frame")
     window.inspector.discard()
     window.inspector.tabs.setCurrentIndex(0)
 
