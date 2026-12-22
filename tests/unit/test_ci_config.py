@@ -586,8 +586,8 @@ def test_nightly_walks_through_the_gui_natively_on_windows_and_macos() -> None:
 def test_workflows_do_not_install_system_packages() -> None:
     """Dependencies come from wheels; apt steps broke on some runner images (#232).
 
-    Only the Linux GUI jobs (CI's GUI tests, the PR walkthrough, #398, and the
-    installed wheel's walkthrough) may install Qt's EGL library, in its own step.
+    Only the Linux GUI jobs (CI's GUI tests, the PR walkthrough, #398, the
+    installed wheel's walkthrough and the app build, #354) may install Qt's EGL library, in its own step.
     """
     for workflow in sorted(_WORKFLOWS_DIR.glob("*.yml")):
         data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
@@ -595,7 +595,9 @@ def test_workflows_do_not_install_system_packages() -> None:
             for step in job.get("steps", []):
                 if "apt-get" not in str(step.get("run", "")):
                     continue
-                gui_job = name in ("gui", "gui-screens", "installed-wheel")
+                gui_job = name in ("gui", "gui-screens", "installed-wheel") or (
+                    (workflow.name, name) == ("apps.yml", "build")
+                )
                 allowed = gui_job and step.get("name") == _QT_APT_STEP
                 assert allowed, f"{workflow.name} job {name} installs system packages with apt-get"
                 assert step.get("if") == "runner.os == 'Linux'"
@@ -786,3 +788,18 @@ def test_nightly_mutation_tests_the_changed_modules_with_a_budget() -> None:
     upload = _step(job, "Upload the report")
     assert upload["if"] == "always()"
     assert upload["with"]["path"] == "mutation-report"
+
+
+def test_apps_are_tried_before_they_are_released() -> None:
+    """The standalone apps draw something, unpacked and packed, before a release gets them."""
+    workflow = yaml.safe_load((_WORKFLOWS_DIR / "apps.yml").read_text(encoding="utf-8"))
+    build, release = workflow["jobs"]["build"], workflow["jobs"]["release"]
+    assert "smoke_test.py" in _run_command(build, "Smoke test the command line")
+    assert "--self-test" in _run_command(build, "Draw a photo in the window")
+    assert "--self-test" in _run_command(build, "Try the packed app")
+    assert release["needs"] == "build" and "tag" in release["if"]
+    # Only the job that uploads may write to the repository.
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "permissions" not in build
+    for file in ("app.py", "penpath.spec", "windows.iss", "appimage.sh"):
+        assert (_REPO_ROOT / "packaging" / file).is_file()

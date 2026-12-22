@@ -259,6 +259,10 @@ dev = [
     "types-shapely>=2.2.0.20261117",
     "types-PyYAML>=6.0.12",
 ]
+# Builds the standalone apps (packaging/penpath.spec, .github/workflows/apps.yml).
+apps = [
+    "pyinstaller>=6.11,<7",
+]
 
 [tool.mutmut]
 # Nightly mutation testing (#399): scripts/mutation_nightly.py adds

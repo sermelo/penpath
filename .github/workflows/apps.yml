@@ -1,0 +1,147 @@
+name: Apps
+
+# Standalone apps for people without Python (#354): built on a release tag and
+# attached to the GitHub Release, or by hand / on PRs that touch the recipe,
+# where they are only kept as artifacts of the run.
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/apps.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: App (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu runner: an AppImage needs the glibc it was built with.
+          - {name: Linux, os: ubuntu-22.04, program: dist/penpath/penpath, cli: dist/penpath/penpath}
+          - {name: Windows, os: windows-latest, program: dist/penpath/penpath.exe, cli: dist/penpath/penpath-cli.exe}
+          - {name: macOS, os: macos-latest, program: dist/penpath.app/Contents/MacOS/penpath, cli: dist/penpath.app/Contents/MacOS/penpath}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install Qt's EGL library
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0
+
+      - name: Install penpath and PyInstaller
+        run: uv sync --frozen --no-editable --extra gui --extra ml --group apps
+
+      - name: Build the app
+        run: uv run --no-sync pyinstaller --noconfirm --workpath build packaging/penpath.spec
+
+      # The app must work without this machine's Python and vpype.
+      - name: Smoke test the command line
+        run: uv run --no-sync python scripts/smoke_test.py --penpath "$PWD/${{ matrix.cli }}" --isolated-path --ml
+
+      - name: Draw a photo in the window
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          out="$RUNNER_TEMP/self test ñ"
+          mkdir -p "$out"
+          "${{ matrix.program }}" --self-test tests/fixtures/images/reference/circle.png "$out"
+          ls -l "$out"
+
+      - name: Pack
+        run: |
+          version="$(uv run --no-sync python -c "import penpath; print(penpath.__version__)")"
+          case "$RUNNER_OS" in
+            Linux) packaging/appimage.sh "$version" ;;
+            macOS)
+              mkdir build/dmg
+              cp -R dist/penpath.app build/dmg/
+              ln -s /Applications build/dmg/Applications
+              hdiutil create -volname penpath -srcfolder build/dmg -format UDZO "dist/penpath-$version-macos-arm64.dmg"
+              ;;
+            Windows)
+              choco install innosetup --no-progress -y
+              MSYS2_ARG_CONV_EXCL="*" "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/DVersion=$version" packaging/windows.iss
+              ;;
+          esac
+          du -sm dist/*
+
+      - name: Try the packed app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          out="$RUNNER_TEMP/packed"
+          mkdir -p "$out"
+          case "$RUNNER_OS" in
+            Linux) app=(dist/*.AppImage --appimage-extract-and-run) ;;
+            macOS)
+              hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/dmg"
+              app=("$RUNNER_TEMP/dmg/penpath.app/Contents/MacOS/penpath")
+              ;;
+            Windows)
+              MSYS2_ARG_CONV_EXCL="*" dist/*-setup.exe /VERYSILENT /SUPPRESSMSGBOXES "/DIR=$(cygpath -w "$RUNNER_TEMP/installed")"
+              app=("$RUNNER_TEMP/installed/penpath.exe")
+              ;;
+          esac
+          "${app[@]}" --self-test tests/fixtures/images/reference/circle.png "$out"
+          ls -l "$out"
+
+      - name: Keep the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.name }}
+          path: |
+            dist/*.AppImage
+            dist/*.dmg
+            dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Attach to the GitHub Release
+    needs: build
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the apps
+        uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          merge-multiple: true
+
+      - name: Upload them
+        run: |
+          sha256sum penpath-* | tee SHA256SUMS.txt
+          # The release is written by hand after the tag; make a draft if it isn't there yet.
+          gh release view "$GITHUB_REF_NAME" > /dev/null || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" penpath-* SHA256SUMS.txt --clobber

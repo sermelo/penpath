@@ -102,6 +102,10 @@ Copy-Item -Recurse -Force penpath\skills\penpath "$HOME\.claude\skills"
 
 ### In the desktop app
 
+Without Python: download the app for Windows, macOS or Linux from the
+[Releases page](https://github.com/sermelo/penpath/releases) (from version
+0.5.0; [how to open it](docs/GUI.md#download-the-app)). Or with pip:
+
 ```bash
 pip install "penpath[gui]"
 penpath gui photo.jpg

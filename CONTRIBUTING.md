@@ -37,6 +37,22 @@ user notices. The full rules (code style, docstrings, typing, tests,
 tolerances) are in [AGENTS.md](AGENTS.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)
 and [docs/TESTING.md](docs/TESTING.md).
 
+## Downloadable apps
+
+`.github/workflows/apps.yml` builds the Windows, macOS and Linux apps with
+PyInstaller (`packaging/penpath.spec`), runs the smoke test and a drawing in
+the GUI with each one, and on a `v*` tag attaches them to the GitHub Release.
+Start it by hand from the Actions tab to try a build. Locally:
+
+```bash
+uv sync --extra gui --extra ml --group apps
+uv run pyinstaller --noconfirm --workpath build packaging/penpath.spec
+dist/penpath/penpath --self-test docs/images/sources/owl.jpg /tmp
+```
+
+A library that loads files or modules by name may work with pip and fail in
+the app: add it to the recipe.
+
 ## Dependency updates
 
 Dependabot (`.github/dependabot.yml`) checks every Monday for new

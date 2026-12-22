@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import sysconfig
 import tempfile
 from pathlib import Path
@@ -37,6 +38,28 @@ if TYPE_CHECKING:
 SVG_UNITS_PER_MM = SVG_DPI / MM_PER_INCH
 
 
+RUN_VPYPE = "--run-vpype"
+"""First argument that makes the standalone app act as the ``vpype`` command."""
+
+
+def _app_command() -> str:
+    """Return the standalone app's program that has text output.
+
+    A windowed program on Windows has none, so the app brings a console one,
+    ``penpath-cli.exe``, next to it.
+    """
+    app = Path(sys.executable)
+    console = app.with_name("penpath-cli.exe")
+    return str(console if os.name == "nt" and console.is_file() else app)
+
+
+def _command(vpype_path: str) -> list[str]:
+    """Return how to start vpype: the program, or the standalone app calling itself."""
+    if getattr(sys, "frozen", False) and vpype_path == _app_command():
+        return [vpype_path, RUN_VPYPE]
+    return [vpype_path]
+
+
 def resolve_vpype_path(vpype_path: str = "vpype") -> str:
     r"""Resolve the vpype executable, falling back to the interpreter's scripts dir.
 
@@ -58,6 +81,8 @@ def resolve_vpype_path(vpype_path: str = "vpype") -> str:
     """
     if vpype_path != "vpype":
         return vpype_path
+    if getattr(sys, "frozen", False):  # the standalone app brings its own vpype
+        return _app_command()
     found = shutil.which("vpype")
     if found:
         return found
@@ -136,7 +161,11 @@ def _run_cancellable(cmd: list[str]) -> bytes:
     Cancelled
         If the conversion is cancelled while the command runs.
     """
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+    # On Windows, no console window may flash up when the desktop app calls vpype.
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    with subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags
+    ) as proc:
         while True:
             try:
                 stdout, stderr = proc.communicate(timeout=_POLL_SECONDS)
@@ -171,7 +200,7 @@ def _optimise_one_pen(
         script_path.write_text(script_content, encoding="utf-8")
 
         cmd = [
-            vpype_path,
+            *_command(vpype_path),
             "-s",
             "0",
             "script",
