@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - GUI text placement (#331): while the Inspector's Text tab is open, each text shows on the drawing in a box to drag, resize and turn (Shift: 15° steps; arrow keys: 1 mm, 10 mm with Shift). The result is written to the text's `position`, `size_mm` and `rotation_deg`, so the project file and the CLI draw the same. The font drop-down shows a sample of each font. Headless: `text_anchor_mm` and `layout_text` in `penpath.core.text`, `Drawing.ink_box_mm()`.
+- Decorative frames (#319): `penpath convert --frame STYLE[:key=value,...]` (project `frame:`) draws a frame round the picture: `plain`, `rounded`, `cut`, `notched`, `oval`, `arch`, `band`, `corners` or `sketch`, with any number of lines, `gap`, `size`, `margin`, `padding` and `around=picture|page`; `--frame-pen` gives it its own pen and layer. The picture is made smaller to fit inside, `oval` and `arch` clip it, and a caption with `--text-knockout` can sit in the frame's line. Without `--frame` nothing changes.
 
 ## [0.4.0] - 2026-12-21
 

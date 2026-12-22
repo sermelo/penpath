@@ -188,6 +188,12 @@ penpath convert photo.jpg -o none.svg --paper 190x190 --fit none --dpi 300
 penpath convert photo.jpg -o margin.svg --paper 190x190 --margin 5
 penpath convert photo.jpg -o sides.svg --paper 190x190 --margin 20,5,20,5
 
+# Finish it with a frame: corner styles, an oval, a hatched band, hand-drawn lines
+penpath convert photo.jpg -o framed.svg --frame rounded:lines=2,gap=2
+penpath convert photo.jpg -o oval.svg --frame oval --frame-pen "0.5,#B01020"
+# A caption sitting in the frame's line
+penpath convert photo.jpg -o titled.svg --frame plain:lines=2 --text "Hello" --text-size 8 --text-at center,bottom --text-inset 0 --text-knockout 2
+
 # Skip vpype (faster, less optimized)
 penpath convert photo.jpg --no-vpype
 
