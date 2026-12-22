@@ -494,7 +494,10 @@ def _notes(facts: PhotoFacts, *, models: bool) -> list[str]:
     if facts.dark >= _DARK_SHARE:
         notes.append("The photo is dark: each command opens the shadows first.")
     if facts.colour >= _COLOURFUL:
-        notes.append("The photo is colourful: try adding --palette stabilo_88 for coloured pens.")
+        notes.append(
+            "The photo is colourful: try adding --palette stabilo_88 for coloured pens "
+            "(slower, flow_hatch most of all)."
+        )
     return notes
 
 
