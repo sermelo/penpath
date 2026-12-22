@@ -51,6 +51,8 @@ class FieldSpec:
         model's docstring without its markup.
     details : str
         The rest of the "?" panel: when to change it and what it costs.
+    picture : str
+        Name of its before/after picture, such as ``hatch.spacing`` (empty: none).
     minimum, maximum : float | None
         Limits from the model's constraints (``None`` = open).
     choices : tuple[object, ...]
@@ -70,6 +72,7 @@ class FieldSpec:
     kind: FieldKind
     help: str = ""
     details: str = ""
+    picture: str = ""
     minimum: float | None = None
     maximum: float | None = None
     choices: tuple[object, ...] = ()
@@ -184,6 +187,7 @@ def spec_for(
     label: str = "",
     help_text: str = "",
     details: str = "",
+    picture: str = "",
     advanced: bool = False,
 ) -> FieldSpec | None:
     """Return the spec for one model field, or ``None`` if no form editor fits it.
@@ -201,6 +205,7 @@ def spec_for(
             kind=kind,
             help=help_text,
             details=details,
+            picture=picture,
             advanced=advanced,
             **extra,
         )
@@ -271,7 +276,8 @@ def model_specs(
             advanced = index >= basic
         else:
             advanced = name not in basic
-        text = help_for(group or prefix.split(".", 1)[0], name)
+        topic = group or prefix.split(".", 1)[0]
+        text = help_for(topic, name)
         spec = spec_for(
             f"{prefix}.{name}" if prefix else name,
             info.annotation,
@@ -279,6 +285,7 @@ def model_specs(
             label=text.label if text else "",
             help_text=text.short if text else plain(helps.get(name, info.description or "")),
             details=text.more if text else "",
+            picture=f"{topic}.{name}" if text and text.compare else "",
             advanced=advanced,
         )
         if spec is not None:

@@ -21,4 +21,7 @@ and [tests/fixtures/images/colour/README.md](../../../tests/fixtures/images/colo
 
 | `olive_tree.jpg` | Several-centuries-old olive tree at the Esporão estate, Reguengos de Monsaraz; used for the `hue` filter test and gallery | 960x684 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Olive_tree.jpg) | Public domain | João Correia |
 
+The app's help (`src/penpath/gui/assets/help/`, made by `scripts/help_pictures.py`)
+shows drawings of `owl.jpg`, `cat.jpg` and `girl_with_a_pearl_earring.jpg`.
+
 CC0 and public-domain works need no attribution; the authors are named anyway.

@@ -134,7 +134,8 @@ button, and its tab gets a dot. Rarely used settings are folded under
 **Not sure what a setting does?** Click the **?** beside it, or press F1 in its
 field. An explanation opens below: what the setting changes, when to raise or
 lower it, and what it costs. It stays open while you try values; click the **?**
-again to close it. Hovering shows the short version. The last line is the
+again to close it. Eleven settings that are hard to describe also show the same
+drawing with a low and a high value. Hovering shows the short version. The last line is the
 setting's name in project files, which the search box also finds. Under the
 filter list on the *Image* tab, the **?** explains the selected filter and the
 values you can type; hover a name in its *Add* menu for a short version. *Help > Words
@@ -366,3 +367,7 @@ with its own temporary settings. To update them:
 ```bash
 QT_QPA_PLATFORM=offscreen python scripts/gui_screenshots.py
 ```
+
+The before/after pictures inside the app's help come from
+`scripts/help_pictures.py`, with the values given in
+`src/penpath/gui/help_text.yaml`.

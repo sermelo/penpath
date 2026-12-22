@@ -16,7 +16,7 @@ from penpath.core.models import Frame, ImageRef, Paper, Pen, TextItem
 from penpath.gui.fields import FieldSpec, model_specs
 from penpath.gui.form import Form
 from penpath.gui.help_panel import WordsDialog
-from penpath.gui.help_text import COMMON, FILTERS, TERMS, all_help, help_for, plain
+from penpath.gui.help_text import COMMON, FILTERS, PICTURES, TERMS, all_help, help_for, plain
 from penpath.gui.inspector import FRAME_BASIC, IMAGE_BASIC, STYLE_BASIC, TEXT_BASIC, FilterChain
 
 IMAGE_SKIPPED = ("path", "filters", "points", "dpi")
@@ -66,6 +66,22 @@ def test_every_filter_and_its_values_are_explained() -> None:
     for name, text in texts.items():
         parameters = {renamed.get(p, p) for p in inspect.signature(get_filter(name)).parameters}
         assert parameters - hidden - advanced == set(text.args), name
+
+
+def test_every_picture_is_drawn_and_shown(qtbot: QtBot) -> None:
+    compared = {
+        f"{group}.{name}"
+        for group, entries in all_help().items()
+        for name, text in entries.items()
+        if text.compare
+    }
+    assert compared == {path.stem for path in PICTURES.glob("*.png")}  # none missing, none left
+    form = Form(model_specs(get_pfm("hatch")[1], "pfm.settings", group="hatch"))
+    qtbot.addWidget(form)
+    panel = form.rows["pfm.settings.join_runs"].panel
+    assert not panel.picture.pixmap().isNull()
+    assert panel.picture.accessibleName() == "The same drawing with Off and with On"
+    assert not hasattr(form.rows["pfm.settings.jitter"].panel, "picture")
 
 
 def test_every_text_belongs_to_a_setting() -> None:

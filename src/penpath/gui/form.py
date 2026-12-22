@@ -456,7 +456,7 @@ class FieldRow:
         grid.addWidget(self.editor, 2 * row, 1)
         grid.addWidget(self.reset, 2 * row, 2)
         grid.addWidget(self.vary, 2 * row, 3)
-        self.panel = HelpPanel(spec.help, spec.details, spec.key)
+        self.panel = HelpPanel(spec.help, spec.details, spec.key, spec.picture)
         self.help = HelpButton(spec.label, self.panel, self.editor, palette)
         grid.addWidget(self.help, 2 * row, 4)
         grid.addWidget(self.panel, 2 * row + 1, 0, 1, 5)
