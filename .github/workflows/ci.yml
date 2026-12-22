@@ -463,7 +463,7 @@ jobs:
       - name: Install penpath with every extra
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install ".[ml,gui]" pytest pytest-cov hypothesis
+          .venv/bin/python -m pip install ".[ml,gui]" pytest pytest-cov hypothesis uv
 
       - name: Run unit tests
         run: .venv/bin/python -m pytest tests/unit -vs -m 'not slow'
