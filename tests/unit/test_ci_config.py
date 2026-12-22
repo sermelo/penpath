@@ -193,7 +193,7 @@ def _pytest_targets(command: str) -> list[str]:
     for token in tokens[index:]:
         if skip_next:
             skip_next = False
-        elif token in {"-m", "-n"}:
+        elif token in {"-m", "-n", "--dist"}:
             skip_next = True
         elif not token.startswith("-"):
             targets.append(token)
@@ -274,7 +274,9 @@ def test_a_new_push_cancels_only_the_pull_requests_old_run() -> None:
 
 
 def test_every_test_step_runs_in_parallel() -> None:
-    """All pytest runs use every core (#430)."""
+    """All pytest runs use every core (#430); the slow gates, with time limits, run alone."""
+    env = _ci_workflow()["env"]
+    assert env["OMP_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == "1"
     commands = [
         str(step["run"])
         for job in _ci_jobs().values()
@@ -282,7 +284,8 @@ def test_every_test_step_runs_in_parallel() -> None:
         if re.search(r"(run|-m) pytest ", str(step.get("run", "")))
     ]
     assert len(commands) >= 9
-    assert all("-n auto" in command for command in commands)
+    serial = [c for c in commands if "-n auto --dist worksteal" not in c]
+    assert serial == ["uv run pytest -v -m 'slow'"]
 
 
 def test_documentation_only_changes_skip_no_required_check() -> None:

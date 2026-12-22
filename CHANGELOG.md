@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Closing the window waits for the plot numbers and likeness scores being measured. They could still have a cached drawing open, and Windows can't delete or move an open file (also the cause of a test that failed at random on Windows).
+- A step that is run again because its photo changed could finish without its drawing ever being queued, and a very quick image step could lose its result.
 - The docs said the `ml` extra can't be installed on Intel Macs. It can: pip picks onnxruntime 1.23.2, the last version with Intel wheels.
 
 ## [0.4.0] - 2026-12-21

@@ -388,7 +388,24 @@ def test_one_background_task_at_a_time(window: MainWindow, qtbot: QtBot) -> None
     _finish(qtbot, first)
 
 
-def test_stale_steps_run_again_when_shown(qtbot: QtBot, tmp_path: Path) -> None:
+@pytest.mark.parametrize("instant", [False, True], ids=["thread", "instant"])
+def test_stale_steps_run_again_when_shown(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, instant: bool
+) -> None:
+    """The step runs once and its drawing follows, also when it ends before start returns."""
+    runs: list[str] = []
+    start = BackgroundTask.start
+
+    def counted(task: BackgroundTask) -> None:
+        runs.append(task.name)
+        assert len(runs) < 5, "the step runs again and again"
+        if instant:
+            task.running = True
+            task._run()
+        else:
+            start(task)
+
+    monkeypatch.setattr(BackgroundTask, "start", counted)
     folder = tmp_path / "s.penpath"
     session = create_session(folder, CIRCLE)
     turned = session.root.draft()
@@ -413,3 +430,4 @@ def test_stale_steps_run_again_when_shown(qtbot: QtBot, tmp_path: Path) -> None:
     assert win.session.node(draw_id).draft().image.path == node.draft().image.path
     assert win.queue is not None
     qtbot.waitUntil(lambda: win.full_svg(draw_id) is not None, timeout=120_000)
+    assert len(runs) == 1
