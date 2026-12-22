@@ -145,6 +145,25 @@ Inspector > Image:
 
 ### 3. Pick a style
 
+**Not sure where to start?** *View > Suggest styles...* (Ctrl+Shift+G, or
+**Suggest styles** in the toolbar) looks at the photo and shows five ways to draw
+it, best first, each with a quick preview and the reason it suits the photo. It
+is [`penpath suggest`](CLI.md#penpath-suggest--five-ways-to-draw-a-photo) in the
+window. The previews take about a minute and are drawn on smaller paper, so
+their lines look coarser than the real drawing.
+
+- **Use** adds that drawing as a step. The window stays on the step you opened it
+  on, so using another one makes a second branch.
+- Tick several and press **Try in parallel** to compare them (see step 5).
+
+A suggestion sets the style and all the image settings it needs: removing the
+background, noise, dark or flat tones. Filters you had set are replaced; your page,
+pens, texts and frame stay. To find the subject it needs the two cut-out models, and
+offers to download them the first time (about 355 MB). If you say no, the
+suggestions are more general.
+
+![Five suggestions for the owl photo](images/gui/suggestions.png)
+
 *View > Style gallery* (Ctrl+G) draws every style and preset on your picture
 as quick drafts, starting with the cards in view. Search by name or
 description, or filter by family (lines and outlines, hatching, dots and
@@ -364,6 +383,7 @@ On macOS, Ctrl is ⌘ (Command).
 | Ctrl+0 | Fit the picture in the window |
 | Ctrl+1 | Actual size (100 %) |
 | Ctrl+G | Style gallery |
+| Ctrl+Shift+G | Suggest styles |
 | Ctrl+K | Compare |
 | F1 | Explain the setting you are in (again: close) |
 

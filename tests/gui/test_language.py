@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 from pytestqt.qtbot import QtBot
 
 from penpath.core.drawing.registry import get_pfm, get_pfm_description, list_pfms
+from penpath.core.suggest import RULES, PhotoFacts, advise
 from penpath.gui import language
 from penpath.gui.app import set_language
 from penpath.gui.compare import BatchExportDialog, CompareView
@@ -36,10 +38,25 @@ from penpath.gui.help_panel import WordsDialog
 from penpath.gui.help_text import HELP_FILE, all_help, load_help
 from penpath.gui.main_window import MainWindow
 from penpath.gui.mask_editor import MaskEditor
+from penpath.gui.suggestions import SuggestDialog
 from penpath.gui.variations import VariationsDialog
 
 GUI = HELP_FILE.parent
 TRANSLATIONS = [code for code in language.LANGUAGES if code != language.ENGLISH]
+FACTS = PhotoFacts(
+    width=300,
+    height=200,
+    noise=0.5,
+    tone_range=0.3,
+    dark=0.2,
+    colour=60.0,
+    flat_colour=0.1,
+    edges=0.08,
+    straight=0.05,
+    upright=0.2,
+    skin=0.0,
+    subject=0.4,
+)
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
@@ -81,6 +98,10 @@ def test_translated_help_gives_the_same_values(code: str) -> None:
 def _translatable() -> set[str]:
     """Collect the English texts passed to ``tr``, ``trn`` and ``mark`` in the app's code."""
     texts = {get_pfm_description(name) for name in list_pfms()}
+    for ink in (0.0, 0.5):  # with the background kept, and cut away
+        texts |= {
+            s.reason for rule in RULES.values() for s in rule(replace(FACTS, background_ink=ink))
+        }
     for path in sorted(Path(GUI).glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             name = getattr(node.func, "id", "") if isinstance(node, ast.Call) else ""
@@ -216,6 +237,11 @@ def test_no_english_left_in_the_windows(
     batch = BatchExportDialog(window._session(), [node.id], window)
     windows.extend((ExportDialog(window, node.id), batch, CompareView(window)))
     windows.append(StyleGallery(window))
+    for facts in (FACTS, replace(FACTS, person=True, background_ink=0.5, noise=9.0, dark=0.9)):
+        suggestions = SuggestDialog(window, node)
+        advice = advise(facts, models=not facts.person)
+        suggestions.show_advice(advice, ["failed"] * len(advice.suggestions))
+        windows.append(suggestions)
     dialog = VariationsDialog(
         window.inspector.field_specs(), node, keys=["pfm.settings.spacing"], parent=window
     )

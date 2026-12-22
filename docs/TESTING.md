@@ -305,7 +305,7 @@ The script works through the GUI like a person would:
 1. Open a photo from a path with spaces and non-ASCII characters.
 2. Crop it, then save the session into a non-ASCII folder.
 3. Draw `flow_hatch` in a `spawn` worker, then a two-style variant group.
-4. Open the variations dialog, the style gallery and the compare view.
+4. Open the variations dialog, the suggestions, the style gallery and the compare view.
 5. Export SVG, G-code and the project file.
 6. Open the cut-out and erase editors and a native file dialog.
 7. Switch to the dark theme.

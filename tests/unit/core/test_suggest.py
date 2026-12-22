@@ -12,7 +12,11 @@ import pytest
 from PIL import Image, ImageDraw
 
 from penpath.core import suggest as module
+from penpath.core.convert import draw_project
 from penpath.core.image.depth_model import ModelError
+from penpath.core.resolve import build_project
+from penpath.core.session.jobs import big_models
+from penpath.core.session.variants import with_values
 from penpath.core.suggest import (
     MAX_PER_STYLE,
     RULES,
@@ -22,6 +26,7 @@ from penpath.core.suggest import (
     measure_photo,
     picture_kind,
     render_suggestions,
+    share_masks,
     suggest,
 )
 
@@ -197,3 +202,42 @@ def test_sheet_shows_every_suggestion_and_reports_a_failure(photo: Path) -> None
     assert sheet.width > 3 * 200
     drawn = np.asarray(sheet.convert("L"))[-200:, 210:410]
     assert (drawn < 100).any()
+
+
+@pytest.mark.parametrize("kind", list(RULES))
+def test_session_values_give_the_drawing_of_the_command(kind: str, photo: Path) -> None:
+    """In a session a suggestion replaces an earlier one; the page and pen stay."""
+    base = build_project(photo, pfm="hatch", paper="a5", pen="red_fine")
+    facts = replace(FACTS[kind], width=300, height=200, noise=9.0, tone_range=0.3)
+    for item in advise(facts).suggestions:
+        expected = item.project(photo, photo.with_suffix(".svg"))
+        used = with_values(base, item.values())
+        assert used.pfm == expected.pfm
+        assert used.image == expected.image
+        assert (used.paper, used.pen) == (base.paper, base.pen)
+        base = used
+
+
+def test_shared_masks_give_the_same_drawing(
+    photo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every automatic mask becomes a file, and what is drawn stays the same."""
+    from penpath.core.image import cutout
+
+    def disc(image: Image.Image, _subject: str) -> np.ndarray:
+        rows, cols = np.mgrid[0 : image.height, 0 : image.width]
+        return ((rows - 45) ** 2 + (cols - 60) ** 2 < 900).astype(np.float64)
+
+    monkeypatch.setenv("PENPATH_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(cutout, "subject_mask", disc)
+    items = advise(FACTS["subject"]).suggestions
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    for item in (items[0], items[2], items[4]):  # filter mask, cut-out, background style
+        project = replace(item, paper="80x60").project(photo, tmp_path / "x.svg")
+        shared = share_masks(project, folder)
+        assert big_models(project) == {"cutout"} and not big_models(shared)
+        assert draw_project(shared).strokes_by_pen == draw_project(project).strokes_by_pen
+    enlarged = replace(items[2], image={"remove_background": "any", "upscale": "auto"})
+    project = enlarged.project(photo, tmp_path / "x.svg")
+    assert share_masks(project, folder) is project

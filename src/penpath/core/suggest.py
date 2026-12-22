@@ -33,13 +33,17 @@ from penpath.core.image.denoise import estimate_noise
 from penpath.core.image.depth_model import ModelError, model_path
 from penpath.core.image.load import flatten_alpha, load_image
 from penpath.core.image.skin import skin_mask
-from penpath.core.resolve import build_project
+from penpath.core.models import ImageRef
+from penpath.core.resolve import build_filter_pipeline, build_project
 
 if TYPE_CHECKING:
     from penpath.core.models import Project
 
 Kind = Literal["person", "subject", "building", "graphic", "scene"]
 """What a photo mostly shows; ``subject`` is one clear thing that isn't surely a person."""
+
+Need = Literal["grainy", "small", "flat", "dark", "colourful"]
+"""What stands out about a photo and changes how it is drawn."""
 
 SUGGESTIONS = 5
 MAX_PER_STYLE = 2
@@ -179,6 +183,23 @@ class Suggestion:
         project.image = project.image.model_copy(update=self.image)
         return project
 
+    def values(self) -> dict[str, object]:
+        """Dotted project values that turn any project into this drawing, for a session step.
+
+        For :func:`penpath.core.session.variants.with_values`. The image settings a
+        suggestion can choose are all set, so none is left over from another one; the
+        page, pens, texts and frame are not touched.
+        """
+        keys = ("background_density", *_IMAGE_OPTIONS)
+        image = {key: ImageRef.model_fields[key].default for key in keys} | self.image
+        filters = build_filter_pipeline(self.filters or ("grayscale:method=luminance",))
+        return {
+            "pfm": self.pfm,
+            **{f"pfm.settings.{key}": value for key, value in self.settings.items()},
+            "image.filters": filters.model_dump(mode="json"),
+            **{f"image.{key}": value for key, value in image.items()},
+        }
+
 
 _IMAGE_OPTIONS = {
     "remove_background": "--remove-background={}",
@@ -195,12 +216,18 @@ _IMAGE_OPTIONS = {
 
 @dataclass(frozen=True)
 class Advice:
-    """What :func:`suggest` found out: the facts, the kind and the suggestions, best first."""
+    """What :func:`suggest` found out: the facts, the kind and the suggestions, best first.
+
+    ``notes`` say in words what ``needs`` names; ``models`` is whether the subject models
+    could be used.
+    """
 
     facts: PhotoFacts
     kind: Kind
     suggestions: tuple[Suggestion, ...]
     notes: tuple[str, ...] = ()
+    needs: tuple[Need, ...] = ()
+    models: bool = True
 
 
 def _calm_noise(grey: NDArray[np.float64]) -> float:
@@ -476,29 +503,34 @@ def _prepare(suggestion: Suggestion, facts: PhotoFacts, *, models: bool) -> Sugg
     )
 
 
-def _notes(facts: PhotoFacts, *, models: bool) -> list[str]:
-    notes = []
-    if facts.noise >= _GRAINY:
-        notes.append(
-            "The photo is grainy: each command removes the noise first, and the subject "
-            "was not looked for."
-        )
-    if max(facts.width, facts.height) < _SMALL_PX:
-        notes.append(
-            "The photo is small: each command enlarges it first."
-            if models
-            else "The photo is small: with the 'ml' extra, add --upscale."
-        )
-    if facts.tone_range < _FLAT_RANGE:
-        notes.append("The photo is flat: each command stretches its tones.")
-    if facts.dark >= _DARK_SHARE:
-        notes.append("The photo is dark: each command opens the shadows first.")
-    if facts.colour >= _COLOURFUL:
-        notes.append(
-            "The photo is colourful: try adding --palette stabilo_88 for coloured pens "
-            "(slower, flow_hatch most of all)."
-        )
-    return notes
+def photo_needs(facts: PhotoFacts) -> tuple[Need, ...]:
+    """Name what the photo needs before drawing, or invites (``colourful``: several pens)."""
+    checks: dict[Need, bool] = {
+        "grainy": facts.noise >= _GRAINY,
+        "small": max(facts.width, facts.height) < _SMALL_PX,
+        "flat": facts.tone_range < _FLAT_RANGE,
+        "dark": facts.dark >= _DARK_SHARE,
+        "colourful": facts.colour >= _COLOURFUL,
+    }
+    return tuple(need for need, found in checks.items() if found)
+
+
+_NOTES: dict[Need, str] = {
+    "grainy": "The photo is grainy: each command removes the noise first, and the subject "
+    "was not looked for.",
+    "small": "The photo is small: each command enlarges it first.",
+    "flat": "The photo is flat: each command stretches its tones.",
+    "dark": "The photo is dark: each command opens the shadows first.",
+    "colourful": "The photo is colourful: try adding --palette stabilo_88 for coloured pens "
+    "(slower, flow_hatch most of all).",
+}
+
+
+def _notes(needs: tuple[Need, ...], *, models: bool) -> tuple[str, ...]:
+    notes = dict(_NOTES)
+    if not models:
+        notes["small"] = "The photo is small: with the 'ml' extra, add --upscale."
+    return tuple(notes[need] for need in needs)
 
 
 def advise(facts: PhotoFacts, *, models: bool = True) -> Advice:
@@ -511,53 +543,68 @@ def advise(facts: PhotoFacts, *, models: bool = True) -> Advice:
         if used[style] < MAX_PER_STYLE and len(chosen) < SUGGESTIONS:
             used[style] += 1
             chosen.append(_prepare(suggestion, facts, models=models))
-    return Advice(facts, kind, tuple(chosen), tuple(_notes(facts, models=models)))
+    needs = photo_needs(facts)
+    return Advice(facts, kind, tuple(chosen), _notes(needs, models=models), needs, models)
 
 
-def _render_one(job: tuple[Suggestion, str]) -> Image.Image | str:
+def _sheet_project(suggestion: Suggestion, photo: Path, folder: Path) -> Project | str:
+    """Return what the sheet draws for a suggestion, or the error message."""
+    try:
+        small = replace(suggestion, paper=_SHEET_PAPER[suggestion.paper])
+        return share_masks(small.project(photo, folder / "preview.svg"), folder)
+    except (ValueError, OSError, ModelError) as error:
+        return f"{type(error).__name__}: {error}"
+
+
+def _render_one(project: Project | str) -> Image.Image | str:
     """Preview of one suggestion, or the error message; runs in a worker process."""
     from penpath.core.convert import draw_project
     from penpath.core.preview import preview
 
-    suggestion, photo = job
-    small = replace(suggestion, paper=_SHEET_PAPER[suggestion.paper])
+    if isinstance(project, str):
+        return project
     try:
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "preview.png"
-            drawing = draw_project(small.project(photo, target.with_suffix(".svg")))
-            preview(drawing, target, px_per_mm=5.0)
+            preview(draw_project(project), target, px_per_mm=5.0)
             with Image.open(target) as image:
                 return image.convert("RGB")
     except Exception as error:  # ruff: ignore[catch-exception-or-base-exception]  # one failure must not lose the sheet
         return f"{type(error).__name__}: {error}"
 
 
-def _shared_cutouts(
-    suggestions: tuple[Suggestion, ...], path: Path, folder: Path
-) -> list[tuple[Suggestion, str]]:
-    """Pair each suggestion with its photo, cut out once per subject from the cached mask.
+def share_masks(project: Project, folder: Path) -> Project:
+    """Return ``project`` with its automatic subject masks replaced by files.
 
-    The pixels are those ``remove_background`` gives; without this every drawing
-    would run the model again (seconds and about 2 GB each).
+    The drawing is the same, but it loads no cut-out model (seconds and about 2 GB each
+    time), so several can be drawn at once. The masks are the cached ones
+    :func:`measure_photo` left, and ``folder`` keeps one cut-out photo per subject.
+    A project that enlarges the photo first is returned as it is: its cut-out is made
+    from the enlarged photo.
     """
-    from penpath.core.image.cutout import apply_mask, auto_mask_path, load_mask
+    from penpath.core.image.cutout import MODELS, apply_mask, auto_mask_path, load_mask
 
-    jobs = []
-    for suggestion in suggestions:
-        subject = suggestion.image.get("remove_background")
-        if (subject != "people" and subject != "any") or "upscale" in suggestion.image:
-            jobs.append((suggestion, str(path)))
-            continue
-        target = folder / f"{subject}.png"
+    if project.image.upscale is not None:
+        return project
+    shared = project.model_copy(deep=True)
+    image = shared.image
+    photo = load_image(image.path, auto_orient=image.auto_orient)
+    source = image.path
+    for step in image.filters.steps:
+        subject = step.kwargs.get("mask")
+        if step.enabled and subject in MODELS:
+            step.kwargs["mask"] = str(auto_mask_path(source, photo, subject))
+    subject = image.background_subject
+    if subject in MODELS and (image.background_pfm is not None or image.background_gap > 0):
+        image.background_subject = str(auto_mask_path(source, photo, subject))
+    if image.remove_background is not None:
+        target = folder / f"{image.remove_background}.png"
         if not target.exists():
-            photo = load_image(path)
-            mask = load_mask(auto_mask_path(path, photo, subject), photo.size)
+            mask = load_mask(auto_mask_path(source, photo, image.remove_background), photo.size)
             apply_mask(photo, mask).save(target)
-        image = {
-            key: value for key, value in suggestion.image.items() if key != "remove_background"
-        }
-        jobs.append((replace(suggestion, image=image), str(target)))
-    return jobs
+        image.path = target
+        image.remove_background = None
+    return shared
 
 
 def render_suggestions(
@@ -587,7 +634,7 @@ def render_suggestions(
     from penpath.core.contact_sheet import render_picture_sheet
 
     with tempfile.TemporaryDirectory() as folder:
-        jobs = _shared_cutouts(advice.suggestions, Path(path), Path(folder))
+        jobs = [_sheet_project(item, Path(path), Path(folder)) for item in advice.suggestions]
         with ProcessPoolExecutor(max(1, workers), mp_context=get_context("spawn")) as pool:
             results = list(pool.map(_render_one, jobs))
     pictures: list[tuple[Image.Image, list[str]]] = [
@@ -645,11 +692,14 @@ __all__ = [
     "SUGGESTIONS",
     "Advice",
     "Kind",
+    "Need",
     "PhotoFacts",
     "Suggestion",
     "advise",
     "measure_photo",
+    "photo_needs",
     "picture_kind",
     "render_suggestions",
+    "share_masks",
     "suggest",
 ]

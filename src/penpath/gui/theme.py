@@ -175,6 +175,7 @@ _ICON_PATHS = {
     "vary": '<rect x="3" y="8" width="8" height="8" rx="1"/><rect x="13" y="4" width="8" '
     'height="8" rx="1"/><rect x="13" y="14" width="8" height="6" rx="1"/>',
     "export": '<path d="M12 4v11M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/>',
+    "suggest": '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M19 16v4M17 18h4"/>',
     "gallery": '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" '
     'height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/>'
     '<rect x="13" y="13" width="7" height="7" rx="1"/>',
