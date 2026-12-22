@@ -15,7 +15,7 @@ from penpath.core.models import make_pfm_settings
 from penpath.core.session import create_session, save_session
 from penpath.core.session.export import ExportError
 from penpath.core.session.jobs import JobEvent
-from penpath.gui.export import PROFILE_KEY, exportable_nodes, saved_profile
+from penpath.gui.export import PROFILE_KEY, exportable_nodes, find_cards, saved_profile
 from penpath.gui.main_window import MainWindow
 
 CIRCLE = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "reference" / "circle.png"
@@ -174,3 +174,52 @@ def test_closing_waits_for_the_measurement_that_reads_the_cache(
     assert reading.wait(30)
     window.close()
     assert finished.is_set()
+
+
+def test_save_to_sd_card(window: MainWindow, qtbot: QtBot, tmp_path: Path) -> None:
+    session = window.session
+    assert session is not None
+    active = session.active_id
+    dialog = window.ask_export()
+    qtbot.waitUntil(lambda: window.full_svg(active) is not None, timeout=120_000)
+    dialog.refresh()
+    assert dialog.card_button.isEnabled()
+    dialog.profile_box.setCurrentText("generic")
+
+    dialog.find_cards = list
+    assert dialog.save_to_card() is None
+    assert "No memory card" in dialog.status_label.text()
+
+    card, other = tmp_path / "CARD", tmp_path / "STICK"
+    card.mkdir()
+    other.mkdir()
+    dialog.find_cards = lambda: [other, card]
+    offered: list[str] = []
+
+    def name(where: Path, suggested: str) -> str:
+        assert where == card
+        offered.append(suggested)
+        return suggested
+
+    dialog.ask_card = lambda _cards: card
+    dialog.ask_card_name = name
+    first = dialog.save_to_card()
+    assert first == card / "DOTS.gcode" and "G1" in first.read_text()
+    assert "Eject" in dialog.status_label.text()
+    assert dialog.save_to_card() == card / "DOTS2.gcode"
+    assert offered == ["DOTS", "DOTS2"]
+
+    first.write_text("mine")
+    dialog.ask_card_name = lambda _card, _name: "DOTS.gcode"
+    dialog.ask_overwrite = lambda _files: False
+    assert dialog.save_to_card() is None and first.read_text() == "mine"
+    dialog.ask_overwrite = lambda _files: True
+    assert dialog.save_to_card() == first and first.read_text() != "mine"
+    dialog.ask_card = lambda _cards: None
+    assert dialog.save_to_card() is None
+    assert list(other.iterdir()) == []
+
+
+def test_cards_are_looked_up_in_the_system() -> None:
+    """The computer's own disk is never offered (the runner may have no card)."""
+    assert Path(Path.home().anchor) not in find_cards()
