@@ -34,7 +34,7 @@ penpath gui
 | OS | Notes |
 |---|---|
 | Linux | A minimal install may lack Qt's system libraries. On Debian/Ubuntu: `sudo apt install libegl1 libxkbcommon0`. |
-| macOS | Install Python from python.org. `ml` works on Apple silicon only (onnxruntime has no Intel Mac wheels). The other features work on Intel Macs too. |
+| macOS | Install Python from python.org. Apple silicon and Intel Macs both work, with `ml` too. |
 | Windows | Install Python from python.org, then `py -m pip install "penpath[gui,ml]"`. |
 
 You can also open something straight away:

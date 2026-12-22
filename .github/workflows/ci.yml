@@ -266,7 +266,9 @@ jobs:
   # the library; these two OSes surface portability failures (paths, line
   # endings, subprocess handling). Lint, mypy, slow gates, nightly and build
   # stay Linux-only. Same Python and extras as the Linux unit job so failures
-  # come from the OS, not from a different setup.
+  # come from the OS, not from a different setup. The two ARM runners (#405) do
+  # the same on Linux arm64 (Raspberry Pi 4/5, ARM servers) and Windows on ARM;
+  # macos-latest is Apple silicon already, Intel Macs have their own job below.
   test-windows-macos:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -274,7 +276,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -294,6 +296,10 @@ jobs:
 
       - name: Install dev dependencies
         run: uv pip install pytest pytest-cov
+
+      - name: Check that Python runs natively on ARM
+        if: endsWith(matrix.os, '-arm')
+        run: uv run python -c "import platform; m = platform.machine(); print(m); assert m.lower() in ('arm64', 'aarch64'), m"
 
       - name: Run unit tests
         run: uv run pytest tests/unit -vs -m 'not slow'
@@ -316,7 +322,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -330,6 +336,10 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+
+      - name: Check that Python runs natively on ARM
+        if: endsWith(matrix.os, '-arm')
+        run: python -c "import platform; m = platform.machine(); print(m); assert m.lower() in ('arm64', 'aarch64'), m"
 
       - name: Build the wheel
         run: uv build --wheel
@@ -399,6 +409,10 @@ jobs:
             cache: ~/AppData/Local/penpath/Cache
           - os: macos-latest
             cache: ~/Library/Caches/penpath
+          - os: ubuntu-24.04-arm
+            cache: ~/.cache/penpath
+          - os: windows-11-arm
+            cache: ~/AppData/Local/penpath/Cache
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -425,6 +439,50 @@ jobs:
 
       - name: Run the model-backed commands
         run: uv run python scripts/smoke_test.py --ml --expect-cache "${{ matrix.cache }}"
+
+  # Intel Macs (#405): macos-latest is Apple silicon. Main pushes and manual
+  # runs only, because Intel runners are scarce. pip, not the lock file: the
+  # locked onnxruntime has no Intel macOS wheel, pip falls back to an older one.
+  intel-mac:
+    name: Intel Mac
+    runs-on: macos-15-intel
+    needs: lint
+    if: "github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Check that Python runs on Intel
+        run: python -c "import platform; m = platform.machine(); print(m); assert m == 'x86_64', m"
+
+      - name: Install penpath with every extra
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install ".[ml,gui]" pytest pytest-cov hypothesis uv
+          # The wheel packaging test calls uv by name.
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Run unit tests
+        run: .venv/bin/python -m pytest tests/unit -vs -m 'not slow'
+
+      - name: Run integration tests
+        run: .venv/bin/python -m pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py
+
+      - name: Smoke test (convert + gcode)
+        run: .venv/bin/python scripts/smoke_test.py --penpath .venv/bin/penpath --python .venv/bin/python
+
+      - name: Run the model-backed commands
+        run: .venv/bin/python scripts/smoke_test.py --ml --penpath .venv/bin/penpath --python .venv/bin/python
+
+      - name: Walk through the GUI
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: .venv/bin/python scripts/gui_native_check.py --out gui-check
 
   slow-gates:
     name: Quality Gates (Slow)

@@ -284,12 +284,32 @@ def test_required_ci_job_names_are_unchanged() -> None:
     } <= names
 
 
+# Linux arm64 and Windows on ARM (#405).
+_ARM_RUNNERS = ["ubuntu-24.04-arm", "windows-11-arm"]
+
+
+def test_intel_mac_job_runs_the_tests_and_every_extra_off_pull_requests() -> None:
+    """macos-latest is Apple silicon, so Intel Macs have a job on main and by hand."""
+    job = _ci_jobs()["intel-mac"]
+
+    assert job["runs-on"] == "macos-15-intel"
+    assert "workflow_dispatch" in job["if"]
+    assert "refs/heads/main" in job["if"]
+    assert "x86_64" in _run_command(job, "Check that Python runs on Intel")
+    assert ".[ml,gui]" in _run_command(job, "Install penpath with every extra")
+    assert _pytest_targets(_run_command(job, "Run unit tests")) == ["tests/unit"]
+    assert _pytest_targets(_run_command(job, "Run integration tests")) == ["tests/integration"]
+    assert "scripts/smoke_test.py --ml" in _run_command(job, "Run the model-backed commands")
+    assert "gui_native_check.py" in _run_command(job, "Walk through the GUI")
+
+
 def test_windows_and_macos_jobs_run_unit_and_integration() -> None:
     """A non-Linux matrix runs the same non-slow unit and integration tests."""
     job = _ci_jobs()["test-windows-macos"]
 
     assert job["runs-on"] == "${{ matrix.os }}"
-    assert job["strategy"]["matrix"]["os"] == ["windows-latest", "macos-latest"]
+    assert job["strategy"]["matrix"]["os"] == ["windows-latest", "macos-latest", *_ARM_RUNNERS]
+    assert "arm64" in _run_command(job, "Check that Python runs natively on ARM")
 
     unit = _run_command(job, "Run unit tests")
     assert _pytest_targets(unit) == ["tests/unit"]
@@ -310,10 +330,12 @@ def test_windows_and_macos_jobs_smoke_test_the_cli() -> None:
 
 
 def test_installed_wheel_job_runs_penpath_from_a_clean_unactivated_venv() -> None:
-    """All three OSes pip install the built wheel and run it with vpype hidden from PATH."""
+    """Every OS pip installs the built wheel and runs it with vpype hidden from PATH."""
     job = _ci_jobs()["installed-wheel"]
 
-    assert job["strategy"]["matrix"]["os"] == ["ubuntu-latest", "windows-latest", "macos-latest"]
+    systems = ["ubuntu-latest", "windows-latest", "macos-latest", *_ARM_RUNNERS]
+    assert job["strategy"]["matrix"]["os"] == systems
+    assert "arm64" in _run_command(job, "Check that Python runs natively on ARM")
     assert _job_python_versions(job) == ["3.13"]
     assert "uv build" in _run_command(job, "Build the wheel")
     command = _run_command(job, "Install the wheel into a clean venv and smoke test it")
@@ -351,6 +373,8 @@ def test_ml_job_runs_the_models_on_every_os_with_a_model_cache() -> None:
         "ubuntu-latest": "~/.cache/penpath",
         "windows-latest": "~/AppData/Local/penpath/Cache",
         "macos-latest": "~/Library/Caches/penpath",
+        "ubuntu-24.04-arm": "~/.cache/penpath",
+        "windows-11-arm": "~/AppData/Local/penpath/Cache",
     }
     assert "--extra ml" in _run_command(job, "Sync dependencies")
     cache_step = next(step for step in job["steps"] if step.get("name") == "Cache the models")

@@ -296,7 +296,7 @@ summary. It fails if a step fails or a message box appears.
 
 CI's `installed-wheel` job builds the wheel, installs it with
 `pip install "penpath-*.whl[gui]"` into a clean, unactivated venv on
-Linux, Windows and macOS, and runs the same walkthrough offscreen from that
+Linux and Windows (x86-64 and ARM) and macOS, and runs the same walkthrough offscreen from that
 venv:
 
 ```bash
