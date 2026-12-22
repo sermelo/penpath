@@ -1811,11 +1811,14 @@ class MainWindow(QMainWindow):
             self.export_dialog.close()
         if self.gallery is not None:
             self.gallery.close()
+        if (compare := self.compare) is not None:
+            compare.close()
+            compare.wait_stopped()
+        self.plot_numbers.close_pool()  # before the cache is cleaned: it reads from it
         if self.session_folder is not None:
             self._wait_cleaning()
             self.clean_cache(wait=True)
         self._stop_queue()
-        self.plot_numbers.close_pool()
         self._closed = True
         event.accept()
 

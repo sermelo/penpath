@@ -55,6 +55,7 @@ dev = [
     "mypy",
     "pytest",
     "pytest-cov",
+    "pytest-xdist>=3.6",
     "pre-commit",
     "hatch",
     "vulture>=2.14,<3",

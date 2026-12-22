@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -165,9 +166,16 @@ def test_ci_covers_every_supported_python_minor() -> None:
     assert expected <= tested, f"CI does not test {sorted(expected - tested)}"
 
 
-def _ci_jobs() -> dict[str, dict[str, object]]:
+def _ci_workflow() -> dict[str, Any]:
     workflow = yaml.safe_load((_WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8"))
-    return workflow["jobs"]
+    assert isinstance(workflow, dict)
+    return workflow
+
+
+def _ci_jobs() -> dict[str, dict[str, Any]]:
+    jobs = _ci_workflow()["jobs"]
+    assert isinstance(jobs, dict)
+    return jobs
 
 
 def _run_command(job: dict[str, object], step_name: str) -> str:
@@ -185,7 +193,7 @@ def _pytest_targets(command: str) -> list[str]:
     for token in tokens[index:]:
         if skip_next:
             skip_next = False
-        elif token == "-m":
+        elif token in {"-m", "-n"}:
             skip_next = True
         elif not token.startswith("-"):
             targets.append(token)
@@ -248,24 +256,77 @@ def test_pytest_marker_filters_override_the_default() -> None:
     assert "<Module test_ci_config.py>" in everything
 
 
-def test_ci_splits_likeness_gate_from_rest_of_integration() -> None:
-    """The gate and the rest of integration run in separate parallel jobs."""
+def _systems(job: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Return a job's systems on a pull request and after the merge."""
+    match = re.fullmatch(
+        r"\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(.+)' \|\| '(.+)'\) \}\}",
+        job["strategy"]["matrix"]["os"],
+    )
+    assert match is not None, job["strategy"]["matrix"]["os"]
+    return json.loads(match.group(1)), json.loads(match.group(2))
+
+
+def test_a_new_push_cancels_only_the_pull_requests_old_run() -> None:
+    """Outdated PR runs stop; every run on main finishes (#430)."""
+    concurrency = _ci_workflow()["concurrency"]
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+    assert "github.event.pull_request.number || github.run_id" in concurrency["group"]
+
+
+def test_every_test_step_runs_in_parallel() -> None:
+    """All pytest runs use every core (#430)."""
+    commands = [
+        str(step["run"])
+        for job in _ci_jobs().values()
+        for step in job["steps"]
+        if re.search(r"(run|-m) pytest ", str(step.get("run", "")))
+    ]
+    assert len(commands) >= 9
+    assert all("-n auto" in command for command in commands)
+
+
+def test_documentation_only_changes_skip_no_required_check() -> None:
+    """Only the extra jobs look at `changes`; a required check always runs (#430)."""
     jobs = _ci_jobs()
-    gate = jobs["integration-gate"]
-    rest = jobs["integration-rest"]
+    skipping = {name for name, job in jobs.items() if "changes" in _needs(job)}
+    assert skipping == {"test-older-python", "gui", "test-windows-macos", "installed-wheel"}
+    for name in skipping:
+        assert jobs[name]["if"] == "needs.changes.outputs.code == 'true'", name
+    for name in ("lint", "typecheck", "test", "integration-rest", "build"):
+        assert "if" not in jobs[name], name
 
-    gate_command = _run_command(gate, "Run fast gate helper checks")
-    assert _pytest_targets(gate_command) == ["tests/integration/test_gate_measures.py"]
-    assert "-m 'not slow'" in gate_command
 
-    rest_command = _run_command(rest, "Run integration tests")
+def test_documentation_only_changes_are_told_apart() -> None:
+    """The pattern of the `changes` job covers the documents and nothing else."""
+    command = _run_command(_ci_jobs()["changes"], "Look for anything but documentation")
+    match = re.search(r"grep -qvE '([^']+)'", command)
+    assert match is not None
+    documentation = re.compile(match.group(1))
+    for path in ("README.md", "docs/GUI.md", "docs/images/gui/a.png", "skills/penpath/SKILL.md"):
+        assert documentation.search(path), path
+    for path in ("src/penpath/x.py", "tests/a.md", ".github/workflows/ci.yml", "uv.lock"):
+        assert not documentation.search(path), path
+
+
+def test_a_failure_on_main_opens_an_issue() -> None:
+    """Every job that runs after the merge is watched (#430): no PR shows its failure."""
+    jobs = _ci_jobs()
+    report = jobs["main-failure"]
+    assert _needs(report) == set(jobs) - {"changes", "coverage-report", "main-failure"}
+    assert "github.event_name == 'push'" in report["if"]
+    assert "contains(needs.*.result, 'failure')" in report["if"]
+    assert report["permissions"]["issues"] == "write"
+
+
+def test_ci_runs_every_fast_unit_and_integration_test() -> None:
+    """The required jobs select everything but the slow gates."""
+    jobs = _ci_jobs()
+    rest_command = _run_command(jobs["integration-rest"], "Run integration tests")
     assert _pytest_targets(rest_command) == ["tests/integration"]
     assert "-m 'not slow'" in rest_command
-    assert "--ignore=tests/integration/test_sketch_lines_gate.py" in rest_command
-    assert "--ignore=tests/integration/test_gate_measures.py" in rest_command
-
-    assert "integration-gate" not in _needs(rest)
-    assert "integration-rest" not in _needs(gate)
+    assert re.findall(r"--ignore=(\S+)", rest_command) == [
+        "tests/integration/test_sketch_lines_gate.py"  # slow only
+    ]
 
     unit_command = _run_command(jobs["test"], "Run unit tests with coverage")
     assert "tests/unit" in unit_command
@@ -308,7 +369,10 @@ def test_windows_and_macos_jobs_run_unit_and_integration() -> None:
     job = _ci_jobs()["test-windows-macos"]
 
     assert job["runs-on"] == "${{ matrix.os }}"
-    assert job["strategy"]["matrix"]["os"] == ["windows-latest", "macos-latest", *_ARM_RUNNERS]
+    assert _systems(job) == (
+        ["windows-latest"],
+        ["windows-latest", "macos-latest", *_ARM_RUNNERS],
+    )
     assert "arm64" in _run_command(job, "Check that Python runs natively on ARM")
 
     unit = _run_command(job, "Run unit tests")
@@ -319,7 +383,6 @@ def test_windows_and_macos_jobs_run_unit_and_integration() -> None:
     assert _pytest_targets(integration) == ["tests/integration"]
     assert "-m 'not slow'" in integration
     assert "--ignore=tests/integration/test_sketch_lines_gate.py" in integration
-    assert "--ignore=tests/integration/test_gate_measures.py" in integration
 
 
 def test_windows_and_macos_jobs_smoke_test_the_cli() -> None:
@@ -334,7 +397,7 @@ def test_installed_wheel_job_runs_penpath_from_a_clean_unactivated_venv() -> Non
     job = _ci_jobs()["installed-wheel"]
 
     systems = ["ubuntu-latest", "windows-latest", "macos-latest", *_ARM_RUNNERS]
-    assert job["strategy"]["matrix"]["os"] == systems
+    assert _systems(job) == (systems[:2], systems)
     assert "arm64" in _run_command(job, "Check that Python runs natively on ARM")
     assert _job_python_versions(job) == ["3.13"]
     assert "uv build" in _run_command(job, "Build the wheel")
@@ -396,7 +459,6 @@ def test_platform_specific_jobs_keep_lint_and_slow_gates_on_linux() -> None:
         "typecheck",
         "test",
         "test-older-python",
-        "integration-gate",
         "integration-rest",
         "slow-gates",
         "build",
@@ -415,7 +477,7 @@ def test_slow_quality_gates_run_only_on_main_push() -> None:
     assert "-m 'slow'" in command
     assert "-m 'not slow'" not in command
 
-    for name in ("test", "integration-gate", "integration-rest"):
+    for name in ("test", "integration-rest"):
         commands = [str(step["run"]) for step in jobs[name]["steps"] if "run" in step]
         assert all("-m 'slow'" not in command for command in commands), name
 

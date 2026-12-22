@@ -44,6 +44,29 @@ travel, pen lifts, stroke counts and tiny segments. Every gate fixes the seed
 settings. Golden tests compare output bytes, and CLI tests assert exit codes
 rather than parsing human-readable output.
 
+## What runs when
+
+| Check | On a pull request | After the merge (push to `main`) | Nightly |
+|---|---|---|---|
+| Lint, types, unit, integration, build (the required checks) | yes, always | yes | full suite, slow gates included, on Ubuntu |
+| Python 3.11 and 3.12 | yes | yes | |
+| GUI tests | Ubuntu, Windows | + macOS | the GUI on the real window systems of Windows and macOS |
+| Unit and integration tests on other systems | Windows | + macOS, Linux ARM, Windows on ARM | |
+| Installed wheel | Ubuntu, Windows | + macOS, Linux ARM, Windows on ARM | |
+| Slow quality gates, ML models, Intel Mac | | yes | |
+| Visual diff | changes to `src/` or the dependencies | | |
+
+- **Why macOS and ARM are off pull requests** (#430): macOS jobs waited 30 to 50
+  minutes for a machine, and pull requests merged without them anyway. ARM
+  repeats the same suite on the same operating systems.
+- **A failure after the merge opens an issue**, "CI fails on main", with links to
+  the failed jobs (`main-failure` job). While that issue is open, later failures
+  are added to it as comments. Close it when `main` is green.
+- **Documentation-only pull requests** (`docs/`, `skills/`, the root's `*.md`) run
+  just the required checks, which include the documented commands.
+- **A new push cancels the pull request's old run**. Runs on `main` always finish.
+- To run everything on a branch: Actions > CI > Run workflow.
+
 ## Run the tests
 
 ### Fast run (default)
@@ -52,7 +75,10 @@ rather than parsing human-readable output.
 uv run pytest
 ```
 
-Runs only fast tests: this is what a pull request runs.
+Runs only fast tests: this is what a pull request runs. Add `-n auto` to use
+every core, as CI does (pytest-xdist, in the `dev` extra); `-n 2` if memory is
+short, since each GUI test also starts its own drawing processes. Tests must not
+share files: use `tmp_path`, never a fixed path.
 
 ### Unit tests only
 
@@ -63,7 +89,7 @@ uv run pytest tests/unit -q
 CI runs the same selection with a coverage floor:
 
 ```bash
-uv run pytest tests/unit -vs -m 'not slow' --cov=penpath --cov-fail-under=75 --cov-report=term-missing
+uv run pytest tests/unit -v -n auto -m 'not slow' --cov=penpath --cov-fail-under=75 --cov-report=term-missing
 ```
 
 ### Integration tests
@@ -72,11 +98,10 @@ uv run pytest tests/unit -vs -m 'not slow' --cov=penpath --cov-fail-under=75 --c
 uv run pytest tests/integration -q
 ```
 
-CI splits the fast Sketch Lines gate helper checks from the rest of integration:
+CI runs the fast ones in parallel:
 
 ```bash
-uv run pytest tests/integration/test_gate_measures.py -vs -m 'not slow'
-uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py
+uv run pytest tests/integration -v -n auto -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py
 ```
 
 ### Slow quality gates
@@ -292,7 +317,7 @@ run never hangs. The job uploads `report.md`, `report.json` and the screenshots
 as the artifact `gui-check-<os>-scale-<n>`, and puts the report in the job
 summary. It fails if a step fails or a message box appears.
 
-### The GUI from an installed wheel (every PR)
+### The GUI from an installed wheel
 
 CI's `installed-wheel` job builds the wheel, installs it with
 `pip install "penpath-*.whl[gui]"` into a clean, unactivated venv on

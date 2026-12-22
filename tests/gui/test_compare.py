@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,7 +14,7 @@ from PySide6.QtCore import QSettings
 from pytestqt.qtbot import QtBot
 
 from penpath.core.session import Vary, create_session, save_session, with_values
-from penpath.core.session.export import PlotNumbers
+from penpath.core.session.export import ExportError, PlotNumbers
 from penpath.gui.compare import BatchExportDialog, CompareView, TileStats, sort_ids
 from penpath.gui.export import PROFILE_KEY
 from penpath.gui.main_window import MainWindow
@@ -235,3 +237,26 @@ def test_node_menu_and_view_menu_open_it(window: MainWindow, qtbot: QtBot) -> No
     assert window.compare is None
     window.compare_action.trigger()
     assert window.compare is not None
+
+
+def test_closing_the_window_stops_the_compare_view_first(
+    window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The window waits for a likeness being scored: it reads files in the cache (#430)."""
+    group, _ = _group(window, qtbot, [1])
+    view = _view(window, f"group:{group}")
+    _numbers_in(view, qtbot)
+    reading, finished = threading.Event(), threading.Event()
+
+    def slow_likeness(*args: object, **kwargs: object) -> None:
+        reading.set()
+        time.sleep(0.5)
+        finished.set()
+        raise ExportError("not scored")
+
+    monkeypatch.setattr("penpath.gui.compare.likeness_of", slow_likeness)
+    assert view.score_likeness() == 1
+    assert reading.wait(30)
+    window.close()
+    assert finished.is_set()
+    assert window.compare is None

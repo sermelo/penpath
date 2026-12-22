@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -144,3 +146,29 @@ def test_numbers_and_events_after_the_window_closed_are_ignored(
     window._shown = None
     window._on_event(JobEvent(0, active, False, "ready", "", output))
     assert window._shown is None  # dropped, not drawn
+
+
+def test_closing_waits_for_the_measurement_that_reads_the_cache(
+    window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After close no thread has a cached file open: Windows can't delete open files (#430)."""
+    session = window.session
+    assert session is not None
+    active = session.active_id
+    qtbot.waitUntil(lambda: window.full_svg(active) is not None, timeout=120_000)
+    svg = window.full_svg(active)
+    assert svg is not None
+    reading, finished = threading.Event(), threading.Event()
+
+    def slow_numbers(path: Path, *, profile: str | None = None) -> None:
+        with path.open("rb"):
+            reading.set()
+            time.sleep(0.5)
+        finished.set()
+        raise ExportError("not measured")
+
+    monkeypatch.setattr("penpath.gui.export.plot_numbers", slow_numbers)
+    window.plot_numbers.show_svg(svg, "aquila-not-cached")
+    assert reading.wait(30)
+    window.close()
+    assert finished.is_set()

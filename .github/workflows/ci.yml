@@ -7,7 +7,41 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A new push to a PR cancels its outdated run; runs on main always finish (#430).
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# What runs where (#430, docs/TESTING.md "What runs when"): a PR gets the whole
+# suite on Linux and Windows; macOS and ARM run after the merge, where
+# `main-failure` opens an issue if something breaks. Tests run in parallel on
+# all cores (`-n auto`, pytest-xdist).
 jobs:
+  # A PR that only touches documentation skips the jobs that need `changes`.
+  # The required checks never depend on it: they also test the documented commands.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - name: Look for anything but documentation
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          code=true
+          if [ -n "$PR" ]; then
+            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+            if ! grep -qvE '^(docs/|skills/|[^/]+\.md$)' <<< "$files"; then code=false; fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   lint:
     name: Lint & Format
     runs-on: ubuntu-latest
@@ -92,7 +126,7 @@ jobs:
       - name: Run unit tests with coverage
         env:
           COVERAGE_FILE: unit.coverage
-        run: uv run pytest tests/unit -vs -m 'not slow' --cov=penpath --cov-report=
+        run: uv run pytest tests/unit -v -n auto -m 'not slow' --cov=penpath --cov-report=
 
       - name: Upload the coverage data
         uses: actions/upload-artifact@v7
@@ -114,6 +148,8 @@ jobs:
   test-older-python:
     name: Older Python (${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -143,19 +179,21 @@ jobs:
         run: uv run mypy --strict src
 
       - name: Run unit tests
-        run: uv run pytest tests/unit -vs -m 'not slow'
+        run: uv run pytest tests/unit -v -n auto -m 'not slow'
 
       - name: Run integration tests
         if: matrix.python-version == '3.11'
-        run: uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py
+        run: uv run pytest tests/integration -v -n auto -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py
 
   gui:
     name: GUI (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
@@ -185,7 +223,7 @@ jobs:
       - name: Run GUI tests
         env:
           COVERAGE_FILE: gui.coverage
-        run: uv run pytest tests/gui tests/unit/test_gui_extra.py -vs --cov=penpath --cov-report=
+        run: uv run pytest tests/gui tests/unit/test_gui_extra.py -v -n auto --cov=penpath --cov-report=
 
       # Linux's data goes into the combined report (the other OSes run the same code).
       - name: Upload the coverage data
@@ -199,37 +237,9 @@ jobs:
       - name: Start-up smoke test
         run: uv run python -c "from penpath.gui.app import application; from penpath.gui.main_window import MainWindow; app = application(); w = MainWindow(); w.show(); app.processEvents(); w.close(); print('GUI started')"
 
-  integration-gate:
-    name: Integration Gate (Sketch Lines)
-    runs-on: ubuntu-latest
-    needs: lint
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-
-      - name: Sync dependencies
-        run: uv sync --extra dev --extra vpype
-
-      - name: Install dev dependencies
-        run: uv pip install pytest pytest-cov
-
-      - name: Run fast gate helper checks
-        run: uv run pytest tests/integration/test_gate_measures.py -vs -m 'not slow'
-
   integration-rest:
     name: Integration Tests
     runs-on: ubuntu-latest
-    needs: lint
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -253,7 +263,7 @@ jobs:
       - name: Run integration tests
         env:
           COVERAGE_FILE: integration.coverage
-        run: uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py --cov=penpath --cov-report=
+        run: uv run pytest tests/integration -v -n auto -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --cov=penpath --cov-report=
 
       - name: Upload the coverage data
         uses: actions/upload-artifact@v7
@@ -272,11 +282,12 @@ jobs:
   test-windows-macos:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest", "macos-latest", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -302,10 +313,10 @@ jobs:
         run: uv run python -c "import platform; m = platform.machine(); print(m); assert m.lower() in ('arm64', 'aarch64'), m"
 
       - name: Run unit tests
-        run: uv run pytest tests/unit -vs -m 'not slow'
+        run: uv run pytest tests/unit -v -n auto -m 'not slow'
 
       - name: Run integration tests
-        run: uv run pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py
+        run: uv run pytest tests/integration -v -n auto -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py
 
       - name: Smoke test (convert + gcode)
         run: uv run python scripts/smoke_test.py
@@ -318,11 +329,12 @@ jobs:
   installed-wheel:
     name: Installed wheel (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest", "ubuntu-24.04-arm", "windows-11-arm"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -463,15 +475,15 @@ jobs:
       - name: Install penpath with every extra
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install ".[ml,gui]" pytest pytest-cov hypothesis uv
+          .venv/bin/python -m pip install ".[ml,gui]" pytest pytest-cov pytest-xdist hypothesis uv
           # The wheel packaging test calls uv by name.
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Run unit tests
-        run: .venv/bin/python -m pytest tests/unit -vs -m 'not slow'
+        run: .venv/bin/python -m pytest tests/unit -v -n auto -m 'not slow'
 
       - name: Run integration tests
-        run: .venv/bin/python -m pytest tests/integration -vs -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py --ignore=tests/integration/test_gate_measures.py
+        run: .venv/bin/python -m pytest tests/integration -v -n auto -m 'not slow' --ignore=tests/integration/test_sketch_lines_gate.py
 
       - name: Smoke test (convert + gcode)
         run: .venv/bin/python scripts/smoke_test.py --penpath .venv/bin/penpath --python .venv/bin/python
@@ -510,7 +522,7 @@ jobs:
         run: uv pip install pytest pytest-cov
 
       - name: Run slow quality gates
-        run: uv run pytest -vs -m 'slow'
+        run: uv run pytest -v -n auto -m 'slow'
 
   build:
     name: Build Wheel
@@ -613,3 +625,32 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage.xml
           fail_ci_if_error: false
+
+  # macOS, ARM, the models and the slow gates run only after the merge, so a
+  # failure there has no PR to show up on: open an issue, or comment on the one
+  # already open. Cancelled jobs (no macOS machine free) don't count.
+  main-failure:
+    name: Report a failure on main
+    runs-on: ubuntu-latest
+    needs: [lint, typecheck, test, test-older-python, gui, integration-rest, test-windows-macos, installed-wheel, ml-models, intel-mac, slow-gates, build]
+    if: "always() && github.event_name == 'push' && contains(needs.*.result, 'failure')"
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "CI fails on main"
+        run: |
+          set -euo pipefail
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          failed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "failure") | "- [\(.name)](\(.html_url))"')"
+          body="$(printf 'Commit %s, [run](%s). Failed jobs:\n\n%s\n' "$GITHUB_SHA" "$run" "$failed")"
+          issue="$(gh issue list --state open --search "in:title \"$TITLE\" author:app/github-actions" --json number --jq '.[0].number // empty')"
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "$TITLE" --label bug --body "$body"
+          fi
