@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI on ARM and Intel Macs (#405): the tests, the smoke test (same output bytes as on x86-64), the installed wheel with the GUI walkthrough and the ML models also run on Linux arm64 and Windows on ARM; a new `Intel Mac` job runs them on `macos-15-intel` after each merge. The README lists the supported processors.
 
 ### Changed
+- The README presents the AI skill first, then the desktop app, then the command line (#434). The quickstart starts with an AI agent: install the skill by asking for it, or by hand on Linux, macOS and Windows.
 - Faster pull request checks (#430): tests run on every core (`pytest-xdist`, new in the `dev` extra), macOS and ARM run after the merge instead of on the pull request, a new push cancels the outdated run, and documentation-only changes run just the required checks. A failure after the merge opens a "CI fails on main" issue. `docs/TESTING.md` lists what runs when.
 
 ### Fixed
