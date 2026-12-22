@@ -190,7 +190,8 @@ writes a colour map.
 
 Not sure which one suits your photo? Ask for five suggestions: ready-to-run
 commands, best first, with the reason for each. Add `--render` to see them drawn
-on one sheet. Or draw every style on one sheet:
+on one sheet. The desktop app has them too, under *View > Suggest styles*. Or draw
+every style on one sheet:
 
 ```bash
 penpath suggest photo.jpg

@@ -1177,6 +1177,8 @@ penpath suggest photo.jpg
 penpath suggest photo.jpg --no-models --json
 ```
 
+In the desktop app: [*View > Suggest styles*](GUI.md#3-pick-a-style).
+
 From Python: `penpath.core.suggest.suggest(path)`, `render_suggestions(advice, path)`.
 
 ---

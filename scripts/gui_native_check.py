@@ -292,6 +292,17 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
         view.close()
         return f"{sum(c.state == 'ready' for c in view.cards.values())} cards drawn"
 
+    def suggestions(step: Step) -> str:
+        view = window.show_suggestions()
+        assert view is not None
+        wait(lambda: len(view.cards) > 0, 120, "suggestions")
+        wait(lambda: all(c.state in ("ready", "failed") for c in view.cards), 600, "previews")
+        failed = [c.suggestion.pfm for c in view.cards if c.state == "failed"]
+        shot(view, "suggestions", step)
+        view.close()
+        assert not failed, failed
+        return f"{len(view.cards)} suggestions drawn"
+
     def compare(step: Step) -> str:
         view = window.show_compare(holder["group"])
         assert view is not None
@@ -388,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
         ("draw flow_hatch in a spawn worker", draw),
         ("make and draw a variant group", variants),
         ("variations dialog", variations_dialog),
+        ("suggestions with previews", suggestions),
         ("style gallery drafts", gallery),
         ("compare view with plot numbers", compare),
         ("export SVG, G-code and project", export),

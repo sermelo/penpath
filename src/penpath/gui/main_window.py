@@ -9,8 +9,9 @@ import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
+from importlib.util import find_spec
 from pathlib import Path
-from typing import Literal, TypeVar, cast
+from typing import Any, Literal, TypeVar, cast
 
 import yaml
 from PySide6.QtCore import QLocale, QObject, QPoint, QSettings, Qt, QTimer, Signal
@@ -86,7 +87,8 @@ from penpath.core.session.recovery import (
     unlock,
 )
 from penpath.core.session.store import LoadedSession, SnapshotProblem, copy_session
-from penpath.core.session.variants import VariantCapError, with_values
+from penpath.core.session.variants import Step, VariantCapError, apply_chains, with_values
+from penpath.core.suggest import Advice, Suggestion, suggest
 from penpath.gui.canvas import PreviewCanvas
 from penpath.gui.compare import CompareView
 from penpath.gui.crop_dialog import CropDialog
@@ -109,6 +111,12 @@ from penpath.gui.language import (
 )
 from penpath.gui.mask_editor import MaskEditor, Mode
 from penpath.gui.recovery import UpgradeReport, version_note
+from penpath.gui.suggestions import (
+    SUGGEST_PREFIX,
+    SuggestDialog,
+    card_projects,
+    suggestion_title,
+)
 from penpath.gui.tasks import BackgroundTask, TaskBar, TaskControl, download_question
 from penpath.gui.text_overlay import Bounds
 from penpath.gui.theme import LIGHT, THEMES, Palette, ThemeManager, ThemeName, icon
@@ -289,6 +297,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.task_bar)
         self.export_dialog: ExportDialog | None = None
         self.gallery: StyleGallery | None = None
+        self.suggestions: SuggestDialog | None = None
         self.compare: CompareView | None = None
         self.ask_many: Callable[[int], bool] = self._ask_many
         """Asks whether to make more variants than the cap (12) at once."""
@@ -826,6 +835,93 @@ class MainWindow(QMainWindow):
     def _gallery_closed(self) -> None:
         self.gallery = None
 
+    # -- suggestions -------------------------------------------------------------------
+
+    def show_suggestions(self) -> SuggestDialog | None:
+        """Open the suggestions for the active step's picture; return the dialog.
+
+        The picture is measured in the background. Missing subject models are
+        offered for download first; without them the suggestions are more general.
+        """
+        if self.session is None or self.session.active.project is None:
+            self.statusBar().showMessage(tr("Open a photo first"))
+            return None
+        base = self.session.active
+        if self.suggestions is not None:
+            if self.suggestions.base is base:
+                self.suggestions.raise_()
+                return self.suggestions
+            self.suggestions.close()
+        models = find_spec("onnxruntime") is not None
+        missing = [
+            model
+            for subject in ("people", "any")
+            for model in missing_models({"step": "cutout", "subject": subject})
+        ]
+        if models and missing and not self.ask_download(missing):
+            models = False
+        project = base.draft()
+        dialog = SuggestDialog(self, base)
+
+        def work(control: TaskControl) -> tuple[Advice, list[Project | str]]:
+            if models and missing:
+                download_models(missing, control.download_progress)
+            control.progress(tr("Looking at the photo..."))
+            advice = suggest(project.image.path, models=models, download=False)
+            control.check()
+            return advice, card_projects(project, advice, dialog.folder)
+
+        def show(found: tuple[Advice, list[Project | str]]) -> None:
+            if self.suggestions is dialog:  # else it was closed just as the work ended
+                dialog.show_advice(*found)
+
+        task = self._run_task(
+            work, tr("suggestions"), show, failed=lambda error: dialog.show_failure(str(error))
+        )
+        if task is None:
+            dialog.close()
+            return None
+        self.suggestions = dialog
+        task.cancelled.connect(lambda: dialog.show_failure(tr("Stopped.")))
+        dialog.finished.connect(lambda _result: self._suggestions_closed(dialog, task))
+        dialog.show()
+        return dialog
+
+    def _suggestions_closed(self, dialog: SuggestDialog, task: BackgroundTask) -> None:
+        if task.running:
+            task.cancel()
+        if self.suggestions is dialog:
+            self.suggestions = None
+
+    def use_suggestions(self, base_id: str, chosen: Sequence[Suggestion]) -> list[Node]:
+        """Add suggestions under a step: one is shown at once, several make a variant group.
+
+        Returns the new steps; none when the Inspector's draft was kept (Stay) or
+        the step is gone (the reason is in the status bar).
+        """
+        session = self.session
+        if session is None or not chosen or not self.leave_draft():
+            return []
+        chains = [[Step("draw", item.values(), suggestion_title(item))] for item in chosen]
+        try:
+            session.checkout(base_id)
+            if len(chosen) == 1:
+                step = chains[0][0]
+                project = with_values(session.active.draft(), step.values)
+                nodes = [
+                    session.apply("draw", project, {"set": dict(step.values)}, label=step.label)
+                ]
+            else:
+                name = "suggestions: " + ", ".join(chain[0].label for chain in chains)
+                group, nodes = apply_chains(session, chains, name=name)
+                if self.queue is not None:
+                    self.queue.submit_group(session, group.id)
+        except (SessionError, VariantError) as error:
+            self.statusBar().showMessage(str(error))
+            return []
+        self._tree_changed()
+        return nodes
+
     def _ask_many(self, count: int) -> bool:
         answer = QMessageBox.question(
             self,
@@ -906,13 +1002,14 @@ class MainWindow(QMainWindow):
         self,
         function: Callable[[TaskControl], object],
         name: str,
-        done: Callable[[ImageResult], None],
+        done: Callable[[Any], None],
+        failed: Callable[[object], None] | None = None,
     ) -> BackgroundTask | None:
         """Start a background task (one at a time) shown in the status bar.
 
-        ``done`` gets its result. It is connected before the task starts, so a
-        quick one can't finish unheard, and before :meth:`_task_ended`, which
-        looks at what ``done`` stored.
+        ``done`` gets its result, ``failed`` its error. They are connected before
+        the task starts, so a quick one can't finish unheard, and before
+        :meth:`_task_ended`, which looks at what ``done`` stored.
         """
         if self.task is not None and self.task.running:
             self.statusBar().showMessage(tr("wait: {name} is still running", name=self.task.name))
@@ -920,6 +1017,8 @@ class MainWindow(QMainWindow):
         task = BackgroundTask(function, name, self)
         self.task = task
         task.finished.connect(done)
+        if failed is not None:
+            task.failed.connect(failed)
         task.failed.connect(self._task_failed)
         task.cancelled.connect(
             lambda: self.statusBar().showMessage(tr("{name}: cancelled", name=name), 5000)
@@ -1359,6 +1458,10 @@ class MainWindow(QMainWindow):
             if self.gallery is not None:
                 self.gallery.job_event(event)
             return
+        if event.node_id.startswith(SUGGEST_PREFIX):
+            if self.suggestions is not None:
+                self.suggestions.job_event(event)
+            return
         apply_event(self.session, event)
         if not event.draft and event.status != "progress":
             self._pending = True
@@ -1498,6 +1601,10 @@ class MainWindow(QMainWindow):
         self.gallery_action = self._action(
             view, tr("Style &gallery..."), self.show_gallery, "Ctrl+G"
         )
+        self.suggest_action = self._action(
+            view, tr("&Suggest styles..."), self.show_suggestions, "Ctrl+Shift+G"
+        )
+        self.suggest_action.setToolTip(tr("Suggest five ways to draw this photo, best first"))
         self.compare_action = self._action(
             view, tr("&Compare..."), partial(self.show_compare, None), "Ctrl+K"
         )
@@ -1535,6 +1642,7 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.redo_action)
         toolbar.addSeparator()
         toolbar.addAction(self.export_action)
+        toolbar.addAction(self.suggest_action)
         toolbar.addAction(self.gallery_action)
         toolbar.addAction(self.compare_action)
         toolbar.addSeparator()
@@ -1591,6 +1699,7 @@ class MainWindow(QMainWindow):
         self.undo_action.setIcon(icon("undo", palette))
         self.redo_action.setIcon(icon("redo", palette))
         self.export_action.setIcon(icon("export", palette))
+        self.suggest_action.setIcon(icon("suggest", palette))
         self.gallery_action.setIcon(icon("gallery", palette))
         self.jobs_button.setIcon(icon("jobs", palette))
         self.jobs_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -1832,6 +1941,8 @@ class MainWindow(QMainWindow):
         """Switch to a session: unmark the old one, new job queue, tree, title."""
         if recovery is None or recovery != self.recovery_folder:
             self._release()
+        if self.suggestions is not None:  # they are for a step of the old session
+            self.suggestions.close()
         self.session = session
         self.session_folder = folder
         self.recovery_folder = recovery
@@ -1935,6 +2046,8 @@ class MainWindow(QMainWindow):
             self.export_dialog.close()
         if self.gallery is not None:
             self.gallery.close()
+        if self.suggestions is not None:
+            self.suggestions.close()
         if (compare := self.compare) is not None:
             compare.close()
             compare.wait_stopped()
