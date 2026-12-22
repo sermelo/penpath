@@ -279,4 +279,5 @@ also_copy = [
     "docs",
     "examples",
     "scripts",
+    "skills",
 ]

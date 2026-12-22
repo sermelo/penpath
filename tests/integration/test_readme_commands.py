@@ -1,6 +1,6 @@
-"""Guard: every ``penpath`` command in README.md and docs/COOKBOOK.md must still run.
+"""Guard: every ``penpath`` command in the README, the cookbook and the AI skill must still run.
 
-Both files are read from the repository root. Only top-level commands in fenced
+The files are read from the repository root. Only top-level commands in fenced
 ``bash`` blocks are extracted; indented lines belong to shell examples such as
 the ``for`` loop and are out of scope, as are the pip/uv/git install lines and
 ``bash scripts/nightly.sh`` (they are not ``penpath`` commands). Commands piped
@@ -36,15 +36,21 @@ from penpath.core.project import save_yaml
 
 _README = Path(__file__).resolve().parents[2] / "README.md"
 _COOKBOOK = _README.parent / "docs" / "COOKBOOK.md"
+_SKILL = sorted((_README.parent / "skills" / "penpath").rglob("*.md"))
+
+
+# Each group runs in its own workspace, in reading order.
+_DOCS = {"readme and cookbook": (_README, _COOKBOOK), "ai skill": tuple(_SKILL)}
+
+
+def _commands_in(docs: tuple[Path, ...]) -> list[str]:
+    """Commands from each document, in reading order."""
+    return [command for doc in docs for command in _bash_commands(doc.read_text(encoding="utf-8"))]
 
 
 def _documented_commands() -> list[str]:
-    """Commands from the README first, then the cookbook, in reading order."""
-    return [
-        command
-        for doc in (_README, _COOKBOOK)
-        for command in _bash_commands(doc.read_text(encoding="utf-8"))
-    ]
+    """Commands from the README first, then the cookbook, then the AI skill."""
+    return [command for docs in _DOCS.values() for command in _commands_in(docs)]
 
 
 # Only commands that need an external tool, a download or a window are skipped.
@@ -352,8 +358,9 @@ def _pregenerate(runner: CliRunner) -> None:
         assert result.exit_code == 0, f"fixture setup failed: {argv}\n{result.output}"
 
 
-def test_readme_commands_run(workspace: Path) -> None:
-    """Every non-skipped ``penpath`` command in the README and cookbook must exit 0.
+@pytest.mark.parametrize(("group", "at_least"), [("readme and cookbook", 40), ("ai skill", 20)])
+def test_readme_commands_run(workspace: Path, group: str, at_least: int) -> None:
+    """Every non-skipped ``penpath`` command in the docs and the AI skill must exit 0.
 
     This proves command parsing and plumbing, not image quality, so the
     working resolution is capped on the commands that accept it.
@@ -361,10 +368,8 @@ def test_readme_commands_run(workspace: Path) -> None:
     runner = CliRunner()
     _pregenerate(runner)
 
-    commands = _documented_commands()
-    assert commands, "No penpath commands found in README.md or docs/COOKBOOK.md"
-    normalized = {_normalize(command) for command in commands}
-    assert set(_SKIPPED) <= normalized, "Stale README skip entry; remove it"
+    commands = _commands_in(_DOCS[group])
+    assert commands, f"No penpath commands found in {group}"
 
     executed = 0
     for command in commands:
@@ -384,7 +389,7 @@ def test_readme_commands_run(workspace: Path) -> None:
         if output is not None:
             assert (workspace / output).is_file(), f"README command wrote no {output}: {command}"
         executed += 1
-    assert executed > 40
+    assert executed > at_least
 
 
 def test_pen_width_previews_are_distinct() -> None:
@@ -463,7 +468,7 @@ class TestReadmeCommandParsing:
 
     def test_skip_list_is_external_only_and_matches_the_readme(self) -> None:
         normalized = {_normalize(command) for command in _documented_commands()}
-        assert set(_SKIPPED) <= normalized
+        assert set(_SKIPPED) <= normalized, "Stale README skip entry; remove it"
         words = (
             "jq",
             "depth",
