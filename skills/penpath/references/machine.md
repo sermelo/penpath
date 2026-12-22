@@ -54,4 +54,4 @@ penpath gcode drawing.svg --profile marlin_pen --place center --frame --frame-pa
 - 3D printer: cold hotend, home before the pen is fitted, tape or magnets
   outside the drawing.
 - Watch the first plot, with a hand near the power switch.
-- Try a small, quick drawing first (`contour` on A6).
+- Try a small, quick drawing first (`contour` on `--paper a5`).
