@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from functools import cache, partial
 from itertools import starmap
 from pathlib import Path
@@ -57,6 +58,8 @@ from penpath.gui.fields import (
     style_spec,
 )
 from penpath.gui.form import ChoiceEditor, ColourEditor, FieldEditor, Form, set_error
+from penpath.gui.help_panel import HelpButton, HelpPanel
+from penpath.gui.help_text import term
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
 from penpath.presets.palettes import get_palette, list_palettes
 from penpath.presets.papers import get_paper, list_papers
@@ -439,11 +442,9 @@ def text_specs(index: int) -> list[FieldSpec]:
     specs = []
     for spec in model_specs(TextItem, f"text.{index}", basic=TEXT_BASIC):
         if spec.name == "font":
-            specs.append(
-                FieldSpec(spec.key, spec.label, "choice", spec.help, choices=hershey_fonts())
-            )
+            specs.append(replace(spec, kind="choice", choices=hershey_fonts()))
         elif spec.name == "at":
-            specs.append(FieldSpec(spec.key, "Anchor", "choice", spec.help, choices=ANCHORS))
+            specs.append(replace(spec, kind="choice", choices=ANCHORS))
         else:
             specs.append(spec)
     return specs
@@ -579,6 +580,7 @@ class Inspector(QWidget):
         self._dump: dict[str, Any] = {}
         self._base_dump: dict[str, Any] = {}
         self.forms: dict[str, Form] = {}
+        self.term_help: dict[str, HelpButton] = {}
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(DRAFT_DELAY_MS)
@@ -821,6 +823,7 @@ class Inspector(QWidget):
         current = self.tabs.currentIndex()
         self.tabs.clear()
         self.forms = {}
+        self.term_help = {}
         self.step_buttons: list[QPushButton] = []
         if self.base is not None:
             self.tabs.addTab(self._image_tab(), "Image")
@@ -839,6 +842,14 @@ class Inspector(QWidget):
         form.varyRequested.connect(self.varyRequested)
         self.forms[name] = form
         return form
+
+    def _term_help(self, word: str, editor: QWidget) -> tuple[HelpButton, HelpPanel]:
+        """Return the "?" and the panel that explain one of the app's words."""
+        text = term(word)
+        panel = HelpPanel(text.short, text.more)
+        button = HelpButton(word, panel, editor, self._palette)
+        self.term_help[word] = button
+        return button, panel
 
     def _image_tab(self) -> QWidget:
         filters_card, filters_layout = _section("Filters")
@@ -921,8 +932,12 @@ class Inspector(QWidget):
         self.vary_style.setToolTip("Vary...: try several styles at once")
         self.vary_style.clicked.connect(lambda: self.varyRequested.emit(PFM_KEY))
         grid.addWidget(self.vary_style, 0, 2)
-        grid.addWidget(QLabel("Preset"), 1, 0)
-        grid.addWidget(self.preset_combo, 1, 1)
+        grid.addWidget(QLabel("Preset"), 2, 0)
+        grid.addWidget(self.preset_combo, 2, 1)
+        for row, word, combo in ((0, "Style", self.pfm_combo), (2, "Preset", self.preset_combo)):
+            button, panel = self._term_help(word, combo)
+            grid.addWidget(button, row, 3)
+            grid.addWidget(panel, row + 1, 0, 1, 4)
         layout.addLayout(grid)
         settings_card, settings_layout = _section("Settings")
         try:
@@ -931,7 +946,9 @@ class Inspector(QWidget):
             model = None
         if model is not None:
             settings_layout.addWidget(
-                self._form("style", model_specs(model, "pfm.settings", basic=STYLE_BASIC))
+                self._form(
+                    "style", model_specs(model, "pfm.settings", basic=STYLE_BASIC, group=pfm_type)
+                )
             )
         return _page(card, settings_card)
 
@@ -1042,7 +1059,10 @@ class Inspector(QWidget):
         row.setSpacing(SPACING_SM)
         row.addWidget(self.frame_combo, 1)
         row.addWidget(self.vary_frame)
+        button, panel = self._term_help("Frame", self.frame_combo)
+        row.addWidget(button)
         layout.addLayout(row)
+        layout.addWidget(panel)
         if style is not None:
             specs = model_specs(Frame, "frame", skip=("style",), basic=FRAME_BASIC)
             if style != "sketch":

@@ -93,6 +93,7 @@ from penpath.gui.crop_dialog import CropDialog
 from penpath.gui.export import PROFILE_KEY, ExportDialog, PlotNumbersLabel, saved_profile
 from penpath.gui.fields import step_label
 from penpath.gui.gallery import GALLERY_PREFIX, StyleGallery
+from penpath.gui.help_panel import WordsDialog
 from penpath.gui.history import HistoryPanel
 from penpath.gui.inspector import PALETTE_KEY, Inspector
 from penpath.gui.mask_editor import MaskEditor, Mode
@@ -1406,7 +1407,7 @@ class MainWindow(QMainWindow):
     # -- menus -------------------------------------------------------------------------
 
     def _menus(self) -> None:
-        """Build the File, Edit and View menus and the toolbar."""
+        """Build the File, Edit, View and Help menus and the toolbar."""
         file_menu = self.menuBar().addMenu("&File")
         self._action(file_menu, "&Open photo...", self._ask_photo, QKeySequence.StandardKey.Open)
         self._action(file_menu, "Open &session...", self._ask_session, "Ctrl+Shift+O")
@@ -1456,6 +1457,9 @@ class MainWindow(QMainWindow):
         if self.theme is not None:
             self.theme_actions[self.theme.name].setChecked(True)
 
+        help_menu = self.menuBar().addMenu("&Help")
+        self._action(help_menu, "&Words used here...", self.show_words)
+
         toolbar = QToolBar("Main", self)
         toolbar.setObjectName("main_toolbar")
         toolbar.setMovable(False)
@@ -1470,6 +1474,13 @@ class MainWindow(QMainWindow):
         toolbar.addWidget(self.jobs_button)
         self.addToolBar(toolbar)
         self._fill_layers()
+
+    def show_words(self) -> WordsDialog:
+        """Explain the app's words (style, draft, seed...) in a window that can stay open."""
+        dialog = WordsDialog(self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.show()
+        return dialog
 
     def set_theme(self, name: ThemeName) -> None:
         """Switch the look: ``light``, ``dark`` or ``system`` (remembered)."""

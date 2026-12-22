@@ -1,0 +1,588 @@
+# Help for the desktop app, written for the person drawing (#427).
+#
+# <group>:            a style's id, or image, pen, paper, text, frame
+#   <setting>:        its name in the project file
+#     label: ...      optional: a clearer name than the one made from the setting's
+#     short: ...      one sentence: what it does. Shown on hover and in the "?" panel
+#     more: ...       what changes in the drawing, when to raise or lower it, what it costs
+#
+# No code names, no markup. "common" is used by every group without its own entry.
+# tests/gui/test_help.py checks the file and lists the settings still waiting.
+
+common:
+  seed:
+    short: The number behind the drawing's random choices.
+    more: >-
+      The same number always gives the same drawing. Roll the dice for another version with the
+      same look, and keep the number of the one you like.
+
+terms:
+  Style:
+    short: The way the photo is turned into lines, for example hatching, dots or one spiral.
+    more: >-
+      The style decides most of the look and how long the plot takes. View > Style gallery shows
+      your photo in all of them.
+  Preset:
+    short: A ready-made group of settings for a style.
+    more: Choosing one changes several settings at once. You can still change each of them afterwards.
+  Step:
+    short: One change to the drawing, kept in the history.
+    more: >-
+      Every Apply adds a step. Click an older step to go back to it. If you continue from there,
+      the newer steps are kept as another branch.
+  Draft:
+    short: A quick, rough preview of changes you have not applied yet.
+    more: Apply turns the draft into a step and draws it in full. Discard goes back to the step you had.
+  Variation:
+    short: The same drawing with one or more settings changed, to compare side by side.
+    more: Use the Vary button beside a setting to try several values at once, then keep the best one.
+  Seed:
+    short: The number behind the drawing's random choices.
+    more: The same number always gives the same drawing. Another number gives another version with the same look.
+  Pen lift:
+    short: The pen going up and down again to start another line.
+    more: >-
+      Each lift takes time, so a drawing with thousands of short lines plots slowly even if it
+      uses little ink. The numbers under the drawing show how many it has.
+  Ink:
+    short: The total length of the lines the pen draws.
+    more: More ink makes a darker drawing and a longer plot, and can soak thin paper.
+  G-code:
+    short: The file with the movements for your plotter or printer.
+    more: It is made for one machine, so choose yours in File > Export.
+  Frame:
+    short: The decorative lines drawn round the picture.
+    more: The picture is made smaller to fit inside.
+
+image:
+  remove_background:
+    short: Leaves out what is behind the subject, so only the subject is drawn.
+    more: >-
+      Choose people for portraits and groups, and any for animals or objects. "people" can drop
+      things someone is holding. The first time it asks to download a file of about 180 MB.
+  upscale:
+    label: Enlarge small photos
+    short: Makes a small or blurry photo four times bigger before drawing it.
+    more: >-
+      Use auto for small photos, where faces and edges look blocky: it only acts when the photo
+      is too small for the paper. Big photos gain nothing. The first time it asks to download a
+      small file.
+  auto_equalize:
+    label: Stretch contrast
+    short: Makes the darkest part of the photo black and the lightest part white.
+    more: >-
+      Leave it on for most photos. Turn it off if a misty or very light photo should stay soft,
+      because this makes it darker and gives it more lines.
+  max_coverage:
+    label: Darkest ink
+    short: How dark the darkest areas can get.
+    more: >-
+      Lower it if they turn into solid black or the paper gets soaked. The lighter areas get
+      lighter too, and the plot is faster. 1 lets the pen fill black areas completely.
+  background:
+    label: Keep white areas empty
+    short: Draws nothing where the photo is almost as white as the paper.
+    more: >-
+      Turn it on if a white background gets stray lines. Auto turns it on when you draw with
+      several colours, and off with one pen.
+  saturation:
+    label: Colour strength
+    short: Makes the photo's colours stronger before the pens are chosen.
+    more: >-
+      Only matters with several pens. Raise it above 1 if a colourful photo comes out mostly
+      black or grey. Too much puts colour where the photo is nearly grey.
+
+pen:
+  name:
+    short: A name to recognise the pen by.
+    more: It is shown in the list of layers and when the plotter stops for a pen. The drawing stays the same.
+  width_mm:
+    label: Line width (mm)
+    short: How thick a line your pen draws.
+    more: >-
+      Set it to your real pen: many fineliners draw 0.4 mm. Penpath uses it to work out how close
+      the lines can be, so a wrong value makes the plot darker or lighter than the preview.
+  color:
+    label: Colour
+    short: The colour of the lines on the screen and in the saved drawing.
+    more: Choose the colour of your real pen, so the preview looks like the plot.
+  opacity:
+    label: Opacity on screen
+    short: How see-through the lines look on the screen.
+    more: Below 1, crossing lines look darker, as with a real light ink. It does not change the plot.
+  pen_type:
+    short: The kind of pen, as a note for you.
+    more: It does not change the drawing or the plot.
+
+paper:
+  name:
+    short: The name of the paper size.
+    more: To change the size itself, choose one from the list above or type the width and height.
+  width_mm:
+    short: The width of the sheet.
+    more: For a sheet lying on its side, make the width larger than the height.
+  height_mm:
+    short: The height of the sheet.
+    more: A bigger sheet shows more detail with the same pen, and takes longer to plot.
+  margin_mm:
+    short: The empty border between the edge of the paper and the drawing.
+    more: >-
+      Type one number for all four sides, or four numbers for top, right, bottom and left. Leave
+      room for tape or magnets.
+  fit:
+    label: Fit to paper
+    short: How the photo is placed on the paper.
+    more: >-
+      Fit shows the whole photo and can leave empty strips. Fill covers the paper and cuts off
+      what does not fit. "none" keeps the photo's own size.
+
+text:
+  text:
+    short: The words to draw.
+    more: They are drawn with single pen lines, like handwriting, so they plot quickly.
+  font:
+    short: The style of the letters.
+    more: The list shows a sample of each. They are made for pens, so they differ from your computer's fonts.
+  size_mm:
+    label: Letter height (mm)
+    short: How tall the letters are.
+    more: With a thick pen, small letters fill up. With a 0.4 mm pen, stay above about 3 mm.
+  at:
+    label: Place on the page
+    short: The corner, edge or middle of the page where the text goes.
+    more: To put it anywhere else, drag the text on the drawing while this tab is open.
+  inset_mm:
+    label: Distance from the edge (mm)
+    short: How far the text stays from the edge it is placed at.
+    more: Raise it if the text is too close to the border of the drawing.
+  knockout_mm:
+    label: Clear space around text (mm)
+    short: Leaves an empty band around the letters.
+    more: Raise it if the text is hard to read on top of the drawing. 0 draws the picture right through it.
+
+frame:
+  lines:
+    short: How many lines the frame has, one inside the other.
+    more: >-
+      More lines make a heavier frame and leave less room for the picture. In the sketch frame,
+      it is how many times the same line is drawn over.
+  gap_mm:
+    label: Space between lines (mm)
+    short: The distance between the frame's lines.
+    more: In the band frame it also sets how close the small strokes are. Keep it wider than the pen's line.
+  size_mm:
+    label: Size of the corners or band (mm)
+    short: How big the frame's own shape is.
+    more: >-
+      It is the size of the corners, the width of the band, or how far sketched lines run past
+      the corners, depending on the frame. Auto uses a size that suits each one.
+  pen:
+    label: Frame's pen
+    short: The pen for the frame, if it should not be the main one.
+    more: >-
+      Leave it empty to use the main pen. Or type a pen's name, or its width and colour, for
+      example 0.5,#B01020. A second pen means stopping to change pens.
+
+contour:
+  lines:
+    label: Draw details
+    short: Draws the lines inside the subject, such as eyes, mouths and folds.
+    more: Turn it off to keep just the outline and the shapes.
+  line_scale:
+    label: Size of details
+    short: How big a detail has to be to get a line.
+    more: Raise it for a few bold lines. Lower it for finer details such as eyelashes, with more lines.
+  line_threshold:
+    label: Contrast needed
+    short: How clearly something must stand out in the photo to be drawn.
+    more: Lower it if faint features are missing. Raise it if skin, sky or walls get stray lines.
+  line_weak:
+    label: Keep faint ends
+    short: Lets a line carry on where it gets faint.
+    more: Raise it to clean up faint tails. Lower it if lines break off too early. 0 turns it off.
+  line_join:
+    label: Join gaps up to
+    short: Joins two lines that nearly touch and point at each other, up to this many millimetres.
+    more: Raise it if outlines look broken; joined lines also mean fewer pen lifts. 0 joins nothing.
+  line_min:
+    label: Shortest line
+    short: Leaves out lines shorter than this, in millimetres.
+    more: Raise it to remove specks and plot faster. Lower it if small features such as eyes disappear.
+
+edge_sketch:
+  min_length:
+    label: Shortest stroke
+    short: Leaves out strokes shorter than this, in millimetres.
+    more: Raise it for a loose sketch without small details, and fewer pen lifts.
+  max_length:
+    label: Longest stroke
+    short: The longest a single stroke can be, in millimetres.
+    more: Short strokes look quick and nervous. Long ones look calmer and need fewer pen lifts.
+  line_spacing:
+    label: Space between strokes
+    short: The empty space kept around each stroke, in millimetres.
+    more: Lower it for a darker, busier drawing with more ink. Raise it for a lighter one.
+  max_bend:
+    label: Curviness
+    short: How far a stroke may turn before it ends, in degrees.
+    more: Low values give straight dashes. High values let strokes follow curves.
+  stop_ratio:
+    label: Leave out faint edges
+    short: How strong an edge must be to be drawn, compared with the strongest one.
+    more: Lower it to draw more of the faint edges, with more ink. Raise it to keep the main shapes.
+  continue_ratio:
+    label: End strokes early
+    short: How soon a stroke stops when its edge gets fainter.
+    more: Raise it for shorter strokes that stay on clear edges. Lower it for longer ones.
+
+flow_hatch:
+  spacing:
+    label: Closest lines
+    short: The distance between lines in the darkest areas, in millimetres.
+    more: Lower it for darker shadows and finer detail. The plot takes longer.
+  max_spacing:
+    label: Widest lines
+    short: The distance between lines in the lightest areas that are still drawn, in millimetres.
+    more: Raise it to draw more of the light areas with sparse lines. Lower it to leave them empty.
+  family_angles:
+    label: Line directions
+    short: The direction of each set of lines, in degrees, from light areas to dark ones.
+    more: >-
+      0 follows the shapes in the photo and 90 crosses them. A single 0 gives lines that only
+      follow the shapes. Each extra number adds crossing lines to the darker areas.
+  tone_gamma:
+    label: Middle tones
+    short: Makes the middle greys lighter or darker.
+    more: Above 1 lightens them and saves ink. Below 1 darkens them. Black and white stay as they are.
+  tone_blur:
+    label: Smooth the shading
+    short: Evens out small changes of light and dark, over this many millimetres.
+    more: Raise it if grain or texture makes the lines look nervous. Lower it for crisper detail.
+  direction_blur:
+    label: Smooth the flow
+    short: How calmly the lines bend around the shapes.
+    more: Raise it for long, sweeping lines that follow only the big shapes. Lower it to follow small ones such as hair.
+
+hatch:
+  spacing:
+    label: Space between lines
+    short: The distance between parallel lines, in millimetres.
+    more: Lower it for a darker drawing with more detail and a longer plot. Raise it for a light, quick one.
+  angles:
+    label: Line directions
+    short: The direction of each layer of lines, in degrees, from light areas to dark ones.
+    more: >-
+      0 is horizontal and 90 is vertical. Darker areas get more layers on top of each other. Give
+      as many numbers here as in the setting for where layers start.
+  thresholds:
+    label: Where layers start
+    short: How dark the photo must be for each layer of lines to begin, from 0 (white) to 1 (black).
+    more: >-
+      Raise the first number to leave more of the light areas empty. Raise the last ones if
+      shadows get too dense. Each number must be larger than the one before.
+  min_length:
+    label: Shortest line
+    short: Leaves out lines shorter than this, in millimetres.
+    more: Raise it to remove specks and save pen lifts. Too high and small details disappear.
+  min_gap:
+    label: Close gaps up to
+    short: Draws straight over gaps smaller than this, in millimetres.
+    more: Raise it for fewer pen lifts and a faster plot. Too high and small white details get filled.
+  variable_spacing:
+    label: Closer lines in the dark
+    short: Puts the lines closer together in darker areas.
+    more: Turn it on for deeper shadows and stronger contrast, with more ink.
+
+patch_hatch:
+  spacing:
+    label: Space between lines
+    short: The distance between the lines inside a patch, in millimetres.
+    more: Lower it for a darker drawing with more detail and a longer plot.
+  patch_size:
+    label: Largest patch
+    short: The size of the patches in plain areas such as sky or walls, in millimetres.
+    more: Raise it for a bolder, simpler look. Lower it for a finer patchwork.
+  min_patch_size:
+    label: Smallest patch
+    short: The size of the patches where there is much detail, in millimetres.
+    more: Lower it to show faces and small things better, with more pen lifts.
+  detail:
+    label: Contrast that splits patches
+    short: How much light and dark a patch can hold before it is split into smaller ones.
+    more: Lower it for more small patches and more detail. Raise it for fewer, bigger ones.
+  thresholds:
+    label: Where layers start
+    short: How dark the photo must be for each layer of lines to begin, from 0 (white) to 1 (black).
+    more: >-
+      Leave it on auto unless light areas get too many lines: then raise the first number. Each
+      number must be larger than the one before, one for each layer.
+  layer_angles:
+    label: Layer directions
+    short: How far each layer of lines is turned from the patch's own direction, in degrees.
+    more: Darker areas get more layers. 90 crosses the first lines like a grid, and 60 looks looser.
+
+pen_and_ink:
+  shares:
+    label: Amount of shading
+    short: How much of the subject each layer of lines covers, from 0 to 1.
+    more: >-
+      The first number is the light shading and the last one the deepest shadows. Lower them for
+      more white paper and a faster plot. Each number must be smaller than the one before.
+  angles:
+    label: Line directions
+    short: The direction of each layer of lines, in degrees.
+    more: 0 is horizontal. Give one number for each layer of shading.
+  spacing:
+    label: Space between lines
+    short: The distance between the lines of each layer, in millimetres.
+    more: Lower the numbers for darker, finer shading. Give one number for each layer of shading.
+  jitter:
+    label: Uneven line ends
+    short: Makes the lines of a shadow end at slightly different places.
+    more: Raise it for soft, hand-drawn edges. 0 cuts the shadows off sharply.
+  island:
+    label: Smallest shaded patch
+    short: Leaves out shaded patches smaller than this, in square millimetres.
+    more: Raise it if small marks look like dirt, above all on faces.
+  depth:
+    label: Depth picture
+    short: A picture that shows what is near and what is far, so the lines can curve around the shapes.
+    more: >-
+      Type auto to have one made; the first time that downloads about 100 MB. Leave it empty for
+      straight lines.
+
+regions:
+  colour:
+    label: Photo used to find the parts
+    short: The colour photo used to tell the parts of the picture apart.
+    more: Leave it on auto to use your photo. Empty tells them apart by light and dark only.
+  depth:
+    label: Depth picture
+    short: A picture that shows what is near and what is far, to tell the subject from the background.
+    more: >-
+      Useful when both have the same colour. Type auto to have one made; the first time that
+      downloads about 100 MB. Empty uses colour only.
+  depth_weight:
+    label: Importance of depth
+    short: How much depth counts, compared with colour, when the picture is split into parts.
+    more: Raise it if the subject and the background still run together. Only matters with a depth picture.
+  depth_merge:
+    label: Join parts at similar depth
+    short: How far apart in depth two neighbouring parts can be and still be drawn as one.
+    more: Raise it for fewer, larger areas. Lower it to keep them apart. Only matters with a depth picture.
+  part_size:
+    label: Smallest part
+    short: The smallest area that gets its own lines, in square millimetres.
+    more: Lower it to keep small things such as windows apart. Raise it for a simpler drawing.
+  segment_scale:
+    label: Size of the parts
+    short: How boldly the picture is split up.
+    more: Raise it for fewer, bigger parts. Lower it for many small ones, each with its own line direction.
+
+relief:
+  depth:
+    label: Depth picture
+    short: A picture that shows what is near and what is far. Near things are raised.
+    more: >-
+      Type auto to have one made from your photo; the first time that downloads about 100 MB. If
+      it is empty, dark areas are raised instead.
+  spacing:
+    label: Space between lines
+    short: The distance between the lines before they are raised, in millimetres.
+    more: Lower it for more detail and a longer plot.
+  height:
+    short: How far the nearest parts are raised, in millimetres.
+    more: >-
+      Raise it for a stronger 3D effect. Around 10 times the space between lines is strong, and
+      much more makes the lines pile up.
+  angle:
+    label: Line direction
+    short: The direction of the lines, in degrees. 0 is horizontal.
+    more: Turn the lines if they run along the subject instead of across it.
+  thin:
+    label: Flatten thin things
+    short: Ignores raised things narrower than this, in millimetres.
+    more: Raise it if hair, whiskers or twigs stand up like spikes. 0 keeps everything.
+  stretch:
+    label: Use the full height
+    short: Gives the subject the full height and flattens what is behind it.
+    more: Turn it off to show the background's depth too. The subject then stands out less.
+
+sketch_lines:
+  line_density:
+    label: Amount of ink
+    short: How long penpath keeps adding lines.
+    more: Raise it for a darker, more complete drawing. Lower it for a light sketch that plots faster.
+  max_fill:
+    label: Fill of black areas
+    short: How full of ink black areas can get, in percent.
+    more: Lower it if they turn into solid black. 100 lets them fill up, with a longer plot.
+  white_threshold:
+    label: What counts as white
+    short: Areas lighter than this stay empty, from 0 (black) to 1 (white).
+    more: Lower it to keep skin, sky and other light areas free of lines. 1 lets lines go anywhere.
+  bridge_contrast:
+    label: Stay within dark areas
+    short: How much lighter an area can be before a line stops at its edge.
+    more: >-
+      Lower it, for example to 0.3, if lines run across a face from one dark part to another. 1
+      lets them cross.
+  tone_coverage:
+    label: Fill of each tone
+    short: How much of each tone is filled with ink before moving on, from 0 to 1.
+    more: Lower it for lighter shadows with white gaps between the lines, and a faster plot.
+  tone_exponent:
+    label: Middle tones
+    short: Makes the middle greys lighter or darker.
+    more: Below 1 gives them more lines, so they stand out from the paper. Above 1 gives them fewer.
+
+sketch_squares:
+  grid_angle:
+    label: Turn the lines
+    short: Turns all the lines by this many degrees.
+    more: Try other values if the lines run along the subject's edges and hide them.
+  line_density:
+    label: Amount of ink
+    short: How long penpath keeps adding lines.
+    more: Raise it for a darker, more complete drawing. Lower it for a light one that plots faster.
+  min_length:
+    label: Shortest line
+    short: The shortest line drawn, in dots of the photo.
+    more: Raise it for bolder strokes and fewer specks. Small details get lost.
+  max_length:
+    label: Longest line
+    short: The longest line drawn, in dots of the photo.
+    more: Raise it for long, calm lines and fewer pen lifts. Lower it for short marks that follow detail better.
+  max_fill:
+    label: Fill of black areas
+    short: How full of ink black areas can get, in percent.
+    more: Lower it if they turn into solid black. 100 lets them fill up, with a longer plot.
+  white_threshold:
+    label: What counts as white
+    short: Areas lighter than this stay empty, from 0 (black) to 1 (white).
+    more: Lower it, for example to 0.5, to keep faces free of lines. 1 lets lines go anywhere.
+
+spiral_sawtooth:
+  spiral_type:
+    label: Number of spirals
+    short: Draws one spiral, or two that wind round each other.
+    more: One spiral is a single line without lifting the pen. Two need one more start.
+  shape:
+    label: Spiral shape
+    short: Whether the spiral is round, stretched to the page, or covers it to the corners.
+    more: Circle leaves the corners empty. Ellipse is stretched like the page. Cover fills the whole page.
+  centre_x:
+    label: Centre, left to right
+    short: Where the middle of the spiral is, from 0 (left) to 1 (right).
+    more: Put it on the most important point, such as a face or an eye.
+  centre_y:
+    label: Centre, top to bottom
+    short: Where the middle of the spiral is, from 0 (top) to 1 (bottom).
+    more: Put it on the most important point, such as a face or an eye.
+  spiral_size:
+    label: Size
+    short: How much of the page the spiral uses. 1 is the largest that fits.
+    more: Lower it for a smaller spiral with more white paper around it.
+  ring_spacing:
+    label: Space between turns
+    short: The distance from one turn of the spiral to the next, in dots of the photo.
+    more: Lower it to show more detail, with a longer line. Raise it for a bolder spiral that plots faster.
+
+squiggle:
+  line_spacing:
+    label: Space between rows
+    short: The distance between the wavy rows, in millimetres.
+    more: Lower it for more detail and a longer plot. Raise it for a bolder look.
+  angle:
+    label: Row direction
+    short: The direction of the rows, in degrees. 0 is horizontal.
+    more: Turn the rows if they run along important edges and hide them.
+  max_amplitude:
+    label: Wave height
+    short: How tall the waves get in black areas.
+    more: Raise it for stronger contrast. Above 1, the waves of neighbouring rows can touch.
+  min_frequency:
+    label: Waves in light areas
+    short: How many waves there are per millimetre in the lightest areas that are drawn.
+    more: Lower it for calmer light areas and less ink.
+  max_frequency:
+    label: Waves in dark areas
+    short: How many waves there are per millimetre in black areas.
+    more: Raise it for darker shadows and a longer plot. Lower it if they fill up with ink.
+  tone_gamma:
+    label: Middle tones
+    short: Makes the middle greys lighter or darker.
+    more: Raise it for calmer middle greys. Lower it to give them more waves.
+
+stipple:
+  dot_density:
+    label: Number of dots
+    short: How many dots are drawn. 2 gives about twice as many as 1.
+    more: More dots show more detail and tone. Each dot is a pen lift, so the plot takes longer too.
+  min_radius:
+    label: Smallest dot
+    short: The size of the dots in light areas, in dots of the photo.
+    more: Raise it if light areas look too faint.
+  max_radius:
+    label: Largest dot
+    short: The size of the dots in black areas, in dots of the photo.
+    more: Raise it for fewer, bigger dots, which plot faster. Lower it for many small ones and more detail.
+  jitter:
+    label: Random direction
+    short: How much the direction of the dashes varies.
+    more: 0 makes them all horizontal, and 1 turns them every way. Round dots do not change.
+  dot_shape:
+    short: Draws each dot as a short dash, a small circle or a single tap of the pen.
+    more: Taps are the finest and depend on your pen. Dashes and circles show better with thin pens.
+
+triangles:
+  point_spacing:
+    label: Smallest triangles
+    short: The distance between the triangles' corners in black areas, in millimetres.
+    more: Lower it for smaller triangles and more detail, with a longer plot.
+  tone_gamma:
+    label: Middle tones
+    short: Makes the middle greys lighter or darker.
+    more: Raise it for bigger triangles in light and middle greys, and stronger contrast.
+  min_density:
+    label: Triangles in white areas
+    short: How many triangles white areas get, compared with black ones.
+    more: Raise it to fill white areas with smaller triangles. 0 leaves only a few very large ones.
+  max_points:
+    label: Most corners
+    short: The largest number of corners penpath may use.
+    more: Lower it if drawing takes too long. Raise it only if dark areas on a big page look too sparse.
+  relax_iterations:
+    label: Evenness
+    short: How evenly the triangles are spread.
+    more: Raise it for regular triangles. Lower it for rough, random ones, which are ready sooner.
+  border:
+    label: Fill to the edge
+    short: Draws triangles right up to the edge of the picture.
+    more: Turn it off for an uneven outline.
+
+tsp:
+  point_spacing:
+    label: Closest line
+    short: How close together the line's points are in black areas, in millimetres.
+    more: Lower it for darker shadows and more detail, with a longer line.
+  tone_gamma:
+    label: Middle tones
+    short: Makes the middle greys lighter or darker.
+    more: Raise it to keep light areas emptier. Lower it to give them more of the line.
+  min_tone:
+    label: Leave light areas empty
+    short: Areas lighter than this get no line, from 0 (white) to 1 (black).
+    more: Raise it to keep skies and light backgrounds clean. The line can still cross them once in a while.
+  max_points:
+    label: Most points
+    short: The largest number of points the line may go through.
+    more: Lower it if drawing takes too long. Raise it only if a big page looks too sparse.
+  relax_iterations:
+    label: Evenness
+    short: How evenly the line's points are spread.
+    more: Raise it for smoother shading. Lower it for a rougher look that is ready sooner.
+  two_opt_passes:
+    label: Untangle the line
+    short: How many times penpath goes over the line to remove crossings.
+    more: Raise it for a cleaner, slightly shorter line. The computer takes longer; the plot does not.

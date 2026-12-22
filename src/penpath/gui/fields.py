@@ -2,8 +2,8 @@
 
 A :class:`FieldSpec` describes one editable value: its dotted key into the
 project's JSON dump (the keys :func:`penpath.core.session.with_values` takes),
-the kind of editor it needs, its limits and its help text (from the models'
-numpydoc sections). :func:`model_specs` builds them for a whole model, so a
+the kind of editor it needs, its limits and its help text (``help_text.yaml``,
+else the models' numpydoc sections). :func:`model_specs` builds them for a whole model, so a
 new setting in a PFM shows up in the GUI without GUI code.
 """
 
@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from penpath.core.drawing.settings_help import field_help
 from penpath.core.frame import frame_styles
 from penpath.core.session.variants import FRAME_KEY, PFM_KEY, short_value, step_kind, step_label
+from penpath.gui.help_text import help_for, plain, term
 
 FieldKind = Literal["float", "int", "bool", "choice", "colour", "seed", "text", "floats"]
 
@@ -46,7 +47,10 @@ class FieldSpec:
         Editor: number, switch, drop-down, colour, seed (+ dice), text, or a
         comma-separated list of numbers.
     help : str
-        Tool tip, from the model's docstring.
+        One sentence, also the tool tip: from ``help_text.yaml``, else the
+        model's docstring without its markup.
+    details : str
+        The rest of the "?" panel: when to change it and what it costs.
     minimum, maximum : float | None
         Limits from the model's constraints (``None`` = open).
     choices : tuple[object, ...]
@@ -65,6 +69,7 @@ class FieldSpec:
     label: str
     kind: FieldKind
     help: str = ""
+    details: str = ""
     minimum: float | None = None
     maximum: float | None = None
     choices: tuple[object, ...] = ()
@@ -79,9 +84,15 @@ class FieldSpec:
         return self.key.rsplit(".", 1)[-1]
 
     def matches(self, text: str) -> bool:
-        """Whether a search text appears in the label, key or help (case ignored)."""
+        """Whether a search text appears in the label, key or help (case ignored).
+
+        The name in project files counts too, written with spaces (``dot density``).
+        """
         needle = text.strip().lower()
-        return not needle or any(needle in s.lower() for s in (self.label, self.key, self.help))
+        return not needle or any(
+            needle in s.lower()
+            for s in (self.label, label_for(self.name), self.key, self.help, self.details)
+        )
 
     def choice_text(self, value: object) -> str:
         """How a drop-down shows one of its values."""
@@ -102,7 +113,8 @@ def style_spec() -> FieldSpec:
         "pfm",
         "Style",
         "choice",
-        help="Drawing style (PFM); a preset is written as pfm:preset, e.g. flow_hatch:single.",
+        help=term("Style").short,
+        details=term("Style").more,
         choices=tuple(list_pfms()),
     )
 
@@ -113,7 +125,8 @@ def frame_spec() -> FieldSpec:
         FRAME_KEY,
         "Frame",
         "choice",
-        "Decorative frame round the picture.",
+        term("Frame").short,
+        term("Frame").more,
         choices=(None, *frame_styles()),
         none_label="no frame",
     )
@@ -168,7 +181,9 @@ def spec_for(
     annotation: object,
     metadata: Sequence[object] = (),
     *,
+    label: str = "",
     help_text: str = "",
+    details: str = "",
     advanced: bool = False,
 ) -> FieldSpec | None:
     """Return the spec for one model field, or ``None`` if no form editor fits it.
@@ -177,11 +192,17 @@ def spec_for(
     chain, pens, texts) or out of the form.
     """
     name = key.rsplit(".", 1)[-1]
-    label = label_for(name)
+    label = label or label_for(name)
 
     def make(kind: FieldKind, **extra: Any) -> FieldSpec:
         return FieldSpec(
-            key=key, label=label, kind=kind, help=help_text, advanced=advanced, **extra
+            key=key,
+            label=label,
+            kind=kind,
+            help=help_text,
+            details=details,
+            advanced=advanced,
+            **extra,
         )
 
     inner, optional = _split_optional(annotation)
@@ -220,6 +241,7 @@ def model_specs(
     *,
     skip: Collection[str] = (),
     basic: Collection[str] | int | None = None,
+    group: str = "",
 ) -> list[FieldSpec]:
     """Return the form fields of a model, in its field order.
 
@@ -234,6 +256,9 @@ def model_specs(
     basic : Collection[str] | int | None, optional
         Fields shown unfolded: these names, or the first ``n`` fields; the rest
         go under "Advanced". ``None`` shows everything.
+    group : str, optional
+        Where ``help_text.yaml`` explains these settings: a style's id; default
+        the first part of ``prefix``.
     """
     helps = field_help(model)
     specs: list[FieldSpec] = []
@@ -246,11 +271,14 @@ def model_specs(
             advanced = index >= basic
         else:
             advanced = name not in basic
+        text = help_for(group or prefix.split(".", 1)[0], name)
         spec = spec_for(
             f"{prefix}.{name}" if prefix else name,
             info.annotation,
             info.metadata,
-            help_text=helps.get(name, info.description or ""),
+            label=text.label if text else "",
+            help_text=text.short if text else plain(helps.get(name, info.description or "")),
+            details=text.more if text else "",
             advanced=advanced,
         )
         if spec is not None:

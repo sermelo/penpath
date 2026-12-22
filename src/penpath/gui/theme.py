@@ -178,6 +178,9 @@ _ICON_PATHS = {
     "gallery": '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" '
     'height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/>'
     '<rect x="13" y="13" width="7" height="7" rx="1"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2'
+    'c-.7.4-1.1.9-1.1 1.8"/>'
+    '<circle cx="12" cy="16.8" r="0.6"/>',
     "delete": '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
 }
 """Outline icons (24 px, Material Symbols shapes redrawn as strokes)."""
@@ -369,6 +372,13 @@ QLabel[class="label-md"] {{
     color: {p.on_surface_variant};
 }}
 QLabel[class="muted"] {{ color: {p.on_surface_variant}; }}
+QToolButton[class="compact"] {{ padding: 4px 2px; }}
+QFrame[class="help"] {{
+    background: {p.surface_low};
+    border: 1px solid {p.outline_variant};
+    border-radius: {RADIUS_DEFAULT}px;
+}}
+QFrame[class="help"] QLabel {{ background: transparent; border: none; }}
 QLabel[class="error"] {{ color: {p.error}; font-size: {TYPO_BODY_SM[0]}px; }}
 QLabel[class="placeholder"] {{ color: {p.on_surface_variant}; }}
 QLabel[changed="true"] {{ color: {p.primary}; font-weight: 600; }}

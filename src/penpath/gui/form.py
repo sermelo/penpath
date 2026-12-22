@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from penpath.gui.fields import FieldSpec, format_floats, parse_floats
+from penpath.gui.help_panel import HelpButton, HelpPanel
 from penpath.gui.theme import CONTROL_HEIGHT, LIGHT, SPACING_SM, SPACING_XS, Palette, icon
 
 SLIDER_STEPS = 1000
@@ -428,7 +429,7 @@ def make_editor(spec: FieldSpec, palette: Palette = LIGHT) -> FieldEditor:
 
 
 class FieldRow:
-    """A label, an editor and a reset button, placed on one row of a grid.
+    """A label, an editor, reset, vary and "?" buttons on a grid; the "?" panel below them.
 
     The label turns the primary colour and the reset button appears when the
     value differs from the step being edited.
@@ -448,13 +449,24 @@ class FieldRow:
         self.reset.setToolTip("Back to the value of the current step")
         self.reset.setVisible(False)
         self.vary = QToolButton()
+        self.vary.setProperty("class", "compact")
         self.vary.setIcon(icon("vary", palette))
         self.vary.setToolTip("Vary...: try several values of this setting at once")
-        grid.addWidget(self.label, row, 0)
-        grid.addWidget(self.editor, row, 1)
-        grid.addWidget(self.reset, row, 2)
-        grid.addWidget(self.vary, row, 3)
-        self.widgets: tuple[QWidget, ...] = (self.label, self.editor, self.reset, self.vary)
+        grid.addWidget(self.label, 2 * row, 0)
+        grid.addWidget(self.editor, 2 * row, 1)
+        grid.addWidget(self.reset, 2 * row, 2)
+        grid.addWidget(self.vary, 2 * row, 3)
+        self.panel = HelpPanel(spec.help, spec.details, spec.key)
+        self.help = HelpButton(spec.label, self.panel, self.editor, palette)
+        grid.addWidget(self.help, 2 * row, 4)
+        grid.addWidget(self.panel, 2 * row + 1, 0, 1, 5)
+        self.widgets: tuple[QWidget, ...] = (
+            self.label,
+            self.editor,
+            self.reset,
+            self.vary,
+            self.help,
+        )
         self._changed = False
 
     def set_changed(self, changed: bool) -> None:
@@ -473,6 +485,7 @@ class FieldRow:
         """Show or hide the whole row (search)."""
         for widget in self.widgets:
             widget.setVisible(visible and (widget is not self.reset or self._changed))
+        self.panel.setVisible(visible and self.help.isChecked())
 
 
 class Form(QWidget):
@@ -508,7 +521,7 @@ class Form(QWidget):
             grid.setHorizontalSpacing(SPACING_SM)
             grid.setVerticalSpacing(SPACING_SM)
             grid.setColumnStretch(1, 1)
-            grid.setColumnMinimumWidth(0, 120)
+            grid.setColumnMinimumWidth(0, 110)
         layout.addLayout(basic)
         count = {False: 0, True: 0}
         for spec in specs:
