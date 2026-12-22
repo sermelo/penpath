@@ -2,8 +2,8 @@
 
 **Turn a photo into a drawing your pen plotter can draw.** penpath turns an
 image into clean, plot-ready lines, shows you the result before you plot, and
-writes the G-code for your machine, from a desktop app or the command line. It
-is free software (GPL-3.0-or-later).
+writes the G-code for your machine. Ask your AI agent to do it, use the desktop
+app, or type the commands yourself. It is free software (GPL-3.0-or-later).
 
 [![PyPI](https://img.shields.io/pypi/v/penpath.svg)](https://pypi.org/project/penpath/)
 [![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20%E2%80%93%203.13-blue.svg)](https://www.python.org/)
@@ -23,6 +23,9 @@ its source photo and the command that made it.
 
 ## Why penpath
 
+- **Works through your AI agent**: say "turn this photo into a drawing for my
+  plotter". The penpath skill teaches the agent to pick a style, prepare the
+  photo, look at the result and fix what is wrong.
 - **A desktop app**: try styles and settings side by side, go back to any
   step, and export when you like one, without the command line.
 - **Fifteen drawing styles**: engraving, flowing and straight hatching, hatching
@@ -46,7 +49,56 @@ its source photo and the command that made it.
 
 penpath runs on Linux, Windows and macOS. It needs Python 3.11, 3.12 or 3.13
 (3.14 once vpype supports it); [Installation](#installation) has the details
-for each OS.
+for each OS. There are three ways to use it.
+
+### With an AI agent
+
+You need an agent that can run commands on your computer and look at images,
+such as Claude Code or opencode. Install penpath, with the extra that removes
+backgrounds:
+
+```bash
+pip install "penpath[ml]"
+```
+
+Then give the agent the [penpath skill](skills/penpath/SKILL.md). The easy way,
+on any system, is to ask for it:
+
+```text
+Install the skill in https://github.com/sermelo/penpath/tree/main/skills/penpath
+```
+
+Start a new session and ask for a drawing:
+
+```text
+Turn owl.jpg into a drawing for my pen plotter: A4, one black 0.3 mm pen.
+```
+
+| The photo | A drawing penpath can make from it |
+|:---------:|:----------------------------------:|
+| ![A photo of an owl on a branch](docs/images/sources/owl.jpg) | ![The owl without its background, drawn as a pen-and-ink engraving](docs/images/gallery/cutout_pen_and_ink_owl.png) |
+
+The skill teaches the agent which style suits which photo, how to prepare the
+photo, to look at the preview before it answers, and what to ask before writing
+G-code. penpath itself runs on your computer and uploads nothing, but the agent
+may send the photo to its AI provider to look at it.
+
+To install the skill by hand, copy its folder to where your agent looks for
+skills. It follows the open [Agent Skills](https://agentskills.io) format. For
+Claude Code on Linux or macOS:
+
+```bash
+git clone https://github.com/sermelo/penpath.git
+mkdir -p ~/.claude/skills && cp -r penpath/skills/penpath ~/.claude/skills/
+```
+
+On Windows, in PowerShell:
+
+```powershell
+git clone https://github.com/sermelo/penpath.git
+New-Item -ItemType Directory -Force "$HOME\.claude\skills"
+Copy-Item -Recurse -Force penpath\skills\penpath "$HOME\.claude\skills"
+```
 
 ### In the desktop app
 
@@ -88,8 +140,9 @@ penpath gcode cathedral_plot.svg --profile generic -o cathedral.gcode
 |:---------:|:-----------------------:|
 | ![A cathedral facade photo](docs/images/sources/cathedral.jpg) | ![The cathedral drawn with sketchy strokes](docs/images/gallery/sketch_lines_cathedral.png) |
 
-The sections below show each option as a command-line flag; in the desktop
-app they are settings in the Inspector's Image, Style, Pens, Page and Text tabs.
+The sections below show each option as a command-line flag. An agent with the
+skill uses these same flags; in the desktop app they are settings in the
+Inspector's Image, Style, Pens, Page and Text tabs.
 
 ## Pick a style for your photo
 
@@ -497,22 +550,6 @@ except penpath.Cancelled:
     print("stopped, plot.svg not written")
 ```
 
-## Use it from an AI agent
-
-An AI agent that can run commands and look at images (Claude Code, opencode and
-others) can do the whole job: "turn this photo into a drawing for my plotter".
-The [penpath skill](skills/penpath/SKILL.md) teaches it which style suits which
-photo, how to prepare the photo, to look at the preview before it answers, and
-what to ask before writing G-code. It follows the open
-[Agent Skills](https://agentskills.io) format; copy the folder to where your
-agent looks for skills, for example for Claude Code:
-
-```bash
-git clone https://github.com/sermelo/penpath.git
-mkdir -p ~/.claude/skills
-cp -r penpath/skills/penpath ~/.claude/skills/
-```
-
 ## Installation
 
 penpath runs on Linux, Windows and macOS:
@@ -610,12 +647,12 @@ photo ─▶ filters ─▶ drawing style (PFM) ─▶ line optimisation ─▶ 
 
 | | |
 |---|---|
-| [Gallery](docs/GALLERY.md) | Every style, the source photos and the commands |
-| [Cookbook](docs/COOKBOOK.md) | One example per option, grouped by task |
+| [AI skill](skills/penpath/SKILL.md) | Teaches an AI agent to use penpath ([install](#with-an-ai-agent)) |
 | [Desktop app](docs/GUI.md) | `penpath gui`: steps, branches, variants, compare, export |
 | [CLI reference](docs/CLI.md) | Every command, flag, filter, paper, pen and file format |
+| [Gallery](docs/GALLERY.md) | Every style, the source photos and the commands |
+| [Cookbook](docs/COOKBOOK.md) | One example per option, grouped by task |
 | [Machines](docs/MACHINES.md) | Setting up a plotter or 3D printer with a pen holder |
-| [AI skill](skills/penpath/SKILL.md) | Teaches an AI agent to use penpath ([install](#use-it-from-an-ai-agent)) |
 | [Laser](docs/LASER.md) | Engraving penpath drawings with a diode laser, and laser safety |
 | [Testing](docs/TESTING.md) | Test suite and quality gates |
 | [Changelog](CHANGELOG.md) | What changed in each release |
