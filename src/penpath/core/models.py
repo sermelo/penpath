@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
-from pydantic import BaseModel, Field, SerializeAsAny, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny, field_validator, model_validator
 
 from penpath.core.drawing.pfm_sketch_lines import SketchLinesSettings
 from penpath.core.drawing.pfm_sketch_squares import SketchSquaresSettings
@@ -22,6 +22,9 @@ _MarginValue = (
 )
 
 FitMode = Literal["fit", "fill", "none"]
+FrameStyle = Literal[
+    "plain", "rounded", "cut", "notched", "oval", "arch", "band", "corners", "sketch"
+]
 
 
 class Pen(BaseModel):
@@ -604,6 +607,53 @@ class TextItem(BaseModel):
         return value
 
 
+class Frame(BaseModel):
+    """A decorative frame round the picture (#319).
+
+    Attributes
+    ----------
+    style : FrameStyle
+        ``plain``, ``rounded``, ``cut`` and ``notched`` (corner shapes),
+        ``oval`` and ``arch`` (the drawing is clipped inside), ``band`` (a
+        hatched band), ``corners`` (lines crossing into corner squares) or
+        ``sketch`` (hand-drawn lines that overshoot the corners).
+    lines : int
+        Lines one inside the other (1 - 6). For ``sketch``, passes over the
+        same line. Default 1.
+    gap_mm : float
+        Distance between the lines, and between the hatches of ``band``, in
+        millimetres (> 0). Default 1.5.
+    size_mm : float | None
+        Corner size, band width, corner square or overshoot, by style, in
+        millimetres (> 0). ``None`` uses the style's own default.
+    margin_mm : float
+        Extra blank paper outside the frame, added to the paper margin, in
+        millimetres (>= 0). Default 0.
+    padding_mm : float
+        Blank paper between the frame and the drawing in millimetres (>= 0).
+        Default 2.
+    around : {'picture', 'page'}
+        Fit the frame to the picture, or to the whole drawable area.
+    pen : str
+        Existing pen name, pen preset or inline spec. Empty (the default) uses
+        the main pen's layer.
+    seed : int
+        Seed of the ``sketch`` style's wobble (>= 0). Default 0.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    style: FrameStyle = "plain"
+    lines: int = Field(default=1, ge=1, le=6)
+    gap_mm: float = Field(default=1.5, gt=0.0, le=50.0)
+    size_mm: float | None = Field(default=None, gt=0.0, le=200.0)
+    margin_mm: float = Field(default=0.0, ge=0.0)
+    padding_mm: float = Field(default=2.0, ge=0.0)
+    around: Literal["picture", "page"] = "picture"
+    pen: str = ""
+    seed: int = Field(default=0, ge=0)
+
+
 class Project(BaseModel):
     """Complete project configuration for penpath.
 
@@ -636,6 +686,9 @@ class Project(BaseModel):
     text : list[TextItem]
         Single-stroke text lines placed on the page. Empty by default, so old
         projects and drawings without text are unchanged.
+    frame : Frame | None
+        Decorative frame round the picture; the photo is made smaller to fit
+        inside it. ``None`` (the default) draws no frame.
     output_path : Path
         Output SVG file path.
     """
@@ -650,6 +703,7 @@ class Project(BaseModel):
     pfm: PFMSettingsUnion
     style: StyleName | None = None
     text: list[TextItem] = Field(default_factory=list)
+    frame: Frame | None = None
     output_path: Path
 
     @field_validator("output_path")
@@ -696,6 +750,8 @@ class Project(BaseModel):
 
 __all__ = [
     "FitMode",
+    "Frame",
+    "FrameStyle",
     "ImageRef",
     "PFMSettings",
     "PFMSettingsUnion",

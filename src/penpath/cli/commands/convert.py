@@ -522,6 +522,21 @@ def _apply_skin_options(
         project.image.skin_lines = skin_lines_flag
 
 
+def _apply_frame_options(project: Project, spec: str | None, pen: str | None) -> None:
+    """Set the project's frame from --frame / --frame-pen; the options win."""
+    if spec is not None:
+        from penpath.core.frame import parse_frame_spec
+
+        try:
+            project.frame = parse_frame_spec(spec)
+        except ValueError as error:
+            raise click.BadParameter(str(error), param_hint="--frame") from error
+    if pen is not None:
+        if project.frame is None:
+            raise click.UsageError("--frame-pen needs --frame (or a project with a frame)")
+        project.frame = project.frame.model_copy(update={"pen": pen})
+
+
 def _apply_text_options(
     project: Project,
     text_strings: tuple[str, ...],
@@ -934,6 +949,25 @@ def _input_or_project_image(input_path: Path | None, project_path: Path | None) 
     help="Draw fine eyes/mouth feature lines on top of styles without their own (default on)",
 )
 @click.option(
+    "--frame",
+    "frame_spec",
+    metavar="STYLE[:KEY=VALUE,...]",
+    help=(
+        "Draw a decorative frame round the picture: plain, rounded, cut, notched, oval, arch, "
+        "band, corners or sketch. The picture is made smaller to fit inside. Options: lines, "
+        "gap, size, margin, padding (mm), around=picture|page, seed; e.g. rounded:lines=2,gap=2"
+    ),
+)
+@click.option(
+    "--frame-pen",
+    "frame_pen",
+    metavar="PEN",
+    help=(
+        "Pen for --frame (existing pen name, preset or WIDTH[,COLOR]), as its own layer; "
+        "default: the main pen"
+    ),
+)
+@click.option(
     "--text",
     "text_strings",
     multiple=True,
@@ -1059,6 +1093,8 @@ def convert_cmd(
     skin_island: float | None,
     skin_ramp: float | None,
     skin_lines_flag: bool | None,
+    frame_spec: str | None,
+    frame_pen: str | None,
     text_strings: tuple[str, ...],
     text_font: str,
     text_size: float,
@@ -1184,6 +1220,7 @@ def convert_cmd(
         except ValueError as error:
             raise click.BadParameter(str(error), param_hint="--points") from error
     _apply_skin_options(project, skin_opt, skin_share, skin_island, skin_ramp, skin_lines_flag)
+    _apply_frame_options(project, frame_spec, frame_pen)
     _apply_text_options(
         project,
         text_strings,

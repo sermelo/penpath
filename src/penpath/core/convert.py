@@ -14,13 +14,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 from pydantic import BaseModel
-from shapely import LineString
+from shapely import LineString, Polygon
 
 from penpath.core.cancel import Cancelled, cancel_scope, check_cancelled, is_cancelled
 from penpath.core.coverage import (
@@ -65,7 +65,7 @@ from penpath.core.image.resolution import (
 )
 from penpath.core.image.saturation import NO_BOOST_FACTOR, adapt_saturation, boost_saturation
 from penpath.core.image.tone_levels import apply_tone_levels
-from penpath.core.models import FitMode, Paper, Pen, Project, TextItem
+from penpath.core.models import FitMode, Paper, Pen, Project
 from penpath.core.output.svg import (
     ImagePlacement,
     export_pen_layers,
@@ -74,6 +74,9 @@ from penpath.core.output.svg import (
 )
 from penpath.core.output.vpype import optimize_with_vpype
 from penpath.core.styles import draw_styled_lines
+
+if TYPE_CHECKING:
+    from penpath.core.text import PlacedText
 
 
 class Reporter(Protocol):
@@ -1318,6 +1321,12 @@ def _prepare(
     project = _resolve_auto_colour(project, report)
     project = _resolve_auto_mask(project, report)
     pens = project.palette
+    if project.frame is not None:
+        from penpath.core.frame import paper_inside_frame
+
+        # The photo gets what the frame leaves; the frame goes round it later.
+        inner = paper_inside_frame(project.paper, project.frame)
+        project = project.model_copy(update={"paper": inner})
     flags = _pipeline_flags(project)
     setup = _prepare_image(project, flags, report, max_resolution_px, no_downscale)
     pixels_per_mm = setup.resolution.target_size_px[0] / setup.image_placement.width
@@ -1426,6 +1435,7 @@ def _draw_project(
     project: Project, report: Reporter, max_resolution_px: int | None, no_downscale: bool
 ) -> Drawing:
     """Run the pipeline; :func:`draw_project` sets up cancellation around it."""
+    requested = project
     prepared = _prepare(project, report, max_resolution_px, no_downscale)
     project, setup, flags = prepared.project, prepared.setup, prepared.flags
     pens = project.palette
@@ -1480,17 +1490,74 @@ def _draw_project(
 
     if not any(lines_by_pen):
         report.message("Warning: No lines generated", style="yellow")
-        empty: list[list[LineString]] = [[] for _ in pens]
-        pens, empty, text_by_pen = _attach_text(project, pens, empty, setup, report)
-        drawing = _make_drawing(project, setup, pens, empty)
-        drawing.text_strokes_by_pen = text_by_pen
-        return drawing
+        return _finish_drawing(requested, setup, pens, [[] for _ in pens], report)
 
     strokes_by_pen = _optimize_lines(lines_by_pen, project.paper, report)
-    pens, strokes_by_pen, text_by_pen = _attach_text(project, pens, strokes_by_pen, setup, report)
+    return _finish_drawing(requested, setup, pens, strokes_by_pen, report)
+
+
+def _finish_drawing(
+    project: Project,
+    setup: _ImageSetup,
+    pens: list[Pen],
+    strokes_by_pen: list[list[LineString]],
+    report: Reporter,
+) -> Drawing:
+    """Add the frame and the text, in millimetres on the project's own paper."""
+    frame_mm: list[LineString] = []
+    if project.frame is not None:
+        from penpath.core.frame import place_frame
+
+        spot = setup.image_placement
+        placed = place_frame(
+            project.frame,
+            project.paper,
+            (spot.x, spot.y, spot.x + spot.width, spot.y + spot.height),
+        )
+        frame_mm = placed.strokes_mm
+        strokes_by_pen = _clip_to_opening(strokes_by_pen, placed.opening_mm, setup)
+    pens, strokes_by_pen, extra_by_pen, frame_mm = _attach_text(
+        project, pens, strokes_by_pen, frame_mm, setup, report
+    )
+    if project.frame is not None and frame_mm:
+        pen, index = _extra_pen(project.frame.pen, pens, "frame", f"frame '{project.frame.style}'")
+        if index is None:
+            pens = [*pens, pen]
+            strokes_by_pen = [*strokes_by_pen, []]
+            extra_by_pen = [*extra_by_pen, []]
+            index = len(pens) - 1
+        extra_by_pen[index].extend(frame_mm)
+        report.message(f"Frame '{project.frame.style}': {len(frame_mm)} strokes", markup=False)
     drawing = _make_drawing(project, setup, pens, strokes_by_pen)
-    drawing.text_strokes_by_pen = text_by_pen
+    drawing.text_strokes_by_pen = extra_by_pen
     return drawing
+
+
+def _clip_to_opening(
+    strokes_by_pen: list[list[LineString]], opening_mm: Polygon, setup: _ImageSetup
+) -> list[list[LineString]]:
+    """Cut the drawing (in image pixels) to a frame's opening (in millimetres)."""
+    from shapely import prepare
+    from shapely.affinity import affine_transform
+
+    placement = setup.image_placement
+    scale_x = placement.width / setup.working_size_px[0]
+    scale_y = placement.height / setup.working_size_px[1]
+    opening = affine_transform(
+        opening_mm,
+        [1 / scale_x, 0, 0, 1 / scale_y, -placement.x / scale_x, -placement.y / scale_y],
+    ).buffer(1e-6)  # a stroke along the photo's very edge stays whole
+    prepare(opening)
+    return [
+        [
+            piece
+            for line in lines
+            for piece in (
+                [line] if opening.covers(line) else _line_parts(line.intersection(opening))
+            )
+        ]
+        for lines in strokes_by_pen
+    ]
 
 
 def _drawing_bounds_mm(
@@ -1531,27 +1598,27 @@ def _to_mm_lines(strokes_by_pen: list[list[LineString]], setup: _ImageSetup) -> 
     ]
 
 
-def _text_pen(item: TextItem, pens: list[Pen]) -> tuple[Pen, int | None]:
-    """Return the pen for a text item and its existing index (None if new)."""
+def _extra_pen(spec: str, pens: list[Pen], layer: str, label: str) -> tuple[Pen, int | None]:
+    """Return the pen for a text or frame and its existing index (None if new)."""
     names = [pen.name for pen in pens]
-    if not item.pen:
+    if not spec:
         # Default to the main (last drawn) pen's layer: a separate layer with
         # identical width/colour would force a pointless pen change in G-code.
         return pens[-1], len(pens) - 1
-    if item.pen and item.pen in names:
-        return pens[names.index(item.pen)], names.index(item.pen)
+    if spec in names:
+        return pens[names.index(spec)], names.index(spec)
     from penpath.core.resolve import resolve_pen
 
     try:
-        pen = resolve_pen(item.pen)
+        pen = resolve_pen(spec)
     except ValueError as error:
-        raise ValueError(f"text '{item.text}': {error}") from error
+        raise ValueError(f"{label}: {error}") from error
     if pen.name in names:
         return pens[names.index(pen.name)], names.index(pen.name)
     if pen.name in ("inline", "custom") or pen.name.strip() == "":
-        pen = pen.model_copy(update={"name": "text"})
+        pen = pen.model_copy(update={"name": layer})
     # A new pen gets a unique layer name and its own layer.
-    base_name = pen.name or "text"
+    base_name = pen.name or layer
     name = base_name
     suffix = 2
     while name in names:
@@ -1564,22 +1631,26 @@ def _attach_text(
     project: Project,
     pens: list[Pen],
     strokes_by_pen: list[list[LineString]],
+    frame_mm: list[LineString],
     setup: _ImageSetup,
     report: Reporter,
-) -> tuple[list[Pen], list[list[LineString]], list[list[LineString]]]:
-    """Lay out text items onto their pens and warn when they overlap the ink."""
+) -> tuple[list[Pen], list[list[LineString]], list[list[LineString]], list[LineString]]:
+    """Lay out text items onto their pens and warn when they overlap the ink.
+
+    A knockout also opens the frame's lines, so a caption can sit in the frame.
+    """
     if not project.text:
-        return pens, strokes_by_pen, [[] for _ in pens]
+        return pens, strokes_by_pen, [[] for _ in pens], frame_mm
     from penpath.core.text import layout_text_items, text_overlaps_ink
 
     bounds = _drawing_bounds_mm(strokes_by_pen, setup)
-    ink_mm = _to_mm_lines(strokes_by_pen, setup)
+    ink_mm = [*_to_mm_lines(strokes_by_pen, setup), *frame_mm]
     placed = layout_text_items(project.text, project.paper, bounds)
     text_by_pen: list[list[LineString]] = [[] for _ in pens]
     for entry in placed:
         if not entry.strokes_mm:
             continue
-        pen, existing = _text_pen(entry.item, pens)
+        pen, existing = _extra_pen(entry.item.pen, pens, "text", f"text '{entry.item.text}'")
         if existing is None:
             pens = [*pens, pen]
             strokes_by_pen = [*strokes_by_pen, []]
@@ -1604,7 +1675,8 @@ def _attach_text(
     knockouts = [entry for entry in placed if entry.strokes_mm and entry.item.knockout_mm > 0.0]
     if knockouts:
         strokes_by_pen = _knockout_text(strokes_by_pen, knockouts, setup)
-    return pens, strokes_by_pen, text_by_pen
+        frame_mm = _knockout_frame(frame_mm, knockouts)
+    return pens, strokes_by_pen, text_by_pen, frame_mm
 
 
 def _line_parts(geometry: object) -> list[LineString]:
@@ -1621,6 +1693,16 @@ def _line_parts(geometry: object) -> list[LineString]:
             found.extend(_line_parts(part))
         return found
     return []
+
+
+def _knockout_frame(frame_mm: list[LineString], entries: Sequence[PlacedText]) -> list[LineString]:
+    """Open the frame's lines where text with a knockout crosses them."""
+    from shapely.ops import unary_union
+
+    for entry in entries:
+        clear = unary_union(entry.strokes_mm).buffer(entry.item.knockout_mm)
+        frame_mm = [part for line in frame_mm for part in _line_parts(line.difference(clear))]
+    return frame_mm
 
 
 def _knockout_text(

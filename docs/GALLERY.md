@@ -16,6 +16,7 @@ The commands below are shortened to the options that matter; the script adds
 - [Colour](#colour)
 - [Pens](#pens)
 - [Saved looks](#saved-looks)
+- [Frames](#frames)
 - [From SVG to G-code](#from-svg-to-g-code)
 - [Every style side by side](#every-style-side-by-side)
 
@@ -839,6 +840,23 @@ out their line spacing from the pen width instead. Previews at 3.2 px/mm.
 | `--style sketch` | `--style outline` |
 |:---:|:---:|
 | ![sketch look](images/styles/style_sketch_plot.png) | ![outline look](images/styles/style_outline_plot.png) |
+
+## Frames
+
+`--frame` finishes a drawing like a card or a framed print. The picture is made
+smaller to fit inside, and `oval` and `arch` clip it to their shape.
+
+```bash
+penpath convert owl.jpg -o owl.svg --pfm hatch --frame rounded:lines=2
+penpath convert owl.jpg -o owl.svg --pfm hatch --frame plain:lines=2 --text Owl --text-at center,bottom --text-inset 0 --text-knockout 2
+```
+
+![The owl in ten frames: plain, rounded, cut, notched, oval, arch, band, corners, sketch, and a double line with a caption in it](images/gallery/frames_owl.png)
+
+From the top left: `plain`, `rounded`, `cut`, `notched` and `oval`, then `arch`,
+`band`, `corners`, `sketch` and `plain` with a caption in its line. All but
+`plain`, `band` and `corners` use `lines=2`. `gap`, `size`, `padding` and
+`--frame-pen` change them further ([reference](CLI.md#frames)).
 
 ## From SVG to G-code
 

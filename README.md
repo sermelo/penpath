@@ -207,6 +207,20 @@ bounding box of each line is reported in millimetres. Use a project file
 `text:` list for lines with different fonts or sizes. `penpath text` makes a
 text-only SVG.
 
+## Put a frame round it
+
+Finish a drawing like a card or a framed print:
+
+```bash
+penpath convert photo.jpg -o framed.svg --frame rounded:lines=2
+```
+
+There are nine styles (`plain`, `rounded`, `cut`, `notched`, `oval`, `arch`,
+`band`, `corners`, `sketch`), with as many lines as you like and their own pen
+if you want (`--frame-pen`). See them in the [gallery](docs/GALLERY.md#frames).
+
+![The owl in ten different frames](docs/images/gallery/frames_owl.png)
+
 ## Small photos: upscale first
 
 A thumbnail or a photo saved from a chat draws blurred, with stray marks from
