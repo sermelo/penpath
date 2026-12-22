@@ -1,13 +1,15 @@
 # Help for the desktop app, written for the person drawing (#427).
 #
-# <group>:            a style's id, or image, pen, paper, text, frame
+# <group>:            a style's id, or image, pen, paper, text, frame, filter
 #   <setting>:        its name in the project file
 #     label: ...      optional: a clearer name than the one made from the setting's
 #     short: ...      one sentence: what it does. Shown on hover and in the "?" panel
 #     more: ...       what changes in the drawing, when to raise or lower it, what it costs
 #
+#     args:           filters only: the values you can type, with the usual one in brackets
+#
 # No code names, no markup. "common" is used by every group without its own entry.
-# tests/gui/test_help.py checks the file and lists the settings still waiting.
+# tests/gui/test_help.py checks the file.
 
 common:
   seed:
@@ -15,6 +17,38 @@ common:
     more: >-
       The same number always gives the same drawing. Roll the dice for another version with the
       same look, and keep the number of the one you like.
+  busy:
+    label: Skip lines on fur and leaves
+    short: Leaves out short detail lines where they crowd together, as in fur, feathers and foliage.
+    more: >-
+      0 keeps them all. Raise it a little, for example to 0.1, if texture turns into a tangle of
+      small marks.
+  min_length:
+    label: Shortest line
+    short: Lines shorter than this are left out, in millimetres.
+    more: Raise it for a cleaner drawing with fewer pen lifts. Lower it to keep small details.
+  silhouette:
+    label: Outline the subject
+    short: Draws a line round the subject.
+    more: It works when the background is white or removed. Turn it off for softer edges.
+  grid:
+    label: Working detail
+    short: How finely the photo is looked at, in points per millimetre.
+    more: >-
+      Raise it if small details are lost. The drawing takes longer to make and needs more
+      memory; the plot time stays about the same.
+  line_threshold:
+    label: Contrast needed
+    short: How clear a detail such as an eye or a fold must be to get a line.
+    more: Lower it to find fainter details. Raise it if specks and noise get lines.
+  line_min:
+    label: Shortest detail line
+    short: Detail lines shorter than this are left out, in millimetres.
+    more: Raise it to remove specks. Lower it to keep small features such as eyelids.
+  max_strokes:
+    label: Most strokes
+    short: The drawing stops after this many strokes.
+    more: It protects you from an endless plot. If parts of the picture stay empty, raise it.
 
 terms:
   Style:
@@ -91,6 +125,108 @@ image:
     more: >-
       Only matters with several pens. Raise it above 1 if a colourful photo comes out mostly
       black or grey. Too much puts colour where the photo is nearly grey.
+  auto_orient:
+    label: Turn photos upright
+    short: Turns the photo the way the camera was held.
+    more: Leave it on. Turn it off only if your photo appears sideways because of it.
+  equalize_levels:
+    label: Even out the shading steps
+    short: Spreads the tones so that each level of shading covers about the same area.
+    more: >-
+      Turn it on if most of the drawing is one flat grey. It changes the balance of light and
+      dark in the photo.
+  auto_levels_clip:
+    label: Ignore extreme tones (%)
+    short: >-
+      How many of the darkest and lightest points are ignored when the contrast is stretched, in
+      percent.
+    more: Try 0.5 if the photo stays pale because of a few very dark or very bright points.
+  tone_feedback:
+    label: Correct the darkness
+    short: How many times the drawing is compared with the photo and corrected.
+    more: >-
+      1 or 2 brings light and dark closer to the photo. Each time means drawing again, so it
+      takes longer.
+  background_threshold:
+    label: How different paper may be
+    short: How far a colour may be from the paper's colour and still stay empty.
+    more: Raise it if a pale background gets lines. Lower it if light parts of the subject disappear.
+  background_method:
+    label: How the paper is found
+    short: Whether the empty paper is one colour, or may change across the photo.
+    more: >-
+      "local" copes with shadows and uneven light on the paper. "global" uses a single colour
+      everywhere.
+  palette_adapt:
+    label: Choose the colour strength
+    short: Sets the colour strength to suit the photo and your pens.
+    more: >-
+      Turn it on for pale photos that come out mostly black or grey. A colour strength you set
+      yourself wins.
+  key_layer:
+    label: Black outlines on top
+    short: Adds a last layer of black lines along the edges.
+    more: >-
+      It makes a colour drawing easier to read, but adds plot time. Left empty, it is on with
+      several pens and off with one.
+  palette_split:
+    label: How colours are shared
+    short: How the photo's colours are divided among your pens.
+    more: >-
+      "mix" crosses up to two colours and black to get closer to the photo. "nearest" gives each
+      spot to one pen, for flat, clear colours.
+  outline_method:
+    label: How outlines are found
+    short: The way edges are found for the outlines.
+    more: >-
+      "canny" gives thin, precise lines. "fdog" gives flowing lines, more like drawn by hand.
+      Try both.
+  background_density:
+    label: Lines in the background
+    short: How many lines the background gets compared with the subject.
+    more: >-
+      1 is the same. Lower it, for example to 0.5, for a sparser background that lets the
+      subject stand out and saves ink. For styles made of hatching.
+  background_subject:
+    label: Where the subject is
+    short: What counts as the subject; the rest is the background.
+    more: >-
+      Write "people" for people or "any" for anything else, and the subject is found for you.
+      You can also give a picture file where white marks the subject.
+  background_pfm:
+    label: Background style
+    short: Draws the background in another style.
+    more: >-
+      Write a style's name, for example "stipple" or "hatch". Two different styles make the
+      subject stand out.
+  background_gap:
+    label: Gap round the subject (mm)
+    short: Leaves a band of empty paper between the subject and the background, in millimetres.
+    more: 1 or 2 separates them clearly. 0 is no gap.
+  subject_outline:
+    label: Outline the subject
+    short: Draws a line round the subject with the main pen.
+    more: It helps when the background is light or in another pen. Very small outlines are skipped.
+  skin:
+    label: Keep skin light
+    short: Where the skin is, so that faces stay light instead of full of lines.
+    more: Write "auto" to find skin by its colour. Leave it empty to draw skin like everything else.
+  skin_share:
+    label: Shading on skin
+    short: How much of the skin, starting with the darkest part, gets lines.
+    more: Raise it if faces look empty. Lower it if they look dirty.
+  skin_island:
+    label: Smallest skin area (mm²)
+    short: Areas of skin smaller than this are treated like the rest, in square millimetres.
+    more: Raise it if small things with the colour of skin are left empty by mistake.
+  skin_ramp:
+    label: Soft edge of skin (mm)
+    short: How gradually the shading changes at the edge of the skin, in millimetres.
+    more: 0 gives a hard edge. Raise it if you can see where the light skin starts.
+  skin_lines:
+    label: Draw faces with lines
+    short: Draws eyes, mouths and folds as fine lines on the light skin.
+    more: Leave it on for faces you can recognise.
 
 pen:
   name:
@@ -135,6 +271,14 @@ paper:
     more: >-
       Fit shows the whole photo and can leave empty strips. Fill covers the paper and cuts off
       what does not fit. "none" keeps the photo's own size.
+  background_color:
+    label: Paper colour
+    short: The colour of the paper on screen.
+    more: It helps you judge ink on coloured paper. Nothing is plotted with it.
+  dpi:
+    label: Dots per inch
+    short: The scale of the measurements inside the file.
+    more: Leave it as it is. The size on paper does not change.
 
 text:
   text:
@@ -159,6 +303,39 @@ text:
     label: Clear space around text (mm)
     short: Leaves an empty band around the letters.
     more: Raise it if the text is hard to read on top of the drawing. 0 draws the picture right through it.
+  position:
+    label: Exact position (mm)
+    short: Where the text goes, measured from the page's left and top edges, in millimetres.
+    more: Dragging the text on the drawing fills this in. Leave it empty to use the place on the page.
+  relative_to:
+    label: Measured from
+    short: Whether the text is placed on the whole page or beside the drawing.
+    more: >-
+      "drawing" keeps the text near the picture when it does not fill the page.
+  scale:
+    label: Scale
+    short: Makes the text larger or smaller.
+    more: 2 is twice the size, 0.5 is half. Changing the letter height does the same.
+  rotation_deg:
+    label: Turn (degrees)
+    short: Turns the text clockwise, in degrees.
+    more: 90 makes it read downwards. A negative number turns it the other way.
+  pen:
+    label: Text's pen
+    short: The pen that writes the text.
+    more: Leave it empty to use the main pen's width and colour. Another pen means a pen change in the plot.
+  line_index:
+    label: Line number
+    short: Which line of a block of text this one is, counting from 0.
+    more: Only needed when several texts are stacked as one block. Otherwise leave it at 0.
+  line_count:
+    label: Lines in the block
+    short: How many lines the block of text has.
+    more: Only needed when several texts are stacked as one block. Otherwise leave it at 1.
+  line_spacing:
+    label: Space between text lines
+    short: The distance from one line of text to the next, compared with the letter height.
+    more: 1.2 is normal. Raise it for more air between lines.
 
 frame:
   lines:
@@ -182,6 +359,20 @@ frame:
     more: >-
       Leave it empty to use the main pen. Or type a pen's name, or its width and colour, for
       example 0.5,#B01020. A second pen means stopping to change pens.
+  margin_mm:
+    label: Paper outside the frame (mm)
+    short: Extra empty paper between the frame and the page's margin, in millimetres.
+    more: Raise it if the paper will be cut or go behind a mount. The picture gets smaller.
+  padding_mm:
+    label: Space inside the frame (mm)
+    short: Empty paper between the frame and the picture, in millimetres.
+    more: Raise it for a calmer look. The picture gets smaller.
+  around:
+    label: What the frame goes round
+    short: Whether the frame fits the picture or the whole page.
+    more: >-
+      "picture" follows the picture's shape. "page" fills the space inside the margins, even if
+      the picture is narrower.
 
 contour:
   lines:
@@ -208,6 +399,32 @@ contour:
     label: Shortest line
     short: Leaves out lines shorter than this, in millimetres.
     more: Raise it to remove specks and plot faster. Lower it if small features such as eyes disappear.
+  shape_levels:
+    label: Outlined darkness levels
+    short: How dark an area must be to get an outline, from 0 for white to 1 for black.
+    more: Each number adds a set of outlines. Leave it empty to draw no areas.
+  shape_blur:
+    label: Smooth the outlines
+    short: Rounds off the outlines of dark areas, over this many millimetres.
+    more: Raise it for fewer, simpler shapes. Lower it for outlines that follow every bump.
+  shape_min:
+    label: Smallest outlined area (mm²)
+    short: Dark areas smaller than this get no outline, in square millimetres.
+    more: Raise it to remove small islands. Lower it to keep pupils and buttons.
+  depth:
+    label: Depth picture
+    short: Adds lines of equal distance, like the height lines on a map.
+    more: >-
+      Write "auto" to work out the distances from the photo, or give a picture where near is
+      white. Leave it empty for none.
+  depth_levels:
+    label: Number of depth lines
+    short: How many lines of equal distance are drawn over the subject.
+    more: Raise it to show more of the shape, with more ink.
+  depth_gap:
+    label: Space between depth lines (mm)
+    short: Leaves out depth lines that come closer than this to the next one, in millimetres.
+    more: Raise it if steep parts become a dark band. 0 keeps all of them.
 
 edge_sketch:
   min_length:
@@ -234,6 +451,20 @@ edge_sketch:
     label: End strokes early
     short: How soon a stroke stops when its edge gets fainter.
     more: Raise it for shorter strokes that stay on clear edges. Lower it for longer ones.
+  blur:
+    label: Ignore fine texture
+    short: Smooths the photo before the edges are found, over this many millimetres.
+    more: Raise it for longer, calmer strokes. Lower it to follow fine detail.
+  local_contrast:
+    label: Find edges in light areas
+    short: Raises the contrast in each part of the photo, so that light areas get strokes too.
+    more: The drawing gets busier. Leave it off to keep light areas open.
+  busy:
+    label: Calm busy texture
+    short: Draws fewer strokes on feathers, fur, leaves and stone.
+    more: >-
+      0 is off. 0.5 calms texture, and 1 leaves little more than outlines. Small features of a
+      face can get lost too.
 
 flow_hatch:
   spacing:
@@ -262,6 +493,43 @@ flow_hatch:
     label: Smooth the flow
     short: How calmly the lines bend around the shapes.
     more: Raise it for long, sweeping lines that follow only the big shapes. Lower it to follow small ones such as hair.
+  fill:
+    label: Carry the flow into flat areas
+    short: How far a clear direction spreads into areas without one, in millimetres.
+    more: >-
+      Raise it to keep skies and walls flowing with the shapes near them. 0 draws them all in
+      one direction.
+  default_angle:
+    label: Direction of flat areas
+    short: The direction of the lines where nothing in the photo suggests one, in degrees.
+    more: 0 is level and 90 is upright. It mostly shows in plain backgrounds.
+  test_ratio:
+    label: How close lines may come
+    short: A line stops when it gets nearer to another than this share of the normal distance.
+    more: >-
+      Raise it for an even, tidy drawing with shorter lines. Lower it for longer lines that
+      crowd in places.
+  step:
+    label: Step along the line (mm)
+    short: How finely each line follows the flow, in millimetres.
+    more: Lower it for smoother tight curves. The drawing takes longer to make.
+  max_turn:
+    label: Sharpest bend
+    short: How much a line may turn in one millimetre, in degrees, before it stops.
+    more: Raise it to let lines go round tight curves. Lower it for calm lines that stop at corners.
+  max_length:
+    label: Longest line
+    short: Lines are cut at this length, in millimetres.
+    more: 0 means no limit. A limit looks more like short strokes by hand, with more pen lifts.
+  link_ends:
+    label: Hide joins in dark areas
+    short: Joins line ends where darker lines will cover the join.
+    more: >-
+      Leave it on: it saves many pen lifts and hardly shows.
+  link_distance:
+    label: Longest hidden join (mm)
+    short: How long a hidden join may be, in millimetres.
+    more: Raise it to save more pen lifts. Long joins can start to show.
 
 hatch:
   spacing:
@@ -292,6 +560,25 @@ hatch:
     label: Closer lines in the dark
     short: Puts the lines closer together in darker areas.
     more: Turn it on for deeper shadows and stronger contrast, with more ink.
+  serpentine:
+    label: Draw back and forth
+    short: Draws every second line in the opposite direction.
+    more: >-
+      Leave it on: the pen travels much less between lines. The drawing looks the same.
+  join_runs:
+    label: Join lines into a zigzag
+    short: Joins neighbouring lines at their ends, so that the pen stays down.
+    more: >-
+      Far fewer pen lifts and a faster plot, but the joins show along the edges. It needs "Draw
+      back and forth".
+  jitter:
+    label: Wobble (mm)
+    short: Moves the lines a little at random, up to this many millimetres.
+    more: 0 is perfectly regular. A small value, such as 0.2, looks more like drawing by hand.
+  auto_thresholds:
+    label: Fit the layers to the photo
+    short: Moves the darkness where each layer starts to suit this photo's tones.
+    more: Turn it on for a flat, pale photo that uses only one or two layers.
 
 patch_hatch:
   spacing:
@@ -320,6 +607,39 @@ patch_hatch:
     label: Layer directions
     short: How far each layer of lines is turned from the patch's own direction, in degrees.
     more: Darker areas get more layers. 90 crosses the first lines like a grid, and 60 looks looser.
+  follow_edges:
+    label: Follow the shapes
+    short: Turns each patch along the shapes in the photo.
+    more: Turn it off to give every patch a random direction, for a more abstract look.
+  direction_fill:
+    label: Calm plain areas
+    short: Gives patches in plain areas the direction of the clear shapes near them.
+    more: Turn it on if skies and walls look restless. Otherwise their directions are random.
+  angle_jitter:
+    label: Random turn (degrees)
+    short: How much each patch may turn away from its direction, in degrees.
+    more: Raise it for a looser drawing. 0 is strict.
+  overlap:
+    label: Overlap of patches
+    short: How much each patch grows over its neighbours.
+    more: 0 makes them meet at the edge. Raise it to hide the seams, with a little more ink there.
+  edge_jitter:
+    label: Uneven line ends (mm)
+    short: How much the ends of the lines vary, in millimetres.
+    more: Raise it for rough, hand-drawn edges. 0 gives neat patches.
+  min_gap:
+    label: Close gaps up to (mm)
+    short: Gaps in a line shorter than this are drawn over, in millimetres.
+    more: Raise it for fewer pen lifts. Lower it to keep small light spots open.
+  join_lines:
+    label: Join lines into a zigzag
+    short: Joins the lines inside each patch, so that the pen stays down.
+    more: About four times fewer pen lifts, but the joins outline the patches in light areas.
+  join_in_dark:
+    label: Join only in dark areas
+    short: Joins lines where darker layers hide the join.
+    more: >-
+      Leave it on: it saves pen lifts and keeps light areas clean.
 
 pen_and_ink:
   shares:
@@ -350,6 +670,52 @@ pen_and_ink:
     more: >-
       Type auto to have one made; the first time that downloads about 100 MB. Leave it empty for
       straight lines.
+  bulge:
+    label: Curve over the shape (mm)
+    short: How much the lines bend over the parts that are near, in millimetres.
+    more: Raise it to make the subject look rounder. 0 keeps the lines straight. It needs a depth picture.
+  depth_blur:
+    label: Smooth the depth (mm)
+    short: Evens out the depth picture before the lines are bent, over this many millimetres.
+    more: Raise it if the lines wobble. Lower it to show smaller shapes.
+  tone_blur:
+    label: Smooth the shading
+    short: Evens out small changes of light and dark, over this many millimetres.
+    more: Raise it to calm grain and texture. Lower it for crisper shading.
+  min_length:
+    label: Shortest shading line
+    short: Shading lines shorter than this are left out, in millimetres.
+    more: Raise it for a cleaner drawing with fewer pen lifts. Lower it to keep small shadows.
+  skin:
+    label: Keep skin light
+    short: Where the skin is, so that faces stay light instead of full of lines.
+    more: Write "auto" to find skin by its colour. Leave it empty to draw skin like everything else.
+  skin_share:
+    label: Shading on skin
+    short: How much of the skin, starting with the darkest part, gets lines.
+    more: Raise it if faces look empty. Lower it if a shadow looks like a moustache or dirt.
+  skin_island:
+    label: Smallest shadow on skin (mm²)
+    short: Shadows on skin smaller than this are left out, in square millimetres.
+    more: Raise it to clean up faces. Lower it to keep small shadows, such as under the nose.
+  lines:
+    label: Draw details
+    short: Draws eyes, mouths and folds as fine lines.
+    more: Leave it on for faces. Turn it off to show the subject only through shading.
+  line_scale:
+    label: Size of details (mm)
+    short: The width of the details that get a line, in millimetres.
+    more: Raise it for bolder, simpler lines. Lower it for finer features.
+  line_weak:
+    label: Keep faint ends
+    short: How faint a line may become before it is cut.
+    more: >-
+      Lower it for longer, more complete lines. Raise it to keep only their clear parts. 0 turns
+      this off.
+  line_join:
+    label: Join gaps up to (mm)
+    short: Joins detail lines with a gap smaller than this between them, in millimetres.
+    more: Raise it if eyes and mouths look broken. 0 joins nothing.
 
 regions:
   colour:
@@ -378,6 +744,92 @@ regions:
     label: Size of the parts
     short: How boldly the picture is split up.
     more: Raise it for fewer, bigger parts. Lower it for many small ones, each with its own line direction.
+  merge:
+    label: Join similar colours
+    short: How alike the colours of neighbouring parts must be to count as one thing.
+    more: Raise it to join more parts, for example the stones of one wall. Lower it to keep them apart.
+  direction:
+    label: Clear direction needed
+    short: How clear the direction of a part must be before its lines follow it.
+    more: Raise it if parts take odd directions. Lower it to let more parts choose their own.
+  smooth:
+    label: Calm smooth areas
+    short: How smooth an area must be to share one direction with its smooth neighbours.
+    more: Raise it if a blurred background or a face breaks into patches. 0 turns this off.
+  spacing:
+    label: Space between lines
+    short: The distance between lines of one direction, in millimetres.
+    more: Lower it for a darker drawing with a longer plot. It is never less than twice the pen's width.
+  levels:
+    label: Where layers start
+    short: How dark a part must be for each of its four layers of lines, from 0 for white to 1 for black.
+    more: Each number must be larger than the one before. Lower them for a darker drawing.
+  solid:
+    label: Fill small parts from
+    short: How dark a small part must be to be filled in completely.
+    more: Lower it to fill more windows and other small dark parts. 1 fills almost none.
+  solid_area:
+    label: Largest filled part (mm²)
+    short: Parts larger than this are never filled in, in square millimetres.
+    more: Raise it to fill larger dark parts. That takes much more ink.
+  blank:
+    label: Leave light parts empty
+    short: Parts lighter than this stay plain paper.
+    more: Raise it for a lighter, more open drawing. Lower it to give pale parts some lines.
+  busy:
+    label: Texture that is scribbled
+    short: How rough a part's texture must be to be scribbled.
+    more: Lower it to scribble more parts. Raise it to keep only feathers, fur and leaves.
+  scribble:
+    label: Scribble rough texture
+    short: Draws feathers, fur and leaves as scribbles instead of straight lines.
+    more: Turn it off for buildings, where scribbles look out of place.
+  lines:
+    label: Draw details
+    short: Draws eyes, mouths and folds as fine lines on top.
+    more: Leave it on for faces and animals.
+  thin:
+    label: Widest window bar (mm)
+    short: Looks for straight bars up to this width, such as window bars, in millimetres.
+    more: Raise it if thick bars are missed. 0 turns off the bars and the window frames.
+  thin_contrast:
+    label: Contrast of window bars
+    short: How much a bar must differ from the glass around it.
+    more: Lower it to find faint bars. It can then find bars that are not there.
+  frames:
+    label: Outline the windows
+    short: Draws the frame of each window that is found.
+    more: Turn it off for softer facades.
+  frame_width:
+    label: Width of window frames (mm)
+    short: How thick the window frames are drawn, in millimetres.
+    more: 0 draws a single line. A thicker frame takes more ink.
+  skin:
+    label: Where the skin is
+    short: A picture where white marks the skin, so that faces are drawn calmly.
+    more: Write "auto" to find skin by its colour. Leave it empty to draw skin like everything else.
+  auto_style:
+    label: Choose styles by texture
+    short: >-
+      Picks a style for each part: flowing lines for fur, dots for fine grain, straight lines
+      for the rest.
+    more: Turn it on for photos with very different textures.
+  debug_map:
+    label: Save a texture map
+    short: Saves a picture that shows the kind of texture found in each part.
+    more: Write a file name to check why a part was drawn in a certain way. The drawing does not change.
+  debug_csv:
+    label: Save the measurements
+    short: Saves a table with what was measured in each part.
+    more: Only for fine-tuning. The drawing does not change.
+  angle_offset:
+    label: Turn all lines (degrees)
+    short: Turns the lines of every part by this much, in degrees.
+    more: Leave it at 0 to follow the shapes. With several pens it is set for you.
+  phase:
+    label: Shift the lines
+    short: Moves all the lines sideways by a share of the space between them.
+    more: With several pens it is set for you, so that their lines fall beside each other.
 
 relief:
   depth:
@@ -407,6 +859,30 @@ relief:
     label: Use the full height
     short: Gives the subject the full height and flattens what is behind it.
     more: Turn it off to show the background's depth too. The subject then stands out less.
+  detail:
+    label: Show small shapes
+    short: Makes small shapes such as eyes, noses and folds stand out more.
+    more: Raise it to 2 for faces. It also brings out more texture. 0 uses the depth picture as it is.
+  detail_size:
+    label: Size of small shapes (mm)
+    short: How large the shapes are that "Show small shapes" brings out, in millimetres.
+    more: Lower it for finer features. Raise it for broad ones, such as cheeks.
+  edge:
+    label: Slope at the edge (mm)
+    short: How gradually the lines climb from the background to the subject, in millimetres.
+    more: 0 gives a steep wall. Raise it if lines pile up round the subject.
+  smooth:
+    label: Smooth the lines (mm)
+    short: Evens out the height of the lines, over this many millimetres.
+    more: Raise it if the lines look jagged. Lower it for more detail.
+  background:
+    label: Draw the flat background
+    short: Draws the lines where nothing is raised.
+    more: Turn it off to leave only the subject on empty paper.
+  lines:
+    label: Draw details
+    short: Also draws eyes, mouths and folds, following the raised surface.
+    more: Turn it on to make faces easier to recognise.
 
 sketch_lines:
   line_density:
@@ -435,6 +911,82 @@ sketch_lines:
     label: Middle tones
     short: Makes the middle greys lighter or darker.
     more: Below 1 gives them more lines, so they stand out from the paper. Above 1 gives them fewer.
+  texture_limit:
+    label: Keep texture open
+    short: How much ink is held back in dark areas with a lot of texture.
+    more: Raise it to stop hair and leaves from turning solid black. 0 treats all dark areas alike.
+  max_tone_ink:
+    label: Fill of the darkest areas
+    short: How much of the darkest areas may be covered with ink.
+    more: Lower it to leave more white gaps in the black. 1 has no limit.
+  min_length:
+    label: Shortest stroke
+    short: The shortest stroke the pen may draw, in points of the photo.
+    more: Raise it for longer, bolder strokes. Lower it to fit small details.
+  max_length:
+    label: Longest stroke
+    short: The longest stroke the pen may draw, in points of the photo.
+    more: Raise it for a loose, energetic sketch. Lower it to stay closer to the shapes.
+  angle_range:
+    label: First direction (degrees)
+    short: Each stroke's search for a direction starts somewhere between these two angles, in degrees.
+    more: Change them to lean the whole sketch another way.
+  shading_enabled:
+    label: Finish in one direction
+    short: Once the drawing is partly done, strokes go in only two opposite directions.
+    more: Turn it on to end with even, parallel shading.
+  squiggle_enabled:
+    label: Wobbly strokes
+    short: Makes every stroke wobble a little.
+    more: Turn it on for a nervous, hand-drawn look.
+  erase_enabled:
+    label: Lighten what is drawn
+    short: Marks each drawn spot as done, so that the next strokes go elsewhere.
+    more: Leave it on. Without it, strokes pile up in the darkest places until the limit on strokes.
+  search_angle_step:
+    label: Directions tried (degrees)
+    short: The angle between the directions tried for each stroke, in degrees.
+    more: Lower it to follow the shapes better. The drawing takes longer to make.
+  sample_step:
+    label: Size of the search area
+    short: How large the areas are when the next dark place is chosen, in points of the photo.
+    more: Raise it to start from large dark areas. Lower it to go for small dark spots.
+  erase_min:
+    label: Lighten dark spots by
+    short: How much a very dark spot is lightened after each stroke.
+    more: Lower it to put more strokes in the shadows, with more ink. Raise it for lighter shadows.
+  erase_max:
+    label: Lighten light spots by
+    short: How much a very light spot is lightened after each stroke.
+    more: Lower it to put more strokes in light areas. Raise it to keep them open.
+  tone:
+    label: Lighten middle tones less
+    short: How much the middle greys are treated like dark areas instead of light ones.
+    more: Raise it to give the middle greys more strokes. 0 changes evenly from dark to light.
+  erase_radius_min:
+    label: Width lightened in the dark
+    short: How wide the lightened band is along a stroke in very dark areas, in points of the photo.
+    more: Raise it to spread strokes out, for lighter shadows.
+  erase_radius_max:
+    label: Width lightened in the light
+    short: How wide the lightened band is along a stroke in very light areas, in points of the photo.
+    more: Raise it to spread strokes out, for more open light areas.
+  squiggle_max_deviation:
+    label: How far a line may stray
+    short: How much lighter than its starting point a continuous line may go before it ends.
+    more: Raise it for longer lines that cross light areas. Lower it to stay in the dark.
+  squiggle_min_length:
+    label: Fewest parts in a line
+    short: How many strokes a continuous line has before it may end.
+    more: Raise it for longer lines and fewer pen lifts.
+  squiggle_max_length:
+    label: Most parts in a line
+    short: How many strokes a continuous line may have.
+    more: Lower it for shorter lines, with more pen lifts.
+  shading_threshold:
+    label: When to change direction
+    short: How far along the drawing is when "Finish in one direction" starts.
+    more: 0 starts at once, 0.5 halfway, and 1 never.
 
 sketch_squares:
   grid_angle:
@@ -461,6 +1013,12 @@ sketch_squares:
     label: What counts as white
     short: Areas lighter than this stay empty, from 0 (black) to 1 (white).
     more: Lower it, for example to 0.5, to keep faces free of lines. 1 lets lines go anywhere.
+  bridge_contrast:
+    label: Do not cross light gaps
+    short: How much lighter the photo may get along a stroke before it stops.
+    more: >-
+      1 turns this off. Try 0.3 for faces, so that no stroke crosses the skin between the eyes
+      and the mouth. It adds pen lifts.
 
 spiral_sawtooth:
   spiral_type:
@@ -487,6 +1045,30 @@ spiral_sawtooth:
     label: Space between turns
     short: The distance from one turn of the spiral to the next, in dots of the photo.
     more: Lower it to show more detail, with a longer line. Raise it for a bolder spiral that plots faster.
+  amplitude:
+    label: Size of the teeth
+    short: How far the teeth reach from the spiral.
+    more: Raise it for a darker drawing. Above 1 the teeth of neighbouring turns can touch.
+  variable_velocity:
+    label: Closer teeth in the dark
+    short: Puts the teeth close together in dark areas and far apart in light ones.
+    more: Turn it off to space all the teeth like those in the dark.
+  min_velocity:
+    label: Space between teeth in the dark
+    short: How far apart the teeth are in the darkest areas.
+    more: Lower it for more teeth and darker shadows, with a longer plot.
+  max_velocity:
+    label: Space between teeth in the light
+    short: How far apart the teeth are in the lightest areas.
+    more: Raise it for calmer light areas. It can't be less than the one for the dark.
+  connected_lines:
+    label: Draw it in one line
+    short: Joins all the teeth into one line.
+    more: Leave it on. Turned off, each side of a tooth is a separate line, with a very long plot.
+  ignore_white:
+    label: Skip white areas
+    short: Draws no teeth on white, so the spiral breaks there.
+    more: Turn it on to leave white areas empty. It adds pen lifts.
 
 squiggle:
   line_spacing:
@@ -513,6 +1095,14 @@ squiggle:
     label: Middle tones
     short: Makes the middle greys lighter or darker.
     more: Raise it for calmer middle greys. Lower it to give them more waves.
+  min_tone:
+    label: Straight lines in light areas
+    short: Areas lighter than this get a straight line instead of a wave.
+    more: Raise it for a cleaner background. Lower it to show faint tones.
+  skip_white:
+    label: Skip light areas
+    short: Lifts the pen over light areas instead of drawing a straight line.
+    more: Turn it on to leave them empty. It adds pen lifts.
 
 stipple:
   dot_density:
@@ -534,6 +1124,10 @@ stipple:
   dot_shape:
     short: Draws each dot as a short dash, a small circle or a single tap of the pen.
     more: Taps are the finest and depend on your pen. Dashes and circles show better with thin pens.
+  max_strokes:
+    label: Most dots
+    short: The drawing never has more dots than this.
+    more: Every dot is a pen lift, so this limits the plot time. Raise it if more dots make no difference.
 
 triangles:
   point_spacing:
@@ -586,3 +1180,202 @@ tsp:
     label: Untangle the line
     short: How many times penpath goes over the line to remove crossings.
     more: Raise it for a cleaner, slightly shorter line. The computer takes longer; the plot does not.
+  closed:
+    label: Close the line
+    short: Brings the line back to where it started.
+    more: Turn it on for one endless loop. A long straight line may then cross the picture.
+
+filter:
+  bilateral:
+    short: Smooths texture and grain but keeps the edges sharp.
+    more: Use it for skin, walls and grainy photos. Too much makes the photo look like flat patches.
+    args:
+      sigma_color: 0 to 1, how different two greys may be and still be blended (0.08)
+      sigma_space: 0 to 20, how far it reaches, in points of the photo (2)
+  box_blur:
+    short: Blurs the whole photo evenly.
+    more: Use it to remove fine detail. Edges get soft too.
+    args:
+      radius: whole number from 0, how strong the blur is (2)
+  brightness:
+    short: Makes the photo lighter or darker.
+    more: A lighter photo gets fewer lines, a darker one gets more.
+    args:
+      factor: 1 is no change, 1.2 is lighter, 0.8 is darker
+  channel_mix:
+    short: Chooses how light each colour becomes when the photo turns grey.
+    more: >-
+      Colours that differ, such as red berries on green leaves, can turn into the same grey. A
+      filter colour makes its own colour lighter and the opposite one darker. Put it first in the list.
+    args:
+      filter: red, orange, yellow, green, blue or auto (chooses for you)
+      red: -2 to 2, weight of red without a filter colour (0.299)
+      green: -2 to 2, weight of green (0.587)
+      blue: -2 to 2, weight of blue (0.114)
+      strength: 0 to 1, 0 is the normal grey (1)
+  clahe:
+    short: Raises the contrast in each part of the photo separately.
+    more: It brings out detail in dull areas such as fog or shadow. It also brings out grain.
+    args:
+      clip_limit: 0 to 1, higher is stronger (0.01)
+      tiles: 2 to 64, how many parts along the longest side (8)
+  contrast:
+    short: Pushes light and dark further apart, or closer together.
+    more: Raise it for a bold drawing with clean white areas. Too much loses the middle greys.
+    args:
+      factor: 1 is no change, 1.3 is stronger, 0.8 is flatter
+  curve:
+    short: Adds contrast to the middle greys and keeps black and white.
+    more: A gentle way to give a flat photo more life.
+    args:
+      strength: -1 to 1, below 0 makes the photo flatter (0.5)
+      midpoint: 0.05 to 0.95, the brightness that does not change (0.5)
+  denoise:
+    short: Removes the grain of photos taken in poor light.
+    more: >-
+      It measures the grain and removes only as much as needed, so a clean photo hardly changes.
+      Use it if the drawing is full of specks.
+    args:
+      strength: 0 to 3, 1 suits most photos (1)
+      chroma: 1 to 5, how much harder coloured specks are removed (2)
+  depth_fade:
+    short: Makes what is far away lighter, so the near subject stands out.
+    more: It works out the distances from the photo. The first time it has to download a model.
+    args:
+      depth: auto, or a picture file where near is white (needed)
+      strength: 0 to 1, how much the distance fades (0.6)
+      softness: how gradual the change from near to far is (0.03)
+  equalize:
+    short: Spreads the tones evenly from black to white.
+    more: A strong effect that rescues very flat photos. For a gentler one, use curve or levels.
+  gamma:
+    short: Makes the middle greys lighter or darker, and keeps black and white.
+    more: Change the number a little at a time and watch the preview.
+    args:
+      gamma: below 1 lightens the middle greys, above 1 darkens them (1)
+  gaussian_blur:
+    short: Blurs the whole photo softly.
+    more: Use a little to calm fine texture, for longer, simpler lines.
+    args:
+      radius: from 0, how strong the blur is (2)
+  grayscale:
+    short: Turns the photo grey.
+    more: With one pen this happens anyway. Use it to choose how the greys are made.
+    args:
+      method: luminance (as the eye sees it), lightness or average
+  guided:
+    short: Smooths flat areas and keeps the edges.
+    more: It calms skies, walls and skin before hatching.
+    args:
+      radius: 1 to 50, how far it reaches, in points of the photo (4)
+      eps: 0.0001 to 1, higher smooths stronger edges too (0.01)
+  hue:
+    short: Changes one colour of the photo into another, before the colours are given to your pens.
+    more: >-
+      Use it if something gets the wrong pen, for example an olive tree drawn in brown instead of
+      green. Skin is left alone.
+    args:
+      from: auto, or the colour to change, 0 to 360 degrees on the colour wheel
+      to: a pen, for example pen:green, or 0 to 360 degrees
+      width: how many neighbouring colours change too, in degrees (40)
+      chroma: above 1 makes the changed colour stronger (1.6)
+      min_chroma: colours paler than this do not change (12)
+      protect: skin or none (skin)
+      mask: people, any or a picture file, to leave the subject alone
+  indication:
+    short: Fades light shading away from the edges, so that bright surfaces stay paper.
+    more: It imitates an artist who only hints at the texture of a wall. Good for buildings.
+    args:
+      strength: 0 to 1, how much the light tones fade (0.7)
+      reach: 0 to 500, how far from an edge the fade is complete, in points of the photo (25)
+      light: 0 to 1, tones lighter than this fade (0.5)
+  invert:
+    short: Swaps light and dark, like a negative.
+    more: Use it for a white pen on black paper.
+  kernel:
+    short: Sharpens the photo, or finds its edges, with a small grid of numbers.
+    more: >-
+      "unsharp" makes outlines clearer and is the one to try first. The edge finders suit outline
+      styles more than shading.
+    args:
+      name: the effect, for example sharpen, unsharp, emboss or motion_blur
+      mix: 0 to 3, how strong it is (1)
+      sigma: 0.3 to 20, size of the detail for unsharp, log, dog and emboss (1)
+      size: 2 to 51, length of motion_blur (9)
+      angle: direction of motion_blur and emboss, in degrees (0)
+      gain: 0.1 to 20, how strong the edges are (1)
+      matrix: your own grid of numbers instead of a name, rows separated by ;
+      normalize: true or false, keeps the brightness with your own grid (true)
+      keep_image: true or false, false leaves only the edges (true)
+  kuwahara:
+    short: Turns the photo into smooth brush strokes, like a painting.
+    more: It removes texture and keeps the shapes, for a simpler drawing.
+    args:
+      radius: 1 to 12, size of the strokes, in points of the photo (4)
+      sharpness: 1 to 20, how crisp their edges are (8)
+  levels:
+    short: Sets which tones become pure black and pure white.
+    more: Lower "white" to clear a greyish background. Raise "black" to deepen pale shadows.
+    args:
+      black: 0 to 255, this tone and darker become black (0)
+      white: 0 to 255, this tone and lighter become white (255)
+      gamma: 0.1 to 10, above 1 lightens the middle greys (1)
+  posterize:
+    short: Reduces the photo to a few flat tones.
+    more: It gives clear steps of shading, like a print. Fewer tones look bolder.
+    args:
+      levels: 2 to 256, how many tones (4)
+      dither: none, or a pattern of dots between the tones (none)
+  shade:
+    short: Adds shadows as if a lamp lit the subject from one side.
+    more: Use it when the light in the photo is flat. It works out the shape from the photo.
+    args:
+      depth: auto, or a picture file where near is white (needed)
+      strength: 0 to 2, how strong the shadows are (1)
+      azimuth: 0 to 360, where the light comes from, 0 is the top (315)
+      elevation: 5 to 85, how high the light is (45)
+      height: 0 to 5, how deep the shapes are (0.4)
+      smooth: 0 to 20, evens out the shape (1.5)
+      form: 0 to 1, size of the largest shape that is shaded (0.15)
+      background: true or false, shades the background too (false)
+  shadows_highlights:
+    short: Brings back detail in very dark and very light areas.
+    more: Use it if dark hair or clothes become one black block.
+    args:
+      shadows: 0 to 1, how much the dark areas open up (0.3)
+      highlights: 0 to 1, how much the light areas darken (0)
+      radius: 1 to 200, size of the areas, in points of the photo (20)
+  soft_background:
+    short: Blurs and lightens the background, so the subject stands out.
+    more: The background is still there, only quieter. To remove it completely, use Cut out.
+    args:
+      mask: people, any, or a picture file where white is the subject
+      depth: auto or a picture file, to use the distance instead of a mask
+      strength: 0 to 1, how much lighter the background gets (0.5)
+      blur: 0 to 50, how blurred it gets, in points of the photo (3)
+      contrast: 0 to 1, lower makes the background more even (1)
+      floor: 0 to 0.5, keeps at least this much tone, so that it is never empty (0)
+  threshold:
+    short: Turns the photo into pure black and white.
+    more: For logos and strong silhouettes. All the greys disappear.
+    args:
+      level: 0 to 255, tones lighter than this become white (128)
+      dither: none, or a pattern of dots that imitates grey (none)
+  tone_range:
+    short: Leaves the lightest tones empty and stops the darkest from turning solid black.
+    more: It saves ink at both ends without changing the middle greys much.
+    args:
+      white_cut: 0 to 0.5, tones this light become empty paper (0)
+      black_lift: 0 to 0.5, how much lighter black becomes (0)
+  vignette:
+    short: Fades the picture out towards its edges.
+    more: It gives a soft end instead of a hard rectangle, and saves ink.
+    args:
+      mode: edges, bottom, or subject to fade away from the subject (edges)
+      strength: 0 to 1, how much it fades (0.8)
+      inner: 0 to 1, where the fade starts (0.35)
+      outer: up to 1, where the fade is complete (0.85)
+      power: 0 to 5, the shape of the fade (1)
+      mask: with subject, people, any or a picture file
+      depth: with subject, auto or a picture file, instead of a mask
+      floor: 0 to 0.5, keeps at least this much tone (0)
