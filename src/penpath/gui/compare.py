@@ -72,6 +72,7 @@ from penpath.core.session.export import (
 from penpath.core.session.jobs import queue_keys
 from penpath.gui.export import profiles, saved_profile
 from penpath.gui.history import PIN_MARK, status_text
+from penpath.gui.language import mark, say, tr
 from penpath.gui.mipmap import Mipmap, MipmapItem
 from penpath.gui.theme import SPACING_MD, SPACING_SM
 
@@ -80,6 +81,15 @@ if TYPE_CHECKING:
 
 SortKey = Literal["order", "label", "ink", "time", "lifts", "strokes", "likeness"]
 SORT_KEYS: tuple[SortKey, ...] = ("order", "label", "ink", "time", "lifts", "strokes", "likeness")
+SORT_TEXT: dict[SortKey, str] = {
+    "order": mark("Tree order"),
+    "label": mark("Label"),
+    "ink": mark("Ink"),
+    "time": mark("Time"),
+    "lifts": mark("Lifts"),
+    "strokes": mark("Strokes"),
+    "likeness": mark("Likeness"),
+}
 DRAWN = ("draw", "finish")
 TILE_PX = 260
 """Side of a tile's picture."""
@@ -102,14 +112,23 @@ class TileStats:
         """Lines under the picture: ink and time, lifts and strokes, likeness."""
         lines: list[str] = []
         if self.numbers is not None:
-            first = f"ink {format_length(self.numbers.ink_mm)}"
+            first = tr("ink {length}", length=format_length(self.numbers.ink_mm))
             if self.numbers.seconds is not None:
                 first += f" · {format_duration(self.numbers.seconds)}"
-            lines.extend((first, f"{self.numbers.lifts} lifts · {self.numbers.strokes} strokes"))
+            lines.extend(
+                (
+                    first,
+                    tr(
+                        "{lifts} lifts · {strokes} strokes",
+                        lifts=self.numbers.lifts,
+                        strokes=self.numbers.strokes,
+                    ),
+                )
+            )
         if self.likeness is not None:
-            lines.append(f"likeness {self.likeness:.3f}")
+            lines.append(tr("likeness {likeness:.3f}", likeness=self.likeness))
         elif self.scoring:
-            lines.append("likeness: scoring...")
+            lines.append(tr("likeness: scoring..."))
         lines.extend(self.problems)
         return "\n".join(lines)
 
@@ -227,13 +246,13 @@ class Tile(QFrame):
         buttons.setSpacing(2)
         self.buttons: dict[str, QToolButton] = {}
         for action, text, tip in (
-            ("focus", "Focus", "Show this step in the window"),
-            ("pin", "Pin", "Pin or unpin (Resolve group keeps pinned steps)"),
-            ("export", "Export", "Export this drawing..."),
-            ("vary", "Vary", "Try variations of this step..."),
-            ("delete", "Delete", "Delete this step and its branch..."),
-            ("cancel", "Cancel", "Stop drawing it"),
-            ("retry", "Retry", "Draw it again"),
+            ("focus", tr("Focus"), tr("Show this step in the window")),
+            ("pin", tr("Pin"), tr("Pin or unpin (Resolve group keeps pinned steps)")),
+            ("export", tr("Export"), tr("Export this drawing...")),
+            ("vary", tr("Vary"), tr("Try variations of this step...")),
+            ("delete", tr("Delete"), tr("Delete this step and its branch...")),
+            ("cancel", tr("Cancel"), tr("Stop drawing it")),
+            ("retry", tr("Retry"), tr("Draw it again")),
         ):
             button = QToolButton()
             button.setText(text)
@@ -253,7 +272,7 @@ class Tile(QFrame):
     ) -> None:
         """Show the step's label, status, numbers and which actions apply."""
         self.check.setText((PIN_MARK if node.pinned else "") + (node.label or node.id))
-        self.buttons["pin"].setText("Unpin" if node.pinned else "Pin")
+        self.buttons["pin"].setText(tr("Unpin") if node.pinned else tr("Pin"))
         status = status_text(node, progress)
         busy = node.status in ("queued", "running")
         stopped = node.status in ("failed", "cancelled")
@@ -262,7 +281,7 @@ class Tile(QFrame):
             lines.append(node.reason)
         text = stats.text()
         self.info.setText("\n".join([*lines, text] if text else lines))
-        self.older.setText(f"made with penpath {older}" if older else "")
+        self.older.setText(tr("made with penpath {older}", older=older) if older else "")
         self.older.setVisible(bool(older))
         self.buttons["cancel"].setVisible(busy)
         self.buttons["retry"].setVisible(stopped)
@@ -330,7 +349,7 @@ class CompareTwo(QDialog):
         self.slider.setRange(0, 100)
         self.slider.setValue(50)
         self.slider.valueChanged.connect(lambda v: self.picture.set_split(v / 100))
-        self.flicker = QCheckBox("Flicker")
+        self.flicker = QCheckBox(tr("Flicker"))
         self.flicker.toggled.connect(self._flicker)
         self.timer = QTimer(self)
         self.timer.setInterval(FLICKER_MS)
@@ -363,22 +382,22 @@ class BatchExportDialog(QDialog):
 
     def __init__(self, session: Session, node_ids: list[str], parent: QWidget) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Export {len(node_ids)} drawings")
+        self.setWindowTitle(tr("Export {node_ids} drawings", node_ids=len(node_ids)))
         self.session = session
         self.node_ids = node_ids
         self.folder = QLineEdit(str(Path.home()))
-        browse = QPushButton("Browse...")
+        browse = QPushButton(tr("Browse..."))
         browse.clicked.connect(self._browse)
         folder_row = QHBoxLayout()
         folder_row.addWidget(self.folder, 1)
         folder_row.addWidget(browse)
         self.pattern = QLineEdit(NAME_PATTERN)
-        self.pattern.setToolTip("Fields: {n} (1, 2...), {label}, {id}, {group}, {pfm}")
+        self.pattern.setToolTip(tr("Fields: {n} (1, 2...), {label}, {id}, {group}, {pfm}"))
         self.names = QLabel()
         self.names.setWordWrap(True)
         self.names.setProperty("class", "muted")
         self.formats = {
-            f: QCheckBox(f.upper() if f != "project" else "Project") for f in EXPORT_FORMATS
+            f: QCheckBox(f.upper() if f != "project" else tr("Project")) for f in EXPORT_FORMATS
         }
         self.formats["svg"].setChecked(True)
         format_row = QHBoxLayout()
@@ -388,19 +407,19 @@ class BatchExportDialog(QDialog):
         self.profile.addItems(profiles())
         if (last := saved_profile()) is not None:
             self.profile.setCurrentText(last)
-        self.overwrite = QCheckBox("Overwrite existing files")
+        self.overwrite = QCheckBox(tr("Overwrite existing files"))
         form = QFormLayout()
-        form.addRow("Folder", folder_row)
-        form.addRow("Names", self.pattern)
+        form.addRow(tr("Folder"), folder_row)
+        form.addRow(tr("Names"), self.pattern)
         form.addRow("", self.names)
-        form.addRow("Formats", format_row)
-        form.addRow("Machine", self.profile)
+        form.addRow(tr("Formats"), format_row)
+        form.addRow(tr("Machine"), self.profile)
         form.addRow("", self.overwrite)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.ok.setText("Export")
+        self.ok.setText(tr("Export"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -428,7 +447,7 @@ class BatchExportDialog(QDialog):
         self.profile.setEnabled(self.formats["gcode"].isChecked())
 
     def _browse(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Export into", self.folder.text())
+        folder = QFileDialog.getExistingDirectory(self, tr("Export into"), self.folder.text())
         if folder:
             self.folder.setText(folder)
 
@@ -448,7 +467,7 @@ class CompareView(QDialog):
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
-        self.setWindowTitle("Compare")
+        self.setWindowTitle(tr("Compare"))
         self.resize(1140, 780)
         self.window_ = window
         self.tiles: dict[str, Tile] = {}
@@ -472,19 +491,19 @@ class CompareView(QDialog):
         self.source.currentIndexChanged.connect(lambda _i: self.refresh())
         self.sort = QComboBox()
         for key in SORT_KEYS:
-            self.sort.addItem(key.capitalize() if key != "order" else "Tree order", key)
+            self.sort.addItem(say(SORT_TEXT[key]), key)
         self.sort.currentIndexChanged.connect(lambda _i: self._place())
         self.zoom = QSlider(Qt.Orientation.Horizontal)
         self.zoom.setRange(100, 800)
         self.zoom.setValue(100)
-        self.zoom.setToolTip("Zoom of every tile (the wheel over a tile too)")
+        self.zoom.setToolTip(tr("Zoom of every tile (the wheel over a tile too)"))
         self.zoom.valueChanged.connect(self._zoom_all)
         top = QHBoxLayout()
-        top.addWidget(QLabel("Show"))
+        top.addWidget(QLabel(tr("Show")))
         top.addWidget(self.source, 1)
-        top.addWidget(QLabel("Sort by"))
+        top.addWidget(QLabel(tr("Sort by")))
         top.addWidget(self.sort)
-        top.addWidget(QLabel("Zoom"))
+        top.addWidget(QLabel(tr("Zoom")))
         top.addWidget(self.zoom)
 
         self.grid_host = QWidget()
@@ -494,23 +513,23 @@ class CompareView(QDialog):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.grid_host)
-        self.empty = QLabel("Nothing to compare here yet.")
+        self.empty = QLabel(tr("Nothing to compare here yet."))
         self.empty.setProperty("class", "placeholder")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.score_button = QPushButton("Score likeness")
-        self.score_button.setToolTip("How much each drawing looks like the photo (slow; kept)")
+        self.score_button = QPushButton(tr("Score likeness"))
+        self.score_button.setToolTip(tr("How much each drawing looks like the photo (slow; kept)"))
         self.score_button.clicked.connect(self.score_likeness)
-        self.two_button = QPushButton("Compare two")
+        self.two_button = QPushButton(tr("Compare two"))
         self.two_button.clicked.connect(self.compare_two)
-        self.export_button = QPushButton("Export selected...")
+        self.export_button = QPushButton(tr("Export selected..."))
         self.export_button.clicked.connect(self.ask_export_selected)
-        self.sheet_button = QPushButton("Contact sheet...")
+        self.sheet_button = QPushButton(tr("Contact sheet..."))
         self.sheet_button.clicked.connect(self.ask_contact_sheet)
-        self.resolve_button = QPushButton("Resolve group...")
-        self.resolve_button.setToolTip("Keep the pinned steps of this group, delete the others")
+        self.resolve_button = QPushButton(tr("Resolve group..."))
+        self.resolve_button.setToolTip(tr("Keep the pinned steps of this group, delete the others"))
         self.resolve_button.clicked.connect(self.resolve)
-        self.select_all = QCheckBox("All")
+        self.select_all = QCheckBox(tr("All"))
         self.select_all.toggled.connect(self._select_all)
         bottom = QHBoxLayout()
         bottom.addWidget(self.select_all)
@@ -549,10 +568,14 @@ class CompareView(QDialog):
         self.source.clear()
         if self.session is not None:
             for group in reversed(self.session.groups):
-                state = " (resolved)" if group.resolved else ""
-                self.source.addItem(f"Group: {group.name}{state}", f"group:{group.id}")
-        self.source.addItem("Pinned steps", "pinned")
-        self.source.addItem("Every drawing", "all")
+                text = (
+                    tr("Group: {name} (resolved)", name=group.name)
+                    if group.resolved
+                    else tr("Group: {name}", name=group.name)
+                )
+                self.source.addItem(text, f"group:{group.id}")
+        self.source.addItem(tr("Pinned steps"), "pinned")
+        self.source.addItem(tr("Every drawing"), "all")
         index = self.source.findData(current) if current else 0
         self.source.setCurrentIndex(max(0, index))
         self.source.blockSignals(False)
@@ -720,7 +743,11 @@ class CompareView(QDialog):
             self._futures.append(self._executor.submit(work))
             self.update_node(node_id)
             started += 1
-        self.status.setText(f"scoring {started} drawing(s)..." if started else "nothing to score")
+        self.status.setText(
+            tr("scoring {started} drawing(s)...", started=started)
+            if started
+            else tr("nothing to score")
+        )
         return started
 
     def _arrived(self, node_id: str, what: str, value: object) -> None:
@@ -829,15 +856,25 @@ class CompareView(QDialog):
         deleted = self.window_.resolve_group(group)
         self.fill_sources()
         self.refresh()
-        self.status.setText(f"group resolved: kept {kept}, deleted {len(members) - kept}")
+        self.status.setText(
+            tr(
+                "group resolved: kept {kept}, deleted {deleted}",
+                kept=kept,
+                deleted=len(members) - kept,
+            )
+        )
         return deleted
 
     def _ask_resolve(self, kept: int, deleted: int) -> bool:
         answer = QMessageBox.question(
             self,
-            "Resolve group",
-            f"Keep the {kept} pinned step(s) and delete the other {deleted}? "
-            "This cannot be undone.",
+            tr("Resolve group"),
+            tr(
+                "Keep the {kept} pinned step(s) and delete the other {deleted}? This "
+                "cannot be undone.",
+                kept=kept,
+                deleted=deleted,
+            ),
         )
         return answer == QMessageBox.StandardButton.Yes
 
@@ -881,7 +918,7 @@ class CompareView(QDialog):
             else:
                 items.append(Selected(node_id, svg))
         if missing:
-            self.status.setText("not drawn yet (queued): " + ", ".join(missing))
+            self.status.setText(tr("not drawn yet (queued): ") + ", ".join(missing))
             return []
         try:
             results = export_selected(
@@ -897,12 +934,12 @@ class CompareView(QDialog):
             self.status.setText(str(error))
             return []
         count = sum(len(r.files) for r in results)
-        self.status.setText(f"wrote {count} file(s) to {folder}")
+        self.status.setText(tr("wrote {count} file(s) to {folder}", count=count, folder=folder))
         return results
 
     def _ask_sheet_path(self) -> Path | None:
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save contact sheet", "contact_sheet.png", "PNG (*.png)"
+            self, tr("Save contact sheet"), "contact_sheet.png", tr("PNG (*.png)")
         )
         return Path(path) if path else None
 
@@ -929,10 +966,10 @@ class CompareView(QDialog):
             with Image.open(picture) as image:
                 pictures.append((image.convert("RGB"), [c for c in caption if c]))
         if not pictures:
-            self.status.setText("no drawings to put on a sheet yet")
+            self.status.setText(tr("no drawings to put on a sheet yet"))
             return None
         render_picture_sheet(pictures, columns=COLUMNS).save(path)
-        self.status.setText(f"contact sheet saved: {path}")
+        self.status.setText(tr("contact sheet saved: {path}", path=path))
         return path
 
     def wait_stopped(self) -> None:

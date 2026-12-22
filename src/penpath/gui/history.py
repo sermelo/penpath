@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from penpath.core.image.load import ImageLoadError, load_image
 from penpath.core.session import Node, Session
+from penpath.gui.language import mark, say, tr
 from penpath.gui.theme import LIGHT, SPACING_SM, SPACING_XS, Palette
 
 NODE_ROLE = Qt.ItemDataRole.UserRole
@@ -37,8 +38,35 @@ _DIFF_LINES = 12
 def status_text(node: Node, progress: str | None = None) -> str:
     """Return the Status column text: the status, with the running stage if known."""
     if node.status == "running" and progress:
-        return f"running: {progress}"
-    return node.status
+        return tr("running: {progress}", progress=progress)
+    return status_word(node.status)
+
+
+STATUS_TEXT: dict[str, str] = {
+    "new": mark("new"),
+    "queued": mark("queued"),
+    "running": mark("running"),
+    "ready": mark("ready"),
+    "failed": mark("failed"),
+    "cancelled": mark("cancelled"),
+    "stale": mark("stale"),
+    "invalid": mark("invalid"),
+}
+KIND_TEXT: dict[str, str] = {
+    "image": mark("image"),
+    "draw": mark("draw"),
+    "finish": mark("finish"),
+}
+
+
+def status_word(status: str) -> str:
+    """Return a status in the app's language."""
+    return say(STATUS_TEXT.get(status, status))
+
+
+def kind_word(kind: str) -> str:
+    """Return a kind of step in the app's language."""
+    return say(KIND_TEXT.get(kind, kind))
 
 
 def diff_lines(session: Session, node_id: str) -> list[str]:
@@ -46,7 +74,7 @@ def diff_lines(session: Session, node_id: str) -> list[str]:
     changes = session.diff(node_id)
     lines = [f"{c.key}: {c.before!r} -> {c.after!r}" for c in changes[:_DIFF_LINES]]
     if len(changes) > _DIFF_LINES:
-        lines.append(f"... and {len(changes) - _DIFF_LINES} more")
+        lines.append(tr("... and {count} more", count=len(changes) - _DIFF_LINES))
     return lines
 
 
@@ -100,7 +128,7 @@ class HistoryPanel(QWidget):
         self.breadcrumb.setTextFormat(Qt.TextFormat.RichText)
         self.breadcrumb.linkActivated.connect(self.nodeClicked)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Step", "Status"])
+        self.tree.setHeaderLabels([tr("Step"), tr("Status")])
         self.tree.setIndentation(SPACING_SM * 2)
         header = self.tree.header()
         header.setStretchLastSection(False)
@@ -207,7 +235,7 @@ class HistoryPanel(QWidget):
 
     def tooltip(self, node: Node) -> str:
         """Return a node's hover text: thumbnail, what the step changed, reason, note."""
-        parts = [f"<b>{html.escape(node.label or node.id)}</b> ({node.kind})"]
+        parts = [f"<b>{html.escape(node.label or node.id)}</b> ({kind_word(node.kind)})"]
         picture = self.preview_of(node)
         if picture is None and node.project is not None:
             picture = node.project.image.path

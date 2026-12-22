@@ -60,7 +60,8 @@ from penpath.gui.fields import (
 from penpath.gui.form import ChoiceEditor, ColourEditor, FieldEditor, Form, set_error
 from penpath.gui.help_panel import HelpButton, HelpPanel
 from penpath.gui.help_text import filter_help, term
-from penpath.gui.language import tr
+from penpath.gui.history import kind_word
+from penpath.gui.language import mark, say, tr, trn
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
 from penpath.presets.palettes import get_palette, list_palettes
 from penpath.presets.papers import get_paper, list_papers
@@ -91,7 +92,7 @@ FRAME_SAMPLE_PX = (30, 38)
 FONT_SAMPLE_PX = (52, 22)
 """Size of a font's sample in the drop-down."""
 FONTS_DIR = Path(__file__).resolve().parent.parent / "presets" / "fonts"
-SINGLE_PEN = "single pen"
+SINGLE_PEN = mark("single pen")
 PALETTE_KEY = "palette"
 """Not a project key: choosing a palette sets ``pens`` and remembers the palette's name."""
 BACKGROUND_KEY = "image.background"
@@ -229,7 +230,7 @@ def parse_kwargs(text: str) -> dict[str, object]:
             continue
         key, separator, value = part.partition("=")
         if not separator or not key.strip():
-            raise ValueError(f"{part!r}: write key=value")
+            raise ValueError(tr("{part!r}: write key=value", part=part))
         try:
             result[key.strip()] = yaml.safe_load(value) if value.strip() else ""
         except yaml.YAMLError as error:
@@ -264,14 +265,14 @@ class FilterChain(QWidget):
         for name in list_filters():
             action = self.add_menu.addAction(name, partial(self.add, name))
             action.setToolTip(filter_help(name).short)
-        self.add_button = _icon_button("add", "Add a filter at the end", palette)
-        self.add_button.setText("Add")
+        self.add_button = _icon_button("add", tr("Add a filter at the end"), palette)
+        self.add_button.setText(tr("Add"))
         self.add_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.add_button.setMenu(self.add_menu)
-        self.up = _icon_button("chevron-up", "Move up (runs earlier)", palette)
-        self.down = _icon_button("chevron-down", "Move down (runs later)", palette)
-        self.remove = _icon_button("delete", "Remove the filter", palette)
+        self.up = _icon_button("chevron-up", tr("Move up (runs earlier)"), palette)
+        self.down = _icon_button("chevron-down", tr("Move down (runs later)"), palette)
+        self.remove = _icon_button("delete", tr("Remove the filter"), palette)
         self.up.clicked.connect(lambda: self.move_step(-1))
         self.down.clicked.connect(lambda: self.move_step(1))
         self.remove.clicked.connect(self.delete)
@@ -433,7 +434,7 @@ class PenList(QWidget):
         for widget in self._widgets:
             widget.deleteLater()
         self._widgets = []
-        colour_spec = FieldSpec("color", "Colour", "colour")
+        colour_spec = FieldSpec("color", tr("Colour"), "colour")
         for row, pen in enumerate(self.pens):
             colour = ColourEditor(colour_spec)
             colour.text.setVisible(False)
@@ -499,7 +500,7 @@ class TextList(QWidget):
         self._holder_layout = QVBoxLayout(self._holder)
         self._holder_layout.setContentsMargins(0, 0, 0, 0)
         self._holder_layout.setSpacing(SPACING_MD)
-        self.add_button = QPushButton("Add text")
+        self.add_button = QPushButton(tr("Add text"))
         self.add_button.setIcon(icon("add", palette))
         self.add_button.clicked.connect(self.add)
         self.layout_.addWidget(self._holder)
@@ -514,12 +515,12 @@ class TextList(QWidget):
                 card.deleteLater()
         self.forms = []
         for index, item in enumerate(self.items):
-            card, layout = _section(f"Text {index + 1}")
+            card, layout = _section(tr("Text {index}", index=index + 1))
             form = Form(text_specs(index), palette=self._palette)
             form.set_values({f"text.{index}.{k}": v for k, v in item.items()})
             form.edited.connect(self._edited)
             self._show_fonts(form.rows[f"text.{index}.font"].editor)
-            remove = QPushButton("Remove")
+            remove = QPushButton(tr("Remove"))
             remove.setProperty("class", "ghost")
             remove.setIcon(icon("delete", self._palette))
             remove.clicked.connect(lambda _=False, i=index: self.remove(i))
@@ -538,7 +539,7 @@ class TextList(QWidget):
 
     def add(self) -> None:
         """Add a text (bottom right, the default anchor)."""
-        self.items.append(TextItem(text="Text").model_dump(mode="json"))
+        self.items.append(TextItem(text=tr("Text")).model_dump(mode="json"))
         self.set_items(self.items)
         self.changed.emit(copy.deepcopy(self.items))
 
@@ -593,7 +594,7 @@ class Inspector(QWidget):
     varyRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
     textsShown = Signal()  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
 
-    TABS = ("Image", "Style", "Pens", "Page", "Text")
+    TABS = (mark("Image"), mark("Style"), mark("Pens"), mark("Page"), mark("Text"))
 
     def __init__(self, parent: QWidget | None = None, palette: Palette = LIGHT) -> None:
         super().__init__(parent)
@@ -613,14 +614,14 @@ class Inspector(QWidget):
         self.timer.timeout.connect(self.emit_draft)
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search settings")
+        self.search.setPlaceholderText(tr("Search settings"))
         self.search.addAction(icon("search", palette), QLineEdit.ActionPosition.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.apply_search)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.currentChanged.connect(lambda _index: self.textsShown.emit())
-        self.empty = QLabel("Open a photo or a session to edit its steps.")
+        self.empty = QLabel(tr("Open a photo or a session to edit its steps."))
         self.empty.setProperty("class", "placeholder")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.setWordWrap(True)
@@ -630,11 +631,11 @@ class Inspector(QWidget):
         self.error.setProperty("class", "error")
         self.error.setWordWrap(True)
         self.error.setVisible(False)
-        self.discard_button = QPushButton("Discard")
+        self.discard_button = QPushButton(tr("Discard"))
         self.discard_button.clicked.connect(self.discard)
-        self.apply_button = QPushButton("Apply")
+        self.apply_button = QPushButton(tr("Apply"))
         self.apply_button.setProperty("class", "primary")
-        self.apply_button.setToolTip("Record the changes as a new step (Ctrl+Return)")
+        self.apply_button.setToolTip(tr("Record the changes as a new step (Ctrl+Return)"))
         self.apply_button.setShortcut("Ctrl+Return")
         self.apply_button.clicked.connect(self._apply_clicked)
         footer = QHBoxLayout()
@@ -696,7 +697,7 @@ class Inspector(QWidget):
             If a value does not validate (the message says which).
         """
         if self.base is None or self.base.project is None:
-            raise VariantError("no step to edit")
+            raise VariantError(tr("no step to edit"))
         values = {k: v for k, v in self.values.items() if k != PALETTE_KEY}
         project = with_values(self.base.project, values)
         if PALETTE_KEY in self.values:
@@ -831,11 +832,20 @@ class Inspector(QWidget):
         self.apply_button.setEnabled(count > 0 and not self.invalid)
         self.discard_button.setEnabled(count > 0)
         self.summary.setText(
-            f"{count} change{'s' if count != 1 else ''} ({self.step_kind()} step)" if count else ""
+            trn(
+                count,
+                "{count} change ({kind} step)",
+                "{count} changes ({kind} step)",
+                kind=kind_word(self.step_kind()),
+            )
+            if count
+            else ""
         )
         for button in getattr(self, "step_buttons", ()):
             button.setEnabled(not count)
-            button.setToolTip("Apply or discard the changes first" if count else button.whatsThis())
+            button.setToolTip(
+                tr("Apply or discard the changes first") if count else button.whatsThis()
+            )
 
     def _apply_clicked(self) -> None:
         if self.has_draft and not self.invalid:
@@ -852,11 +862,11 @@ class Inspector(QWidget):
         self.term_help = {}
         self.step_buttons: list[QPushButton] = []
         if self.base is not None:
-            self.tabs.addTab(self._image_tab(), "Image")
-            self.tabs.addTab(self._style_tab(), "Style")
-            self.tabs.addTab(self._pens_tab(), "Pens")
-            self.tabs.addTab(self._page_tab(), "Page")
-            self.tabs.addTab(self._text_tab(), "Text")
+            self.tabs.addTab(self._image_tab(), tr("Image"))
+            self.tabs.addTab(self._style_tab(), tr("Style"))
+            self.tabs.addTab(self._pens_tab(), tr("Pens"))
+            self.tabs.addTab(self._page_tab(), tr("Page"))
+            self.tabs.addTab(self._text_tab(), tr("Text"))
             self.tabs.setCurrentIndex(max(current, 0))
             self._show_values()
         self.apply_search(self.search.text())
@@ -878,21 +888,27 @@ class Inspector(QWidget):
         return button, panel
 
     def _image_tab(self) -> QWidget:
-        filters_card, filters_layout = _section("Filters")
+        filters_card, filters_layout = _section(tr("Filters"))
         self.filters = FilterChain(palette=self._palette)
         self.filters.changed.connect(lambda value: self.edit("image.filters", value))
         filters_layout.addWidget(self.filters)
-        steps_card, steps_layout = _section("Image steps")
-        note = QLabel("Make a new picture from the current one (a new step, saved in the session).")
+        steps_card, steps_layout = _section(tr("Image steps"))
+        note = QLabel(
+            tr("Make a new picture from the current one (a new step, saved in the session).")
+        )
         note.setProperty("class", "muted")
         note.setWordWrap(True)
         steps_layout.addWidget(note)
         grid = QGridLayout()
         grid.setSpacing(SPACING_SM)
         editors = (
-            ("Crop / rotate...", "crop", "Rotate and crop by dragging a frame"),
-            ("Cut out...", "cutout", "Remove the background: whole subject, or marked points/box"),
-            ("Erase...", "erase", "Paint over objects to remove; the gap is filled"),
+            (tr("Crop / rotate..."), "crop", tr("Rotate and crop by dragging a frame")),
+            (
+                tr("Cut out..."),
+                "cutout",
+                tr("Remove the background: whole subject, or marked points/box"),
+            ),
+            (tr("Erase..."), "erase", tr("Paint over objects to remove; the gap is filled")),
         )
         for index, (text, name, tip) in enumerate(editors):
             button = QPushButton(text)
@@ -901,8 +917,8 @@ class Inspector(QWidget):
             button.clicked.connect(lambda _=False, n=name: self.editorRequested.emit(n))
             grid.addWidget(button, index // 2, index % 2)
             self.step_buttons.append(button)
-        upscale = QPushButton("Upscale 4x")
-        upscale.setWhatsThis("Enlarge a small photo with a model")
+        upscale = QPushButton(tr("Upscale 4x"))
+        upscale.setWhatsThis(tr("Enlarge a small photo with a model"))
         upscale.setToolTip(upscale.whatsThis())
         upscale.clicked.connect(lambda: self.imageStepRequested.emit("upscale", {}))
         grid.addWidget(upscale, 1, 1)
@@ -911,9 +927,9 @@ class Inspector(QWidget):
         self.denoise_strength.setRange(0.1, 3.0)
         self.denoise_strength.setSingleStep(0.1)
         self.denoise_strength.setValue(1.0)
-        self.denoise_strength.setPrefix("strength ")
-        denoise = QPushButton("Denoise")
-        denoise.setWhatsThis("Remove grain (NL-means; strength from the measured noise x this)")
+        self.denoise_strength.setPrefix(tr("strength "))
+        denoise = QPushButton(tr("Denoise"))
+        denoise.setWhatsThis(tr("Remove grain (NL-means; strength from the measured noise x this)"))
         denoise.setToolTip(denoise.whatsThis())
         denoise.clicked.connect(
             lambda: self.imageStepRequested.emit(
@@ -926,7 +942,7 @@ class Inspector(QWidget):
         row.addWidget(self.denoise_strength, 1)
         steps_layout.addLayout(grid)
         steps_layout.addLayout(row)
-        options_card, options_layout = _section("Options")
+        options_card, options_layout = _section(tr("Options"))
         specs = model_specs(
             ImageRef, "image", skip=("path", "filters", "points", "dpi"), basic=IMAGE_BASIC
         )
@@ -934,7 +950,7 @@ class Inspector(QWidget):
         return _page(filters_card, steps_card, options_card)
 
     def _style_tab(self) -> QWidget:
-        card, layout = _section("Style")
+        card, layout = _section(tr("Style"))
         pfm_type = str(get_key(self._dump, "pfm.pfm_type", ""))
         self.pfm_combo = QComboBox()
         for name in list_pfms():
@@ -944,28 +960,28 @@ class Inspector(QWidget):
             lambda _i: self.edit("pfm", self.pfm_combo.currentData())
         )
         self.preset_combo = QComboBox()
-        self.preset_combo.addItem("choose a preset...", None)
+        self.preset_combo.addItem(tr("choose a preset..."), None)
         for preset in list_pfm_preset_ids_for_pfm(pfm_type) if pfm_type else ():
             self.preset_combo.addItem(preset.split(":", 1)[-1], preset)
         self.preset_combo.currentIndexChanged.connect(self._preset_chosen)
         grid = QGridLayout()
         grid.setSpacing(SPACING_SM)
         grid.setColumnStretch(1, 1)
-        grid.addWidget(QLabel("Type"), 0, 0)
+        grid.addWidget(QLabel(tr("Type")), 0, 0)
         grid.addWidget(self.pfm_combo, 0, 1)
         self.vary_style = QToolButton()
         self.vary_style.setIcon(icon("vary", self._palette))
-        self.vary_style.setToolTip("Vary...: try several styles at once")
+        self.vary_style.setToolTip(tr("Vary...: try several styles at once"))
         self.vary_style.clicked.connect(lambda: self.varyRequested.emit(PFM_KEY))
         grid.addWidget(self.vary_style, 0, 2)
-        grid.addWidget(QLabel("Preset"), 2, 0)
+        grid.addWidget(QLabel(tr("Preset")), 2, 0)
         grid.addWidget(self.preset_combo, 2, 1)
         for row, word, combo in ((0, "Style", self.pfm_combo), (2, "Preset", self.preset_combo)):
             button, panel = self._term_help(word, combo)
             grid.addWidget(button, row, 3)
             grid.addWidget(panel, row + 1, 0, 1, 4)
         layout.addLayout(grid)
-        settings_card, settings_layout = _section("Settings")
+        settings_card, settings_layout = _section(tr("Settings"))
         try:
             _fn, model = get_pfm(pfm_type)
         except (KeyError, ValueError):
@@ -997,11 +1013,11 @@ class Inspector(QWidget):
             self.edit("pfm", preset)
 
     def _pens_tab(self) -> QWidget:
-        card, layout = _section("Pens")
+        card, layout = _section(tr("Pens"))
         self.palette_combo = QComboBox()
-        self.palette_combo.addItem(SINGLE_PEN, None)
+        self.palette_combo.addItem(say(SINGLE_PEN), None)
         for name in list_palettes():
-            self.palette_combo.addItem(f"palette: {name}", name)
+            self.palette_combo.addItem(tr("palette: {name}", name=name), name)
         pens = get_key(self._dump, "pens", []) or []
         chosen = (
             self.palette_name
@@ -1009,7 +1025,7 @@ class Inspector(QWidget):
             else (self.base.project.palette_name if self.base and self.base.project else None)
         )
         if pens and self.palette_combo.findData(chosen) < 0:
-            self.palette_combo.addItem("custom pens", "")
+            self.palette_combo.addItem(tr("custom pens"), "")
             chosen = ""
         self.palette_combo.setCurrentIndex(
             max(0, self.palette_combo.findData(chosen if pens else None))
@@ -1045,9 +1061,9 @@ class Inspector(QWidget):
         self._build()
 
     def _page_tab(self) -> QWidget:
-        card, layout = _section("Paper")
+        card, layout = _section(tr("Paper"))
         self.paper_combo = QComboBox()
-        self.paper_combo.addItem("choose a size...", None)
+        self.paper_combo.addItem(tr("choose a size..."), None)
         for name in list_papers():
             self.paper_combo.addItem(name, name)
         self.paper_combo.currentIndexChanged.connect(self._paper_chosen)
@@ -1064,12 +1080,12 @@ class Inspector(QWidget):
 
     def _frame_card(self) -> QFrame:
         """Return the frame's settings: its style, and the rest while there is one."""
-        card, layout = _section("Frame")
+        card, layout = _section(tr("Frame"))
         self.frame_combo = QComboBox()
         self.frame_combo.setIconSize(QSize(*FRAME_SAMPLE_PX))
         # Room for the sample; the theme's style sheet overrides setMinimumHeight.
         self.frame_combo.setStyleSheet(f"QComboBox {{ min-height: {FRAME_SAMPLE_PX[1]}px; }}")
-        self.frame_combo.addItem("no frame", None)
+        self.frame_combo.addItem(tr("no frame"), None)
         for name in frame_styles():
             self.frame_combo.addItem(frame_sample(name, self._palette.on_surface), name, name)
         style = get_key(self._dump, "frame.style")
@@ -1079,7 +1095,7 @@ class Inspector(QWidget):
         )
         self.vary_frame = QToolButton()
         self.vary_frame.setIcon(icon("vary", self._palette))
-        self.vary_frame.setToolTip("Vary...: try several frames at once")
+        self.vary_frame.setToolTip(tr("Vary...: try several frames at once"))
         self.vary_frame.clicked.connect(lambda: self.varyRequested.emit(FRAME_KEY))
         row = QHBoxLayout()
         row.setSpacing(SPACING_SM)
@@ -1110,7 +1126,7 @@ class Inspector(QWidget):
             self.edit(key, value)
 
     def _text_tab(self) -> QWidget:
-        card, layout = _section("Text")
+        card, layout = _section(tr("Text"))
         self.text_list = TextList(palette=self._palette)
         self.text_list.set_items(get_key(self._dump, "text", []) or [])  # type: ignore[arg-type]
         self.text_list.changed.connect(lambda value: self.edit("text", value))
@@ -1128,7 +1144,7 @@ class Inspector(QWidget):
         for index, name in enumerate(self.TABS):
             changed = any(_tab_of(k) == name for k in self.values)
             self.tabs.setTabText(
-                index, f"{name} \u2022" if changed else name
+                index, f"{say(name)} \u2022" if changed else say(name)
             ) if index < self.tabs.count() else None
 
     def shown_texts(self) -> list[dict[str, Any]]:
@@ -1147,7 +1163,7 @@ class Inspector(QWidget):
             found = form.search(text)
             index = self.TABS.index(_FORM_TAB[name])
             if index < self.tabs.count() and text.strip():
-                self.tabs.setTabText(index, f"{_FORM_TAB[name]} ({found})")
+                self.tabs.setTabText(index, f"{say(_FORM_TAB[name])} ({found})")
         if hasattr(self, "text_list"):
             self.text_list.search(text)
         if not text.strip() and self.base is not None:

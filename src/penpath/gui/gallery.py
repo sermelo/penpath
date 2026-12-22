@@ -38,6 +38,7 @@ from penpath.core.drawing.registry import get_pfm_description, list_pfms
 from penpath.core.models import Project
 from penpath.core.session import JobEvent, Node
 from penpath.core.session.variants import VariantError, with_values
+from penpath.gui.language import mark, say, tr
 from penpath.gui.theme import SPACING_MD, SPACING_SM
 
 if TYPE_CHECKING:
@@ -47,24 +48,25 @@ GALLERY_PREFIX = "gallery:"
 """Job-queue node ids of gallery drafts start with this (never a session node id)."""
 CARD_PX = 168
 DETAIL_PX = 420
-ALL_FAMILIES = "All families"
+ALL_FAMILIES = mark("All families")
+OTHER = mark("Other")
 
 FAMILIES: dict[str, tuple[str, ...]] = {
-    "contour": ("Lines and outlines",),
-    "edge_sketch": ("Lines and outlines",),
-    "relief": ("Lines and outlines",),
-    "hatch": ("Hatching",),
-    "flow_hatch": ("Hatching",),
-    "patch_hatch": ("Hatching",),
-    "pen_and_ink": ("Hatching",),
-    "regions": ("Hatching",),
-    "sketch_lines": ("Hatching",),
-    "sketch_squares": ("Hatching",),
-    "stipple": ("Dots and meshes",),
-    "triangles": ("Dots and meshes",),
-    "tsp": ("Dots and meshes", "One line"),
-    "spiral_sawtooth": ("One line",),
-    "squiggle": ("One line",),
+    "contour": (mark("Lines and outlines"),),
+    "edge_sketch": (mark("Lines and outlines"),),
+    "relief": (mark("Lines and outlines"),),
+    "hatch": (mark("Hatching"),),
+    "flow_hatch": (mark("Hatching"),),
+    "patch_hatch": (mark("Hatching"),),
+    "pen_and_ink": (mark("Hatching"),),
+    "regions": (mark("Hatching"),),
+    "sketch_lines": (mark("Hatching"),),
+    "sketch_squares": (mark("Hatching"),),
+    "stipple": (mark("Dots and meshes"),),
+    "triangles": (mark("Dots and meshes"),),
+    "tsp": (mark("Dots and meshes"), mark("One line")),
+    "spiral_sawtooth": (mark("One line"),),
+    "squiggle": (mark("One line"),),
 }
 """Family (or families) of each style, for the filter; a style not listed is "Other"."""
 
@@ -106,7 +108,7 @@ def style_entries() -> list[StyleEntry]:
             pfm=entry.pfm,
             preset=entry.preset,
             description=get_pfm_description(entry.pfm),
-            families=FAMILIES.get(entry.pfm, ("Other",)),
+            families=FAMILIES.get(entry.pfm, (OTHER,)),
         )
         for entry in list_sheet_entries()
     ]
@@ -116,7 +118,7 @@ def families() -> list[str]:
     """Return the family filter's choices, in a stable order."""
     seen: dict[str, None] = {}
     for name in list_pfms():
-        for family in FAMILIES.get(name, ("Other",)):
+        for family in FAMILIES.get(name, (OTHER,)):
             seen.setdefault(family, None)
     return [ALL_FAMILIES, *seen]
 
@@ -153,8 +155,8 @@ class StyleCard(QFrame):
         self.setProperty("class", "card")
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(entry.description)
-        self.image = QLabel("waiting")
+        self.setToolTip(say(entry.description))
+        self.image = QLabel(tr("waiting"))
         self.image.setFixedSize(CARD_PX, CARD_PX)
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.image.setWordWrap(True)
@@ -177,12 +179,12 @@ class StyleCard(QFrame):
             self.preview = preview
             self.image.setPixmap(trimmed(preview, CARD_PX))
         elif state == "failed":
-            self.image.setText(f"failed: {reason}")
+            self.image.setText(tr("failed: {reason}", reason=reason))
         elif state == "drawing":
-            self.image.setText("drawing...")
+            self.image.setText(tr("drawing..."))
         else:
             self.image.clear()
-            self.image.setText("waiting")
+            self.image.setText(tr("waiting"))
 
     def is_visible_in_view(self) -> bool:
         """Whether some of the card shows in the scroll area now."""
@@ -212,7 +214,7 @@ class StyleGallery(QDialog):
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
-        self.setWindowTitle("Style gallery")
+        self.setWindowTitle(tr("Style gallery"))
         self.resize(1100, 720)
         self.window_ = window
         self.base: Node | None = None
@@ -222,11 +224,12 @@ class StyleGallery(QDialog):
         self.selected: StyleEntry | None = None
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search styles")
+        self.search.setPlaceholderText(tr("Search styles"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         self.family = QComboBox()
-        self.family.addItems(families())
+        for family in families():
+            self.family.addItem(say(family), family)
         self.family.currentTextChanged.connect(self._filter)
         top = QHBoxLayout()
         top.addWidget(self.search, 1)
@@ -252,15 +255,15 @@ class StyleGallery(QDialog):
         self.detail_image = QLabel()
         self.detail_image.setMinimumSize(DETAIL_PX // 2, DETAIL_PX // 2)
         self.detail_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.detail_title = QLabel("Pick a style")
+        self.detail_title = QLabel(tr("Pick a style"))
         self.detail_title.setProperty("class", "headline-sm")
         self.detail_text = QLabel()
         self.detail_text.setWordWrap(True)
         self.detail_text.setProperty("class", "muted")
-        self.use_button = QPushButton("Use")
+        self.use_button = QPushButton(tr("Use"))
         self.use_button.setProperty("class", "primary")
         self.use_button.clicked.connect(lambda: self.selected and self.use(self.selected))
-        self.edit_button = QPushButton("Use && edit")
+        self.edit_button = QPushButton(tr("Use && edit"))
         self.edit_button.clicked.connect(lambda: self.selected and self.use_and_edit(self.selected))
         buttons = QHBoxLayout()
         buttons.addWidget(self.use_button)
@@ -283,9 +286,9 @@ class StyleGallery(QDialog):
 
         self.status = QLabel()
         self.status.setProperty("class", "muted")
-        self.parallel_button = QPushButton("Try in parallel")
+        self.parallel_button = QPushButton(tr("Try in parallel"))
         self.parallel_button.clicked.connect(self.try_in_parallel)
-        close = QPushButton("Close")
+        close = QPushButton(tr("Close"))
         close.setProperty("class", "ghost")
         close.clicked.connect(self.close)
         bottom = QHBoxLayout()
@@ -323,10 +326,10 @@ class StyleGallery(QDialog):
             card.set_state("waiting")
         if node is None or node.project is None:
             self.status.setText(
-                "Open a photo first." if node is None else "This step does not load."
+                tr("Open a photo first.") if node is None else tr("This step does not load.")
             )
         else:
-            self.status.setText(f"Styles drawn on {node.label or node.id}.")
+            self.status.setText(tr("Styles drawn on {node}.", node=node.label or node.id))
         self.select(self.selected)
         self._schedule()
 
@@ -339,7 +342,7 @@ class StyleGallery(QDialog):
             If the style does not validate on this project.
         """
         if self.base is None or self.base.project is None:
-            raise VariantError("no picture to draw on")
+            raise VariantError(tr("no picture to draw on"))
         return with_values(self.base.project, {"pfm": entry.id})
 
     def node_id(self, entry: StyleEntry) -> str:
@@ -411,7 +414,7 @@ class StyleGallery(QDialog):
         return [
             card.entry
             for card in self.cards.values()
-            if card.entry.matches(self.search.text(), self.family.currentText())
+            if card.entry.matches(self.search.text(), str(self.family.currentData()))
         ]
 
     def _filter(self) -> None:
@@ -461,20 +464,23 @@ class StyleGallery(QDialog):
         self.use_button.setEnabled(entry is not None and has_base)
         self.edit_button.setEnabled(entry is not None and has_base)
         if entry is None:
-            self.detail_title.setText("Pick a style")
-            self.detail_text.setText("Click a card to see it larger; double-click to use it.")
+            self.detail_title.setText(tr("Pick a style"))
+            self.detail_text.setText(tr("Click a card to see it larger; double-click to use it."))
             self.detail_image.clear()
             return
         card = self.cards[entry.id]
         self.detail_title.setText(entry.title)
-        families_text = ", ".join(entry.families)
-        preset = f"Preset {entry.preset} of {entry.pfm}. " if entry.preset else ""
-        self.detail_text.setText(f"{entry.description}.\n{preset}Family: {families_text}.")
+        families_text = ", ".join(say(f) for f in entry.families)
+        lines = [f"{say(entry.description)}."]
+        if entry.preset:
+            lines.append(tr("Preset {preset} of {style}.", preset=entry.preset, style=entry.pfm))
+        lines.append(tr("Family: {families}.", families=families_text))
+        self.detail_text.setText("\n".join(lines))
         if card.preview is not None:
             self.detail_image.setPixmap(trimmed(card.preview, DETAIL_PX))
         else:
             self.detail_image.clear()
-            self.detail_image.setText(card.reason or "the preview is being drawn")
+            self.detail_image.setText(card.reason or tr("the preview is being drawn"))
 
     def ticked(self) -> list[StyleEntry]:
         """Return the ticked cards, in grid order."""
@@ -482,7 +488,9 @@ class StyleGallery(QDialog):
 
     def _update_buttons(self) -> None:
         count_ = len(self.ticked())
-        self.parallel_button.setText(f"Try in parallel ({count_})" if count_ else "Try in parallel")
+        self.parallel_button.setText(
+            tr("Try in parallel ({count})", count=count_) if count_ else tr("Try in parallel")
+        )
         self.parallel_button.setEnabled(count_ >= 2)
 
     def use(self, entry: StyleEntry) -> Node | None:
@@ -500,7 +508,7 @@ class StyleGallery(QDialog):
         if nodes:
             for card in self.cards.values():
                 card.tick.setChecked(False)
-            self.status.setText(f"{len(nodes)} styles added as a variant group.")
+            self.status.setText(tr("{nodes} styles added as a variant group.", nodes=len(nodes)))
         return nodes
 
     def closeEvent(self, event: object) -> None:  # ruff: ignore[non-lowercase-function-name] (Qt override)

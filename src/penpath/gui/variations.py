@@ -51,11 +51,18 @@ from penpath.core.session import (
     variant_count,
     vary_range,
 )
+from penpath.core.session.export import format_duration
 from penpath.gui.fields import FieldSpec, current_value
+from penpath.gui.history import kind_word
+from penpath.gui.language import mark, say, tr, trn
 from penpath.gui.theme import LIGHT, SPACING_SM, Palette, icon
 
 Mode = Literal["values", "range", "choices"]
-MODE_TEXT: dict[Mode, str] = {"values": "Values", "range": "Range", "choices": "Choices"}
+MODE_TEXT: dict[Mode, str] = {
+    "values": mark("Values"),
+    "range": mark("Range"),
+    "choices": mark("Choices"),
+}
 PLAN_LIMIT = 400
 """Combinations above this are not planned (validated) while typing, only counted."""
 RANGE_COUNT = 3
@@ -137,11 +144,26 @@ def parse_values(key: str, text: str) -> list[object]:
     try:
         values = yaml.safe_load(f"[{text}]")
     except yaml.YAMLError as error:
-        reason = str(error).splitlines()[0] if str(error) else "not YAML"
-        raise VariantError(f"{key}: cannot read the values ({reason})") from error
+        reason = str(error).splitlines()[0] if str(error) else tr("not YAML")
+        raise VariantError(
+            tr("{key}: cannot read the values ({reason})", key=key, reason=reason)
+        ) from error
     if not isinstance(values, list) or not values:
-        raise VariantError(f"{key}: give at least one value")
+        raise VariantError(tr("{key}: give at least one value", key=key))
     return values
+
+
+def cost_text(cost: PlanCost) -> str:
+    """Return the cost in one line, as its ``text()``, in the app's language."""
+    details = []
+    if cost.reused:
+        details.append(tr("{count} already drawn", count=cost.reused))
+    details.append(tr("{count} to draw", count=cost.to_draw))
+    if cost.to_draw and cost.seconds is not None:
+        details.append(tr("about {time}", time=format_duration(cost.seconds)))
+    elif cost.to_draw:
+        details.append(tr("time unknown until a step is drawn"))
+    return f"{trn(cost.count, '{count} variant', '{count} variants')}: {', '.join(details)}"
 
 
 class AxisRow(QWidget):
@@ -167,15 +189,15 @@ class AxisRow(QWidget):
         layout.setSpacing(SPACING_SM)
         self.label = QLabel(spec.label)
         self.label.setToolTip(
-            f"{spec.help}\n{spec.details}\n\nIn project files: {spec.key}".strip()
+            f"{spec.help}\n{spec.details}\n\n{tr('In project files: {key}', key=spec.key)}".strip()
         )
         self.label.setMinimumWidth(120)
         self.mode_box = QComboBox()
         for mode in modes_for(spec):
-            self.mode_box.addItem(MODE_TEXT[mode], mode)
+            self.mode_box.addItem(say(MODE_TEXT[mode]), mode)
         self.mode_box.setVisible(self.mode_box.count() > 1)
         self.values_edit = QLineEdit(format_values(default_values(spec, current)))
-        self.values_edit.setPlaceholderText("comma-separated, e.g. 0.5, 1, 2")
+        self.values_edit.setPlaceholderText(tr("comma-separated, e.g. 0.5, 1, 2"))
         self.values_edit.textChanged.connect(self.changed)
         self.range_box = QWidget()
         range_layout = QHBoxLayout(self.range_box)
@@ -183,13 +205,13 @@ class AxisRow(QWidget):
         self.start_box, self.stop_box = self._number_box(), self._number_box()
         self.count_box = QSpinBox()
         self.count_box.setRange(1, 99)
-        self.count_box.setSuffix(" values")
+        self.count_box.setSuffix(tr(" values"))
         start, stop, count = default_range(spec, current)
         self.set_range(start, stop, count)
         self.count_box.valueChanged.connect(self.changed)
         for text, widget in (
-            ("from", self.start_box),
-            ("to", self.stop_box),
+            (tr("from"), self.start_box),
+            (tr("to"), self.stop_box),
             ("", self.count_box),
         ):
             if text:
@@ -210,7 +232,7 @@ class AxisRow(QWidget):
         self.choices_list.itemChanged.connect(lambda _item: self.changed.emit())
         self.remove_button = QToolButton()
         self.remove_button.setIcon(icon("delete", palette))
-        self.remove_button.setToolTip("Stop varying this setting")
+        self.remove_button.setToolTip(tr("Stop varying this setting"))
         self.remove_button.clicked.connect(self.removeRequested)
         layout.addWidget(self.label)
         layout.addWidget(self.mode_box)
@@ -242,7 +264,7 @@ class AxisRow(QWidget):
         """Switch to ``values``, ``range`` or ``choices`` (if the setting offers it)."""
         index = self.mode_box.findData(mode)
         if index < 0:
-            raise ValueError(f"{self.spec.key} cannot be varied as {mode}")
+            raise ValueError(tr("{key} cannot be varied as {mode}", key=self.spec.key, mode=mode))
         self.mode_box.setCurrentIndex(index)
 
     def _mode_changed(self) -> None:
@@ -293,7 +315,7 @@ class AxisRow(QWidget):
                 if self.choices_list.item(i).checkState() == Qt.CheckState.Checked
             ]
             if not values:
-                raise VariantError(f"{self.spec.label}: tick at least one choice")
+                raise VariantError(tr("{label}: tick at least one choice", label=self.spec.label))
             return Vary(key, values)
         return Vary(key, parse_values(self.spec.label, self.values_edit.text()))
 
@@ -325,7 +347,7 @@ class VariationsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Try variations")
+        self.setWindowTitle(tr("Try variations"))
         self.specs = dict(specs)
         self.base = base
         self.cost_of = cost
@@ -336,8 +358,11 @@ class VariationsDialog(QDialog):
         self.cost: PlanCost | None = None
         layout = QVBoxLayout(self)
         intro = QLabel(
-            f"Variants of <b>{base.label or base.id}</b>, one per combination of the values "
-            "below. They are drawn in the background as one group; the current step stays."
+            tr(
+                "Variants of <b>{base}</b>, one per combination of the values below. They "
+                "are drawn in the background as one group; the current step stays.",
+                base=base.label or base.id,
+            )
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -356,18 +381,18 @@ class VariationsDialog(QDialog):
         self.add_box = QComboBox()
         self.add_box.setEditable(True)
         self.add_box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.add_box.setPlaceholderText("Add a setting...")
+        self.add_box.setPlaceholderText(tr("Add a setting..."))
         for key, spec in sorted(self.specs.items(), key=lambda kv: (kv[0] != PFM_KEY, kv[0])):
             self.add_box.addItem(f"{spec.label} ({key})", key)
         self.add_box.setCurrentIndex(-1)
-        self.add_button = QPushButton("Add")
+        self.add_button = QPushButton(tr("Add"))
         self.add_button.setIcon(icon("add", palette))
         self.add_button.clicked.connect(self._add_chosen)
         add_row.addWidget(self.add_box, 1)
         add_row.addWidget(self.add_button)
         layout.addLayout(add_row)
         name_row = QHBoxLayout()
-        name_row.addWidget(QLabel("Group name"))
+        name_row.addWidget(QLabel(tr("Group name")))
         self.name_edit = QLineEdit()
         name_row.addWidget(self.name_edit, 1)
         layout.addLayout(name_row)
@@ -382,7 +407,7 @@ class VariationsDialog(QDialog):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self.make_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.make_button.setText("Make variants")
+        self.make_button.setText(tr("Make variants"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -400,7 +425,7 @@ class VariationsDialog(QDialog):
                 return row
         spec = self.specs.get(key)
         if spec is None:
-            raise KeyError(f"{key} cannot be varied here")
+            raise KeyError(tr("{key} cannot be varied here", key=key))
         current = current_value(self._dump, key)
         row = AxisRow(spec, current, self._palette)
         row.changed.connect(self.update_summary)
@@ -444,7 +469,8 @@ class VariationsDialog(QDialog):
         typed = self.name_edit.text().strip()
         if typed:
             return typed
-        return "vary " + ", ".join(row.spec.label.lower() for row in self.rows)
+        names = ", ".join(row.spec.label.lower() for row in self.rows)
+        return tr("vary {settings}", settings=names)
 
     def update_summary(self) -> None:
         """Count, check and estimate the variants as given; enable Make when valid."""
@@ -453,10 +479,16 @@ class VariationsDialog(QDialog):
         try:
             axes = self.axes()
             if not axes:
-                raise VariantError("Add a setting to vary.")
+                raise VariantError(tr("Add a setting to vary."))
             combos = variant_count(axes)
             if combos > PLAN_LIMIT:
-                raise VariantError(f"{combos} combinations: too many (at most {PLAN_LIMIT}).")
+                raise VariantError(
+                    tr(
+                        "{combos} combinations: too many (at most {plan_limit}).",
+                        combos=combos,
+                        plan_limit=PLAN_LIMIT,
+                    )
+                )
             plan = plan_variants(self.base.draft(), axes)
         except VariantError as error:
             self.summary.setText("")
@@ -467,17 +499,26 @@ class VariationsDialog(QDialog):
         lines = []
         if self.cost_of is not None:
             self.cost = self.cost_of([variant.project for variant in plan.variants])
-            lines.append(self.cost.text())
+            lines.append(cost_text(self.cost))
         else:
-            lines.append(f"{plan.count} variant{'s' if plan.count != 1 else ''}")
+            lines.append(trn(plan.count, "{count} variant", "{count} variants"))
         if plan.duplicates:
-            lines.append(f"{plan.duplicates} duplicate combination(s) left out")
+            lines.append(
+                tr("{duplicates} duplicate combination(s) left out", duplicates=plan.duplicates)
+            )
         kinds = {step_kind([axis.key]) for axis in axes}
         if len(kinds) > 1:
             order = [k for k in ("image", "draw", "finish") if k in kinds]
-            lines.append("each variant is a chain of steps: " + ", then ".join(order))
+            lines.append(
+                tr(
+                    "each variant is a chain of steps: {kinds}",
+                    kinds=tr(", then ").join(map(kind_word, order)),
+                )
+            )
         if plan.count > DEFAULT_CAP:
-            lines.append(f"more than {DEFAULT_CAP}: you will be asked to confirm")
+            lines.append(
+                tr("more than {default_cap}: you will be asked to confirm", default_cap=DEFAULT_CAP)
+            )
         self.summary.setText("; ".join(lines) + ".")
         self.error.setText("")
         self.make_button.setEnabled(plan.count > 0)

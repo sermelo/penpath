@@ -80,11 +80,11 @@ The choice is remembered.
 
 *View > Language* chooses English or Spanish; *Same as the computer*, the
 default, follows your system. The change shows the next time you start penpath.
-In Spanish, the names of the settings, their explanations (the **?**) and the
-standard buttons are translated; menus, dialogs and messages are still in
-English ([#428](https://github.com/sermelo/penpath/issues/428)). Styles, filters
-and the values you type, such as `flow_hatch` or `auto`, keep their names in
-every language, as do the command line and project files.
+Menus, dialogs, setting names, their explanations (the **?**) and messages are
+translated. Styles, filters and the values you type, such as `flow_hatch` or
+`auto`, keep their names in every language, as do the command line and project
+files. The names penpath gives to steps, such as `crop` or `spacing=0.8`, and
+the details of some errors are in English.
 
 ## A first drawing, step by step
 
