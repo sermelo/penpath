@@ -64,6 +64,7 @@ def _documented_commands() -> list[str]:
 # not create drift. Any other new ``penpath`` command is run and must exit 0.
 _SKIPPED: dict[str, str] = {
     "penpath gui photo.jpg": "opens a window",
+    "penpath suggest photo.jpg": "downloads both background-removal models (355 MB)",
     "penpath evaluate photo.jpg photo_plot.svg --json | jq {likeness, masked_likeness}": (
         "jq is an external tool"
     ),
@@ -487,5 +488,6 @@ class TestReadmeCommandParsing:
             "background-subject people",
             "upscale",
             "penpath gui",  # opens a window
+            "penpath suggest",  # uses the cutout models; CLI.md's --no-models example runs
         )
         assert all(any(word in key for word in words) for key in _SKIPPED)

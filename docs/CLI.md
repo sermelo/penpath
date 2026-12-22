@@ -1117,6 +1117,70 @@ penpath preview card.gcode -o red.png --layer stabilo_88_red
 
 ---
 
+### `penpath suggest` — Five ways to draw a photo
+
+Measures a photo and prints five ready-to-run `penpath convert` commands, best
+first, each with a reason. With `--render` it also draws the five previews on
+one sheet, next to the photo.
+
+```bash
+penpath suggest PHOTO [OPTIONS]
+```
+
+#### Options
+
+| Option | Short | Default | Description |
+|--------|-------|---------|-------------|
+| `--render` | — | off | Also draw the previews on one sheet (about a minute). They are drawn at A5, so the lines are coarser than in the A4 commands |
+| `--output PATH` | `-o` | `<photo>_suggestions.png` | PNG of the sheet; implies `--render` |
+| `--json` | — | off | Print the measurements, notes and commands as JSON |
+| `--no-models` | — | off | Don't look for the subject: works without the `ml` extra, with more general suggestions |
+| `--no-download` | — | off | Don't download missing models; go on without them |
+
+#### How it chooses
+
+It measures how much of the photo is subject and how busy and dark the rest is,
+skin, edges and straight lines, tones, colour, grain and size. From that it
+takes the photo for one of five kinds, each with its own list of styles:
+
+| Kind | Taken when | First suggestion |
+|------|------------|------------------|
+| person | the people model finds someone, and there is skin | `pen_and_ink` with light faces |
+| subject | one clear subject that isn't surely a person | `flow_hatch`, faint background |
+| building | many straight lines, mostly level and vertical, or no subject | `regions` |
+| graphic | a few flat colours, like a logo | `contour` |
+| scene | anything else | `regions`, or `flow_hatch` when the subject was not looked for |
+
+A style appears at most twice. For a person or a subject, most commands remove or
+fade the background unless it is calm and nearly white. All of them add noise removal, enlarging, lighter shadows or stretched tones only
+when the photo needs them, and a note says so.
+
+The order comes from written rules, not from a likeness score, which would
+prefer dense drawings over better-looking ones. **Judge the sheet by eye.** The
+kind can be wrong: people whose skin hardly shows count as "subject", and a grainy
+photo is measured without looking for a subject.
+
+Finding the subject uses both models of [`penpath cutout`](#penpath-cutout--remove-a-photos-background)
+(about 355 MB, downloaded once, `ml` extra). Without them it still works and the
+first note says what is missing.
+
+#### Output
+
+The commands go to stdout, with `#` in front of everything else, so the output can
+be saved as a script. Progress and the sheet's path go to stderr. An unreadable
+photo is exit 1.
+
+#### Examples
+
+```bash
+penpath suggest photo.jpg
+penpath suggest photo.jpg --no-models --json
+```
+
+From Python: `penpath.core.suggest.suggest(path)`, `render_suggestions(advice, path)`.
+
+---
+
 ### `penpath compare` — Compare PFM styles on one contact sheet
 
 Draw every registered PFM and preset on one labelled-tile contact sheet so you

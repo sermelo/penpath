@@ -15,6 +15,7 @@ from penpath.cli.commands.gui import gui_cmd
 from penpath.cli.commands.info import info_group
 from penpath.cli.commands.preview import preview_cmd
 from penpath.cli.commands.session import session_group
+from penpath.cli.commands.suggest import suggest_cmd
 from penpath.cli.commands.text import text_cmd
 from penpath.cli.commands.upscale import upscale_cmd
 
@@ -44,6 +45,7 @@ main.add_command(gui_cmd)
 main.add_command(info_group)
 main.add_command(preview_cmd)
 main.add_command(session_group)
+main.add_command(suggest_cmd)
 main.add_command(text_cmd)
 
 
