@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QColor, QWheelEvent
+from PySide6.QtWidgets import QMenu
 from pytestqt.qtbot import QtBot
 
 from penpath.core.convert import draw_project
@@ -15,6 +16,7 @@ from penpath.core.resolve import build_project
 from penpath.core.session import SessionError, create_session, load_session, save_session
 from penpath.gui.app import open_path
 from penpath.gui.canvas import MAX_ZOOM, PreviewCanvas
+from penpath.gui.help_panel import WordsDialog
 from penpath.gui.main_window import MainWindow
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "reference"
@@ -61,7 +63,13 @@ def test_the_window_starts_with_its_docks_and_menus(window: MainWindow) -> None:
     }
     assert docks == {"History", "Inspector", "Options"}
     menus = [a.text() for a in window.menuBar().actions()]
-    assert menus == ["&File", "&Edit", "&View"]
+    assert menus == ["&File", "&Edit", "&View", "&Help"]
+    help_menu = window.menuBar().actions()[-1].menu()
+    assert isinstance(help_menu, QMenu)
+    help_menu.actions()[0].trigger()
+    (words,) = window.findChildren(WordsDialog)
+    assert words.isVisible()
+    words.close()
     file_actions = [a.text() for a in window.menuBar().actions()[0].menu().actions() if a.text()]
     assert file_actions[:3] == ["&Open photo...", "Open &session...", "Open &drawing..."]
     assert window.canvas.image_size() == (0, 0)

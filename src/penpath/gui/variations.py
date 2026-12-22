@@ -166,7 +166,9 @@ class AxisRow(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACING_SM)
         self.label = QLabel(spec.label)
-        self.label.setToolTip(f"{spec.key}\n{spec.help}".strip())
+        self.label.setToolTip(
+            f"{spec.help}\n{spec.details}\n\nIn project files: {spec.key}".strip()
+        )
         self.label.setMinimumWidth(120)
         self.mode_box = QComboBox()
         for mode in modes_for(spec):

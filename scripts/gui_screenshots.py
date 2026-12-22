@@ -2,8 +2,8 @@
 
 Runs the GUI offscreen on the public-domain owl photo (docs/images/sources),
 builds a small session (a flow_hatch step and a group of three spacings), and
-saves PNGs of the main window, a text being placed, a frame, the style gallery, the variations dialog, the
-compare view and the export dialog into docs/images/gui/.
+saves PNGs of the main window, a setting's help, a text being placed, a frame,
+the style gallery, the variations dialog, the compare view and the export dialog into docs/images/gui/.
 
 Needs the ``gui`` and ``vpype`` extras. Run from the repository root::
 
@@ -107,6 +107,11 @@ def main() -> int:
     window.set_theme("dark")
     shot(window, "main_window_dark")
     window.set_theme("light")
+
+    window.inspector.tabs.setCurrentIndex(window.inspector.TABS.index("Style"))
+    window.inspector.forms["style"].rows[SPACING].help.setChecked(True)
+    shot(window, "help")
+    window.inspector.forms["style"].rows[SPACING].help.setChecked(False)
 
     window.inspector.tabs.setCurrentIndex(window.inspector.TABS.index("Text"))
     window.inspector.text_list.add()

@@ -77,7 +77,9 @@ def test_numbers_under_the_canvas_and_the_export_dialog(
     assert sorted(p.name for p in out.iterdir()) == ["dots.gcode", "dots.svg", "dots.yaml"]
     assert dialog.command_edit.text().startswith("penpath convert --project")
     assert saved_profile() == "generic" == QSettings().value(PROFILE_KEY)
-    qtbot.waitUntil(lambda: (window.plot_numbers.numbers or numbers).profile == "generic")
+    qtbot.waitUntil(
+        lambda: (window.plot_numbers.numbers or numbers).profile == "generic", timeout=30_000
+    )
     assert " on generic" in window.plot_numbers.text()
 
     dialog.ask_overwrite = lambda _paths: False

@@ -131,6 +131,16 @@ page size and margin, texts. A changed field turns blue and gets a reset
 button, and its tab gets a dot. Rarely used settings are folded under
 *Advanced*. The search box shows only the matching settings in every tab.
 
+**Not sure what a setting does?** Click the **?** beside it, or press F1 in its
+field. An explanation opens below: what the setting changes, when to raise or
+lower it, and what it costs. It stays open while you try values; click the **?**
+again to close it. Hovering shows the short version. The last line is the
+setting's name in project files, which the search box also finds. *Help > Words
+used here* explains the app's own words, such as style, draft, seed and
+variation.
+
+![The explanation of a setting, opened below it](images/gui/help.png)
+
 **Texts** can be placed by hand. While the *Text* tab is open, every text
 shows on the drawing in a dashed box:
 
@@ -312,6 +322,7 @@ On macOS, Ctrl is ⌘ (Command).
 | Ctrl+1 | Actual size (100 %) |
 | Ctrl+G | Style gallery |
 | Ctrl+K | Compare |
+| F1 | Explain the setting you are in (again: close) |
 
 Save as, Quit, Zoom in and Zoom out use each OS's standard keys. The table
 shows the Linux and macOS ones; on Windows, Save as and Quit have none (use the
