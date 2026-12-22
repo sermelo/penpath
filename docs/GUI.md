@@ -15,6 +15,32 @@ reproduced from the command line: an exported project file runs with
 
 ## Install and start
 
+### Download the app
+
+From version 0.5.0 the [Releases page](https://github.com/sermelo/penpath/releases)
+has penpath as an app that needs no Python. It brings everything, except the
+small models behind *Cut out*, *Erase* and *Upscale*, which are downloaded the
+first time a step needs one.
+
+The apps are **not signed** (that costs money every year), so the system warns
+the first time you open one. Only continue with a file from the page above;
+`SHA256SUMS.txt` there lists each file's checksum.
+
+| OS | File | First start |
+|---|---|---|
+| Windows (64-bit) | `penpath-...-windows-x64-setup.exe` | "Windows protected your PC": *More info*, then *Run anyway*. It installs for your user only, no administrator needed, with a Start menu entry. |
+| macOS (Apple silicon) | `penpath-...-macos-arm64.dmg` | Open it and drag penpath to *Applications*. Open penpath once; when macOS refuses, go to *System Settings > Privacy & Security*, scroll down and choose *Open Anyway*. |
+| Linux (64-bit, Ubuntu 22.04 or as new) | `penpath-...-linux-x86_64.AppImage` | Make it executable (`chmod +x penpath-*.AppImage`) and double-click it. If it complains about FUSE, start it with `--appimage-extract-and-run`. |
+
+On an Intel Mac or an ARM Linux computer, use pip (below).
+
+To update, download the new version and install it over the old one. The app is
+also the command line: `penpath-cli.exe` in the installation folder on Windows,
+`penpath.app/Contents/MacOS/penpath` on macOS, and the AppImage itself on Linux
+take the same commands as `penpath` in the [CLI guide](CLI.md).
+
+### With pip
+
 The GUI is an optional extra. Like penpath itself it needs Python 3.11 to
 3.13 (3.14 waits for vpype).
 
@@ -367,10 +393,10 @@ in the [README](../README.md#installation).
 - **No sending to the plotter over the network or USB** ([#330](https://github.com/sermelo/penpath/issues/330)).
 - **macOS menu bar says "Python"** when penpath is installed with pip: macOS
   takes the application menu's name from the app bundle, which is the Python
-  program here. The Dock and the windows show penpath's icon. The downloadable
-  app ([#354](https://github.com/sermelo/penpath/issues/354)) will say penpath.
-- **No installers**: install with pip for now. Downloadable apps are planned
-  ([#354](https://github.com/sermelo/penpath/issues/354)).
+  program here. The Dock and the windows show penpath's icon. The
+  [downloaded app](#download-the-app) says penpath.
+- **The downloadable apps are not signed**, so Windows and macOS warn before
+  the first start ([how to open them](#download-the-app)).
 
 ## Screenshots
 
