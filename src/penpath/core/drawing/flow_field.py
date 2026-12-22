@@ -24,14 +24,20 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
 from skimage.filters import gaussian
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 _EPS = 1e-9
 _FILL_TAKEOVER = 0.1
 """Filled-direction confidence from which the default angle no longer mixes in."""
+_SEED_BLOCK = 256
+"""Fallback seeds looked up at once."""
 
 
 def _blur(values: NDArray[np.float64], sigma: float) -> NDArray[np.float64]:
@@ -237,45 +243,57 @@ class _Occupancy:
     Each accepted line is stamped with discs whose radius is the local
     distance limit, so a query is a single array lookup. The raster is finer
     than the working image (``scale`` cells per pixel) so the limit stays
-    accurate for pen-width spacings.
+    accurate for pen-width spacings. ``max_radius_px`` is the largest radius
+    that will be stamped: the raster has that much room around it, so discs
+    never need clipping.
     """
 
-    def __init__(self, shape: tuple[int, int], scale: float) -> None:
+    def __init__(self, shape: tuple[int, int], scale: float, max_radius_px: float) -> None:
         self.scale = scale
-        self.grid = np.zeros(
-            (math.ceil(shape[0] * scale) + 1, math.ceil(shape[1] * scale) + 1), dtype=bool
-        )
-        self._discs: dict[int, NDArray[np.bool_]] = {}
+        self.rows = math.ceil(shape[0] * scale) + 1
+        self.cols = math.ceil(shape[1] * scale) + 1
+        self._pad = max(0, int(max_radius_px * scale)) + 1
+        padded = np.zeros((self.rows + 2 * self._pad, self.cols + 2 * self._pad), dtype=bool)
+        self._stride = padded.shape[1]
+        self._flat = padded.reshape(-1)
+        self._cells = memoryview(self._flat)  # reads faster than numpy
+        self._discs: dict[int, NDArray[np.int64]] = {}
 
-    def _disc(self, radius: int) -> NDArray[np.bool_]:
+    def _disc(self, radius: int) -> NDArray[np.int64]:
+        """Flat-index offsets of the cells within ``radius`` cells of a centre."""
         disc = self._discs.get(radius)
         if disc is None:
             yy, xx = np.mgrid[-radius : radius + 1, -radius : radius + 1]
-            disc = (xx * xx + yy * yy) <= radius * radius
+            inside = (xx * xx + yy * yy) <= radius * radius
+            disc = np.asarray(yy[inside] * self._stride + xx[inside], dtype=np.int64)
             self._discs[radius] = disc
         return disc
 
     def taken(self, x: float, y: float) -> bool:
         row = int(y * self.scale + 0.5)
         col = int(x * self.scale + 0.5)
-        rows, cols = self.grid.shape
-        if row < 0 or col < 0 or row >= rows or col >= cols:
+        if row < 0 or col < 0 or row >= self.rows or col >= self.cols:
             return True
-        return bool(self.grid[row, col])
+        return bool(self._cells[(row + self._pad) * self._stride + col + self._pad])
 
-    def stamp(self, x: float, y: float, radius_px: float) -> None:
-        radius = max(0, int(radius_px * self.scale))
-        disc = self._disc(radius)
-        row = int(y * self.scale + 0.5)
-        col = int(x * self.scale + 0.5)
-        rows, cols = self.grid.shape
-        r0, r1 = row - radius, row + radius + 1
-        c0, c1 = col - radius, col + radius + 1
-        cr0, cc0 = max(0, r0), max(0, c0)
-        cr1, cc1 = min(rows, r1), min(cols, c1)
-        if cr0 >= cr1 or cc0 >= cc1:
-            return
-        self.grid[cr0:cr1, cc0:cc1] |= disc[cr0 - r0 : cr1 - r0, cc0 - c0 : cc1 - c0]
+    def _index(self, x: NDArray[np.float64], y: NDArray[np.float64]) -> NDArray[np.int64]:
+        rows = (y * self.scale + 0.5).astype(np.int64)
+        cols = (x * self.scale + 0.5).astype(np.int64)
+        return (rows + self._pad) * self._stride + cols + self._pad
+
+    def taken_many(self, x: NDArray[np.float64], y: NDArray[np.float64]) -> NDArray[np.bool_]:
+        """:meth:`taken` for many points, all inside the image."""
+        return self._flat[self._index(x, y)]
+
+    def stamp(
+        self, x: NDArray[np.float64], y: NDArray[np.float64], radius_px: NDArray[np.float64]
+    ) -> None:
+        """Mark a disc round every point (inside the image) of a line."""
+        centres = self._index(x, y)
+        radii = (radius_px * self.scale).astype(np.int64)
+        for radius in np.unique(radii).tolist():
+            cells = centres[radii == radius][:, None] + self._disc(radius)[None, :]
+            self._flat[cells.reshape(-1)] = True
 
 
 @dataclass(frozen=True)
@@ -358,8 +376,13 @@ def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split whe
     doubled_c = np.cos(2.0 * field.angle)
     doubled_s = np.sin(2.0 * field.angle)
     sep = np.where(active, spacing_px, 0.0)
-    test_grid = _Occupancy((height, width), settings.occupancy_scale)
-    seed_grid = _Occupancy((height, width), settings.occupancy_scale)
+    # Single values are read from memoryviews: same numbers, a fraction of the
+    # time of indexing the arrays.
+    cos_at, sin_at, sep_at = memoryview(doubled_c), memoryview(doubled_s), memoryview(sep)
+    widest = float(sep.max())
+    scale = settings.occupancy_scale
+    test_grid = _Occupancy((height, width), scale, settings.test_ratio * widest)
+    seed_grid = _Occupancy((height, width), scale, widest)
     max_x, max_y = float(width - 1), float(height - 1)
     max_steps = (
         int(settings.max_length_px / step) if settings.max_length_px > 0.0 else 4 * (height + width)
@@ -367,7 +390,7 @@ def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split whe
     cos_turn = math.cos(settings.max_turn)
 
     def spacing_at(x: float, y: float) -> float:
-        return float(sep[int(y + 0.5), int(x + 0.5)])
+        return float(sep_at[int(y + 0.5), int(x + 0.5)])
 
     def direction(x: float, y: float, ref_x: float, ref_y: float) -> tuple[float, float]:
         x0, y0 = int(x), int(y)
@@ -376,16 +399,16 @@ def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split whe
         w00, w10 = (1.0 - fx) * (1.0 - fy), fx * (1.0 - fy)
         w01, w11 = (1.0 - fx) * fy, fx * fy
         c = (
-            w00 * doubled_c[y0, x0]
-            + w10 * doubled_c[y0, x1]
-            + w01 * doubled_c[y1, x0]
-            + w11 * doubled_c[y1, x1]
+            w00 * cos_at[y0, x0]
+            + w10 * cos_at[y0, x1]
+            + w01 * cos_at[y1, x0]
+            + w11 * cos_at[y1, x1]
         )
         s = (
-            w00 * doubled_s[y0, x0]
-            + w10 * doubled_s[y0, x1]
-            + w01 * doubled_s[y1, x0]
-            + w11 * doubled_s[y1, x1]
+            w00 * sin_at[y0, x0]
+            + w10 * sin_at[y0, x1]
+            + w01 * sin_at[y1, x0]
+            + w11 * sin_at[y1, x1]
         )
         theta = 0.5 * math.atan2(s, c)
         dx, dy = math.cos(theta), math.sin(theta)
@@ -420,7 +443,7 @@ def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split whe
             cell = (int(nx // max(limit, 1.0)), int(ny // max(limit, 1.0)))
             lag = len(points) - int(2.0 * limit / step) - 2
             hit = False
-            for cx in (cell[0] - 1, cell[0], cell[0] + 1):
+            for cx in (cell[0] - 1, cell[0], cell[0] + 1) if lag > 0 else ():
                 for cy in (cell[1] - 1, cell[1], cell[1] + 1):
                     for index in own.get((cx, cy), ()):
                         if index < lag:
@@ -457,10 +480,22 @@ def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split whe
         return line
 
     def accept(line: NDArray[np.float64]) -> None:
-        for x, y in line:
-            local = spacing_at(float(x), float(y))
-            test_grid.stamp(float(x), float(y), settings.test_ratio * local)
-            seed_grid.stamp(float(x), float(y), 0.98 * local)
+        x, y = line[:, 0], line[:, 1]
+        local = sep[(y + 0.5).astype(np.int64), (x + 0.5).astype(np.int64)]
+        test_grid.stamp(x, y, settings.test_ratio * local)
+        seed_grid.stamp(x, y, 0.98 * local)
+
+    def free_seeds(order: NDArray[np.int64]) -> Iterator[tuple[float, float]]:
+        """Yield fallback seeds in order, leaving out blocks of places already taken.
+
+        Places are only ever added to the grids, so one that is taken when its
+        block is looked up would be refused by ``trace`` later too.
+        """
+        for start in range(0, len(order), _SEED_BLOCK):
+            rows, cols = np.divmod(order[start : start + _SEED_BLOCK], width)
+            x, y = cols.astype(np.float64), rows.astype(np.float64)
+            free = ~(seed_grid.taken_many(x, y) | test_grid.taken_many(x, y))
+            yield from zip(x[free].tolist(), y[free].tolist(), strict=True)
 
     if seed_order is None:
         flat = np.flatnonzero(active.ravel())
@@ -468,16 +503,15 @@ def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split whe
 
     lines: list[NDArray[np.float64]] = []
     queue: list[tuple[float, float]] = []
-    fallback = iter(seed_order.tolist())
+    fallback = free_seeds(np.asarray(seed_order, dtype=np.int64))
     while True:
         line = None
         while queue and line is None:
             sx, sy = queue.pop()
             line = trace(sx, sy)
         if line is None:
-            for flat_index in fallback:
-                sy, sx = divmod(int(flat_index), width)
-                line = trace(float(sx), float(sy))
+            for sx, sy in fallback:
+                line = trace(sx, sy)
                 if line is not None:
                     break
         if line is None:

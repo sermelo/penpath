@@ -349,6 +349,33 @@ _CALIBRATED_SETTINGS = (
 )
 """Algorithms whose regular structure is thinned by calibration, not by stroke removal."""
 
+_CALIBRATIONS: dict[tuple[str, ...], float] = {}
+"""Darkness scales already found by :func:`_draw_capped`, by calibration key."""
+_MAX_CALIBRATIONS = 512
+
+
+def _calibration_key(
+    draw: Callable[..., list[LineString]],
+    settings: BaseModel,
+    style: object,
+    outline_method: str,
+) -> tuple[str, ...]:
+    """Name what a calibration patch depends on besides scale, pen width and cap.
+
+    A hatch direction and its opposite are the same direction, so Flow Hatch
+    angles count modulo 180 degrees: twelve palette pens 30 degrees apart need
+    six calibrations.
+    """
+    if isinstance(settings, FlowHatchSettings):
+        settings = settings.model_copy(update={"default_angle": settings.default_angle % 180.0})
+    return (
+        f"{draw.__module__}.{draw.__qualname__}",
+        type(settings).__name__,
+        repr(settings),
+        repr(style),
+        outline_method,
+    )
+
 
 def _draw_with(
     image: Image.Image,
@@ -375,12 +402,16 @@ def _draw_capped(
     calibrate: bool,
     feedback_passes: int = 0,
     draw_at: Callable[[float], Callable[[Image.Image], list[LineString]]] | None = None,
+    calibration_key: tuple[str, ...] | None = None,
 ) -> list[LineString]:
     """Draw ``image`` so black covers at most ``max_coverage`` of the paper.
 
     ``draw_at(pixels_per_mm)`` gives ``draw`` bound to another scale; with it
     a tiny picture on large paper is calibrated at a raised scale
     (:func:`penpath.core.coverage.calibration_pixels_per_mm`, #401).
+
+    ``calibration_key`` names everything ``draw`` is bound to. The calibration
+    draws a plain patch, never the image, so equal keys share one result.
 
     With ``feedback_passes`` the image is first corrected so the real ink
     follows its tone (:func:`penpath.core.coverage.tone_feedback`), after the
@@ -399,10 +430,24 @@ def _draw_capped(
             image = tone_feedback(image, draw, pixels_per_mm, pen_width_mm, feedback_passes)
         return draw(image)
     original = image
-    if calibrate:
+    # A blank picture (a palette pen with nothing to draw) stays blank at any
+    # scale, so there is nothing to calibrate.
+    if calibrate and np.asarray(image.convert("L")).min() < 255:
         scale_ppm = calibration_pixels_per_mm(pixels_per_mm) if draw_at else pixels_per_mm
         patch_draw = draw_at(scale_ppm) if draw_at and scale_ppm != pixels_per_mm else draw
-        scale = calibrate_darkness_scale(patch_draw, max_coverage, scale_ppm, pen_width_mm)
+        key = calibration_key and (
+            *calibration_key,
+            repr((max_coverage, scale_ppm, pen_width_mm)),
+        )
+        known = _CALIBRATIONS.get(key) if key else None
+        if known is None:
+            scale = calibrate_darkness_scale(patch_draw, max_coverage, scale_ppm, pen_width_mm)
+            if key:
+                if len(_CALIBRATIONS) >= _MAX_CALIBRATIONS:
+                    _CALIBRATIONS.clear()
+                _CALIBRATIONS[key] = scale
+        else:
+            scale = known
         if scale < 1.0:
             image = scale_darkness(image, scale)
     if feedback_passes > 0:
@@ -975,6 +1020,9 @@ def _draw_pen(
         isinstance(pen_settings, _CALIBRATED_SETTINGS),
         project.image.tone_feedback,
         draw_at if "pixels_per_mm" in pfm_kwargs else None,  # styles told the scale
+        _calibration_key(plan.draw, pen_settings, project.style, project.image.outline_method)
+        if isinstance(pen_settings, _CALIBRATED_SETTINGS)
+        else None,
     )
 
 
