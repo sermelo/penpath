@@ -512,11 +512,16 @@ If `penpath` itself is not on `PATH`, run `py -m penpath` (or activate the
 environment where you installed it).
 
 On **macOS**, install Python 3.11 to 3.13 (for example Python 3.13 from
-python.org) and run the `python3 -m pip install` commands above. The `ml`
-extra uses onnxruntime, which publishes macOS wheels for Apple silicon
-(`arm64`) only: on an Intel Mac install penpath without `ml` (drawing
-works; `cutout`, `erase`, `upscale`, `depth` and the depth-based
-filters are unavailable).
+python.org) and run the `python3 -m pip install` commands above. On an Intel
+Mac pip picks onnxruntime 1.23.2 for `ml`, the last version with Intel wheels.
+
+Processors:
+
+| | Status |
+|---|---|
+| Linux, Windows and macOS on x86-64 or 64-bit ARM (Apple silicon, Raspberry Pi 4/5 with the 64-bit OS, Snapdragon laptops) | Tested by CI, with the `ml` and `gui` extras. Intel Macs are tested after each merge, not on pull requests. |
+| 32-bit ARM (armv7: 32-bit Raspberry Pi OS, older Pis) | May work, not tested. Few packages have ready-made wheels, so pip may compile them, which is slow. No `ml`: onnxruntime has no 32-bit ARM version. |
+| RISC-V, ppc64le, s390x, 32-bit x86 | Not supported. |
 
 - vpype, which merges, simplifies and sorts the lines for a shorter plot, is
   installed with penpath since 0.4.0. The old `penpath[vpype]` still works.
