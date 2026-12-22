@@ -139,9 +139,9 @@ def test_choosing_a_language(qtbot: QtBot) -> None:
             app.removeTranslator(translator)
 
 
-def test_system_language_is_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = QApplication.instance()
-    assert isinstance(app, QApplication)
+def test_system_language_is_the_default(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(QLocale, "system", lambda: QLocale("de_DE"))
-    assert set_language(app) == []
+    assert set_language(qapp) == []
     assert language.current() == "en"
