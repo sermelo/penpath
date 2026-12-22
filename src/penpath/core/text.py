@@ -178,19 +178,42 @@ def _bounds(strokes: Sequence[LineString]) -> tuple[float, float, float, float] 
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def place_text(
+def text_anchor_mm(
+    item: TextItem,
+    paper: Paper,
+    drawing_bounds_mm: tuple[float, float, float, float] | None = None,
+) -> tuple[float, float]:
+    """Return the page point ``(x_mm, y_mm)`` a text item is anchored at.
+
+    ``item.position`` when it is set; else the matching point of the page's
+    drawable rectangle, or of ``drawing_bounds_mm`` when ``item.relative_to ==
+    "drawing"`` (falling back to the drawable rectangle without bounds).
+    """
+    if item.position is not None:
+        return item.position
+    if item.relative_to == "drawing" and drawing_bounds_mm is not None:
+        x0, y0, x1, y1 = drawing_bounds_mm
+    else:
+        x0, y0 = paper.drawable_origin_mm
+        x1, y1 = x0 + paper.drawable_width_mm, y0 + paper.drawable_height_mm
+    inset = item.inset_mm
+    x0, y0, x1, y1 = x0 + inset, y0 + inset, x1 - inset, y1 - inset
+    if x1 < x0:
+        x0 = x1 = (x0 + x1) / 2.0
+    if y1 < y0:
+        y0 = y1 = (y0 + y1) / 2.0
+    horizontal, vertical = parse_anchor(item.at)
+    ax = {"left": x0, "center": (x0 + x1) / 2.0, "right": x1}[horizontal]
+    ay = {"top": y0, "middle": (y0 + y1) / 2.0, "bottom": y1}[vertical]
+    return ax, ay
+
+
+def layout_text(
     item: TextItem,
     paper: Paper,
     drawing_bounds_mm: tuple[float, float, float, float] | None = None,
 ) -> list[LineString]:
-    """Place one text item on the paper and clip it to the drawable area.
-
-    The anchor point is the matching point of the page's drawable rectangle, or
-    of ``drawing_bounds_mm`` when ``item.relative_to == "drawing"`` (falling
-    back to the drawable rectangle if no drawing bounds are given). An explicit
-    ``item.position`` overrides that rectangle and is used as the anchor point
-    itself.
-    """
+    """Place one text item at its anchor, without clipping it to the drawable area."""
     local = text_strokes(
         item.text,
         font=item.font,
@@ -201,23 +224,7 @@ def place_text(
     bounds = _bounds(local)
     if bounds is None:
         return []
-    if item.position is not None:
-        ax, ay = item.position
-    else:
-        if item.relative_to == "drawing" and drawing_bounds_mm is not None:
-            x0, y0, x1, y1 = drawing_bounds_mm
-        else:
-            x0, y0 = paper.drawable_origin_mm
-            x1, y1 = x0 + paper.drawable_width_mm, y0 + paper.drawable_height_mm
-        inset = item.inset_mm
-        x0, y0, x1, y1 = x0 + inset, y0 + inset, x1 - inset, y1 - inset
-        if x1 < x0:
-            x0 = x1 = (x0 + x1) / 2.0
-        if y1 < y0:
-            y0 = y1 = (y0 + y1) / 2.0
-        horizontal, vertical = parse_anchor(item.at)
-        ax = {"left": x0, "center": (x0 + x1) / 2.0, "right": x1}[horizontal]
-        ay = {"top": y0, "middle": (y0 + y1) / 2.0, "bottom": y1}[vertical]
+    ax, ay = text_anchor_mm(item, paper, drawing_bounds_mm)
     min_x, min_y, max_x, max_y = bounds
     horizontal, vertical = parse_anchor(item.at)
     dx = ax - {"left": min_x, "center": (min_x + max_x) / 2.0, "right": max_x}[horizontal]
@@ -233,10 +240,21 @@ def place_text(
         group_height = (count - 1) * step + height
         group_top = ay - group_height / 2.0
         dy = group_top + index * step - min_y
-    placed = _transform(local, dx, dy)
+    return _transform(local, dx, dy)
+
+
+def place_text(
+    item: TextItem,
+    paper: Paper,
+    drawing_bounds_mm: tuple[float, float, float, float] | None = None,
+) -> list[LineString]:
+    """Place one text item on the paper and clip it to the drawable area.
+
+    The anchor point is :func:`text_anchor_mm`'s.
+    """
     origin_x, origin_y = paper.drawable_origin_mm
     return clip_to_rect(
-        placed,
+        layout_text(item, paper, drawing_bounds_mm),
         origin_x,
         origin_y,
         origin_x + paper.drawable_width_mm,
@@ -310,9 +328,11 @@ __all__ = [
     "PlacedText",
     "clip_to_rect",
     "font_names",
+    "layout_text",
     "layout_text_items",
     "parse_anchor",
     "place_text",
+    "text_anchor_mm",
     "text_overlaps_ink",
     "text_strokes",
 ]

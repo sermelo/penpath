@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- GUI text placement (#331): while the Inspector's Text tab is open, each text shows on the drawing in a box to drag, resize and turn (Shift: 15° steps; arrow keys: 1 mm, 10 mm with Shift). The result is written to the text's `position`, `size_mm` and `rotation_deg`, so the project file and the CLI draw the same. The font drop-down shows a sample of each font. Headless: `text_anchor_mm` and `layout_text` in `penpath.core.text`, `Drawing.ink_box_mm()`.
+
 ## [0.4.0] - 2026-12-21
 
 A desktop app. `penpath gui` (the new `gui` extra) turns a photo into a drawing step by step. Every change is a step in a history tree you can go back to, styles are tried as drafts in a gallery, and variations of any setting are drawn side by side and compared by ink and plot time. The result exports as SVG, G-code or a project file that `penpath convert --project` draws byte for byte the same. Sessions are folders that save themselves and survive crashes, and `penpath session` drives them from the terminal. The GUI is a preview: CI checks it on Linux, Windows and macOS installed from the wheel, and nightly on the real window systems of Windows and macOS, but the hands-on check on a real Windows PC and a real Mac is still to do (#353). Also: Windows and macOS support, and much more testing (visual diff of every style on each PR, G-code safety checks, property-based and mutation tests). **Python 3.11 to 3.13 only** for now: vpype does not allow 3.14 yet, and pip on 3.14 installs penpath 0.3.0.

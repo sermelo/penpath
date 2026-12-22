@@ -131,6 +131,19 @@ page size and margin, texts. A changed field turns blue and gets a reset
 button, and its tab gets a dot. Rarely used settings are folded under
 *Advanced*. The search box shows only the matching settings in every tab.
 
+**Texts** can be placed by hand. While the *Text* tab is open, every text
+shows on the drawing in a dashed box:
+
+- Drag the text to move it. The arrow keys move the selected one by 1 mm, or
+  10 mm with Shift.
+- Drag the square handle to change the size.
+- Drag the round handle to turn it. Hold Shift to stop every 15°.
+
+![A text in a script font being placed on the owl drawing](images/gui/text.png)
+
+This only changes the text's position, size and rotation settings, so
+`penpath convert --project` draws the same.
+
 Edits are a **draft**. After a short pause a low-resolution preview is drawn.
 **Apply** (Ctrl+Return) records all the changes as one new step, and
 **Discard** drops them. If you leave the step with a draft open, the window
@@ -313,10 +326,9 @@ in the [README](../README.md#installation).
 
 ## Not in this version
 
-- **No editing strokes by hand.** Text, frames and placement are settings, so
-  they survive replays. Placing text by dragging it on the drawing is planned
-  ([#331](https://github.com/sermelo/penpath/issues/331)), and so are
-  decorative frames ([#332](https://github.com/sermelo/penpath/issues/332)).
+- **No editing strokes by hand.** Texts are settings, so they survive replays.
+  Decorative frames are planned
+  ([#332](https://github.com/sermelo/penpath/issues/332)).
 - **No sending to the plotter** ([#330](https://github.com/sermelo/penpath/issues/330)).
 - **macOS menu bar says "Python"** when penpath is installed with pip: macOS
   takes the application menu's name from the app bundle, which is the Python

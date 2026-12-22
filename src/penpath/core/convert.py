@@ -324,6 +324,10 @@ class Drawing:
         report.finish()
         return output_path
 
+    def ink_box_mm(self) -> tuple[float, float, float, float] | None:
+        """Box round the picture's strokes (not the texts) in paper millimetres."""
+        return _drawing_bounds_mm(self.strokes_by_pen, self)
+
     def _aligned_text(self) -> list[list[LineString]]:
         """Text strokes in paper millimetres, one list per pen."""
         if not self.text_strokes_by_pen:
@@ -1494,7 +1498,7 @@ def _draw_project(
 
 
 def _drawing_bounds_mm(
-    strokes_by_pen: list[list[LineString]], setup: _ImageSetup
+    strokes_by_pen: list[list[LineString]], setup: _ImageSetup | Drawing
 ) -> tuple[float, float, float, float] | None:
     """Ink bounding box in paper millimetres, or None when there is no ink."""
     placement = setup.image_placement

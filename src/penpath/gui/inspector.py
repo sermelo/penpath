@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping, Sequence
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
 import yaml
 from pydantic import ValidationError
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -42,6 +43,7 @@ from penpath.core.drawing.registry import get_pfm, list_pfms
 from penpath.core.image.pipeline import list_filters
 from penpath.core.models import ImageRef, Paper, Pen, Project, TextItem
 from penpath.core.session import PFM_KEY, Node, VariantError, with_values
+from penpath.core.text import text_strokes
 from penpath.gui.fields import (
     FieldSpec,
     get_key,
@@ -50,7 +52,7 @@ from penpath.gui.fields import (
     step_kind,
     style_spec,
 )
-from penpath.gui.form import ColourEditor, Form, set_error
+from penpath.gui.form import ChoiceEditor, ColourEditor, FieldEditor, Form, set_error
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
 from penpath.presets.palettes import get_palette, list_palettes
 from penpath.presets.papers import get_paper, list_papers
@@ -75,6 +77,8 @@ TEXT_BASIC = ("text", "font", "size_mm", "at")
 ANCHORS = tuple(
     f"{h},{v}" for v in ("top", "middle", "bottom") for h in ("left", "center", "right")
 )
+FONT_SAMPLE_PX = (52, 22)
+"""Size of a font's sample in the drop-down."""
 FONTS_DIR = Path(__file__).resolve().parent.parent / "presets" / "fonts"
 SINGLE_PEN = "single pen"
 PALETTE_KEY = "palette"
@@ -86,6 +90,27 @@ BACKGROUND_KEY = "image.background"
 def hershey_fonts() -> tuple[str, ...]:
     """Names of the bundled text fonts."""
     return tuple(sorted(p.name.removesuffix(".json.gz") for p in FONTS_DIR.glob("*.json.gz")))
+
+
+@cache
+def font_sample(font: str, colour: str) -> QIcon:
+    """Return a picture of ``Abc`` in a text font."""
+    width, height = FONT_SAMPLE_PX
+    strokes = text_strokes("Abc", font=font, size_mm=height * 0.95)
+    reach = max((abs(x) for line in strokes for x, _ in line.coords), default=1.0)
+    scale = min(1.0, (width / 2 - 1) / reach)
+    pixmap = QPixmap(width * 2, height * 2)  # twice the size, for HiDPI screens
+    pixmap.setDevicePixelRatio(2)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QPen(QColor(colour), 1))
+    for line in strokes:
+        painter.drawPolyline(
+            [QPointF(width / 2 + x * scale, height / 2 + y * scale) for x, y in line.coords]
+        )
+    painter.end()
+    return QIcon(pixmap)
 
 
 def _section(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -440,6 +465,7 @@ class TextList(QWidget):
             form = Form(text_specs(index), palette=self._palette)
             form.set_values({f"text.{index}.{k}": v for k, v in item.items()})
             form.edited.connect(self._edited)
+            self._show_fonts(form.rows[f"text.{index}.font"].editor)
             remove = QPushButton("Remove")
             remove.setProperty("class", "ghost")
             remove.setIcon(icon("delete", self._palette))
@@ -448,6 +474,14 @@ class TextList(QWidget):
             layout.addWidget(remove, 0, Qt.AlignmentFlag.AlignRight)
             self._holder_layout.addWidget(card)
             self.forms.append(form)
+
+    def _show_fonts(self, editor: FieldEditor) -> None:
+        """Put a sample of each font beside its name in the drop-down."""
+        if isinstance(editor, ChoiceEditor):
+            editor.combo.setIconSize(QSize(*FONT_SAMPLE_PX))
+            for row in range(editor.combo.count()):
+                name = str(editor.combo.itemData(row))
+                editor.combo.setItemIcon(row, font_sample(name, self._palette.on_surface))
 
     def add(self) -> None:
         """Add a text (bottom right, the default anchor)."""
@@ -459,6 +493,12 @@ class TextList(QWidget):
         """Remove a text."""
         del self.items[index]
         self.set_items(self.items)
+        self.changed.emit(copy.deepcopy(self.items))
+
+    def update_item(self, index: int, values: Mapping[str, object]) -> None:
+        """Change some settings of one text and show them in its form."""
+        self.items[index].update(values)
+        self.forms[index].set_values({f"text.{index}.{k}": v for k, v in values.items()})
         self.changed.emit(copy.deepcopy(self.items))
 
     def _edited(self, key: str, value: object) -> None:
@@ -487,6 +527,8 @@ class Inspector(QWidget):
     imageStepRequested(str, object)
         An image step button: its name (``upscale``, ``denoise``) and keyword
         arguments.
+    textsShown()
+        The texts to show on the drawing may have changed (:meth:`shown_texts`).
     editorRequested(str)
         An editor button: ``crop``, ``cutout`` or ``erase`` (the window opens it).
     """
@@ -496,6 +538,7 @@ class Inspector(QWidget):
     imageStepRequested = Signal(str, object)  # ruff: ignore[mixed-case-variable-in-class-scope]
     editorRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope]
     varyRequested = Signal(str)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
+    textsShown = Signal()  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
 
     TABS = ("Image", "Style", "Pens", "Page", "Text")
 
@@ -522,6 +565,7 @@ class Inspector(QWidget):
         self.search.textChanged.connect(self.apply_search)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
+        self.tabs.currentChanged.connect(lambda _index: self.textsShown.emit())
         self.empty = QLabel("Open a photo or a session to edit its steps.")
         self.empty.setProperty("class", "placeholder")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -581,6 +625,7 @@ class Inspector(QWidget):
         self.search.setEnabled(self.base is not None)
         self._build()
         self._update_footer()
+        self.textsShown.emit()
 
     def set_palette(self, palette: Palette) -> None:
         """Rebuild with a theme's icons (keeps the draft)."""
@@ -684,6 +729,7 @@ class Inspector(QWidget):
         else:
             self._show_values()
         self._update_footer()
+        self.textsShown.emit()
         self.timer.start()
 
     def _explain(self, error: VariantError) -> str:
@@ -967,6 +1013,16 @@ class Inspector(QWidget):
             self.tabs.setTabText(
                 index, f"{name} \u2022" if changed else name
             ) if index < self.tabs.count() else None
+
+    def shown_texts(self) -> list[dict[str, Any]]:
+        """Return the draft's texts while the Text tab is open (else none)."""
+        if self.base is None or self.tabs.currentIndex() != self.TABS.index("Text"):
+            return []
+        return copy.deepcopy(get_key(self._dump, "text", []) or [])  # type: ignore[arg-type]
+
+    def edit_text(self, index: int, values: Mapping[str, object]) -> None:
+        """Change one text's settings, as a drag on the drawing does."""
+        self.text_list.update_item(index, values)
 
     def apply_search(self, text: str) -> None:
         """Show only the fields matching the search, in every tab."""

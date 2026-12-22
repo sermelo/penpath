@@ -7,7 +7,7 @@ import json
 import shutil
 import tempfile
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Literal, TypeVar, cast
@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 from penpath import __version__
 from penpath.core.image.depth_model import ModelError, ModelFile
 from penpath.core.image.load import ImageLoadError
-from penpath.core.models import Project
+from penpath.core.models import Paper, Project
 from penpath.core.preview import PreviewError
 from penpath.core.resolve import build_project
 from penpath.core.session import (
@@ -71,6 +71,7 @@ from penpath.core.session.image_steps import (
     stale_on_path,
     store_rerun,
 )
+from penpath.core.session.jobs import drawing_from_bytes
 from penpath.core.session.recovery import (
     LOCK_FILE,
     crashed,
@@ -97,6 +98,7 @@ from penpath.gui.inspector import PALETTE_KEY, Inspector
 from penpath.gui.mask_editor import MaskEditor, Mode
 from penpath.gui.recovery import UpgradeReport, version_note
 from penpath.gui.tasks import BackgroundTask, TaskBar, TaskControl, download_question
+from penpath.gui.text_overlay import Bounds
 from penpath.gui.theme import LIGHT, THEMES, Palette, ThemeManager, ThemeName, icon
 from penpath.gui.tray import OptionsTray
 from penpath.gui.variations import VariationsDialog
@@ -216,6 +218,8 @@ class MainWindow(QMainWindow):
         self.inspector.imageStepRequested.connect(self._image_step_clicked)
         self.inspector.editorRequested.connect(self._editor_clicked)
         self.inspector.varyRequested.connect(lambda key: self.open_variations(keys=[key]))
+        self.inspector.textsShown.connect(self.show_texts)
+        self.canvas.texts.edited.connect(self.inspector.edit_text)
         self._draft: Node | None = None
         """The draft being previewed (not in the session)."""
         self._draft_job: int | None = None
@@ -622,6 +626,29 @@ class MainWindow(QMainWindow):
             return
         self._draft_job = self.queue.submit(node, draft=True)
         self.statusBar().showMessage("computing the draft preview...")
+
+    def show_texts(self) -> None:
+        """Show the Text tab's texts on the drawing, ready to drag."""
+        texts = self.inspector.shown_texts() if self.canvas.source is not None else []
+        node = self._draft or (self.inspector.base if texts else None)
+        project = node.project if node is not None else None
+        paper = (
+            project.paper if project is not None else Paper(name="a4", width_mm=210, height_mm=297)
+        )
+        self.canvas.texts.show_texts(texts, paper, self._ink_box(texts), self.canvas.px_per_mm)
+
+    def _ink_box(self, texts: Sequence[Mapping[str, object]]) -> Bounds | None:
+        """Return the shown drawing's ink box, if a text is placed relative to it."""
+        if all(text["relative_to"] == "page" for text in texts):
+            return None
+        node = self._draft or self.inspector.base
+        if node is None or self.queue is None:
+            return None
+        for draft in (True, False):
+            output = self.queue.result(node, draft=draft)
+            if output is not None and output.drawing is not None:
+                return drawing_from_bytes(output.drawing.read_bytes()).ink_box_mm()
+        return None
 
     def _drop_draft(self) -> None:
         """Forget the previewed draft and cancel its job."""
@@ -1315,6 +1342,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(str(error))
             return
         self._shown = (node_id, draft)
+        self.show_texts()
         self.plot_numbers.show_svg(svg, saved_profile(), draft=draft)
         self.statusBar().showMessage("draft" if draft else "", 2000)
         self._fill_layers()
