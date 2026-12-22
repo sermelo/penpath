@@ -1,0 +1,18 @@
+# Los textos de la aplicación en español (#428): el inglés que está en el código y su traducción.
+# Las palabras entre llaves, como {name}, se rellenan solas y no se traducen.
+# tests/gui/test_language.py comprueba que no falte ni sobre ninguno.
+
+"In project files: {key}": "En los archivos de proyecto: {key}"
+"On": "Activado"
+"Off": "Desactivado"
+"The same drawing with {low} and with {high}": "El mismo dibujo con {low} y con {high}"
+"What does this do? (F1)": "¿Qué hace esto? (F1)"
+"Help: {name}": "Ayuda: {name}"
+"Words used here": "Palabras que se usan aquí"
+"Filters change the photo before it is drawn, in the order of the list.": "Los filtros cambian la foto antes de dibujarla, en el orden de la lista."
+"Add one, then select it to read what it does.": "Añade uno y selecciónalo para leer lo que hace."
+"Values you can type, separated by commas:": "Valores que puedes escribir, separados por comas:"
+"values, for example strength=0.5 (see ?)": "valores, por ejemplo strength=0.5 (mira ?)"
+"&Language": "&Idioma"
+"Same as the computer": "El del ordenador"
+"Restart penpath to see it in {language}.": "Reinicia penpath para verlo en {language}."

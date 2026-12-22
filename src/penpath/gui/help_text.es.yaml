@@ -1,0 +1,1527 @@
+# La ayuda de la aplicación en español (#428). Los textos en inglés y las reglas están en
+# help_text.yaml; este archivo tiene las mismas entradas, siempre con "label" (el nombre que se ve).
+# En los filtros, los valores que se escriben (people, auto, none...) no se traducen.
+# tests/gui/test_language.py comprueba que no falte ni sobre ninguna.
+
+common:
+  seed:
+    label: Semilla
+    short: El número del que salen las decisiones al azar del dibujo.
+    more: >-
+      El mismo número da siempre el mismo dibujo. Tira el dado para ver otra versión con el
+      mismo aspecto y guarda el número de la que te guste.
+  busy:
+    label: Omitir líneas en pelo y hojas
+    short: Quita las líneas cortas de detalle donde se amontonan, como en el pelo, las plumas o las hojas.
+    more: >-
+      0 las conserva todas. Súbelo un poco, por ejemplo a 0.1, si la textura se convierte en una
+      maraña de marcas pequeñas.
+  min_length:
+    label: Línea más corta
+    short: Las líneas más cortas que esto no se dibujan, en milímetros.
+    more: >-
+      Súbelo para un dibujo más limpio y con menos levantadas del rotulador. Bájalo para
+      conservar los detalles pequeños.
+  silhouette:
+    label: Contornear el motivo
+    short: Dibuja una línea alrededor del motivo.
+    more: Funciona cuando el fondo es blanco o se ha quitado. Desactívalo para bordes más suaves.
+  grid:
+    label: Detalle de trabajo
+    short: Con cuánta finura se analiza la foto, en puntos por milímetro.
+    more: >-
+      Súbelo si se pierden detalles pequeños. El dibujo tarda más en hacerse y usa más memoria;
+      el trazado dura más o menos lo mismo.
+  line_threshold:
+    label: Contraste necesario
+    short: Lo claro que debe verse un detalle, como un ojo o un pliegue, para que tenga línea.
+    more: Bájalo para encontrar detalles más tenues. Súbelo si aparecen líneas en motas y ruido.
+  line_min:
+    label: Línea de detalle más corta
+    short: Las líneas de detalle más cortas que esto no se dibujan, en milímetros.
+    more: Súbelo para quitar motas. Bájalo para conservar rasgos pequeños, como los párpados.
+  max_strokes:
+    label: Máximo de trazos
+    short: El dibujo se detiene al llegar a este número de trazos.
+    more: Te protege de un trazado interminable. Si quedan partes de la imagen vacías, súbelo.
+
+terms:
+  Style:
+    label: Estilo
+    short: La forma de convertir la foto en líneas, por ejemplo rayado, puntos o una espiral.
+    more: >-
+      El estilo decide casi todo el aspecto y cuánto dura el trazado. En Ver > Galería de
+      estilos ves tu foto en todos.
+  Preset:
+    label: Ajuste predefinido
+    short: Un grupo de ajustes ya preparado para un estilo.
+    more: Al elegir uno cambian varios ajustes a la vez. Después puedes cambiar cada uno.
+  Step:
+    label: Paso
+    short: Un cambio en el dibujo, guardado en el historial.
+    more: >-
+      Cada vez que aplicas, se añade un paso. Haz clic en un paso anterior para volver a él. Si
+      sigues desde ahí, los pasos más nuevos se conservan como otra rama.
+  Draft:
+    label: Borrador
+    short: Una vista previa rápida y aproximada de los cambios que aún no has aplicado.
+    more: >-
+      Aplicar convierte el borrador en un paso y lo dibuja completo. Descartar vuelve al paso
+      que tenías.
+  Variation:
+    label: Variación
+    short: El mismo dibujo con uno o más ajustes cambiados, para comparar lado a lado.
+    more: >-
+      Usa el botón Variar junto a un ajuste para probar varios valores a la vez y quédate con el
+      mejor.
+  Seed:
+    label: Semilla
+    short: El número del que salen las decisiones al azar del dibujo.
+    more: El mismo número da siempre el mismo dibujo. Otro número da otra versión con el mismo aspecto.
+  Pen lift:
+    label: Levantada del rotulador
+    short: El rotulador sube y vuelve a bajar para empezar otra línea.
+    more: >-
+      Cada una lleva tiempo, así que un dibujo con miles de líneas cortas se traza despacio
+      aunque gaste poca tinta. Los números bajo el dibujo indican cuántas tiene.
+  Ink:
+    label: Tinta
+    short: La longitud total de las líneas que dibuja el rotulador.
+    more: Más tinta da un dibujo más oscuro y un trazado más largo, y puede empapar el papel fino.
+  G-code:
+    label: G-code
+    short: El archivo con los movimientos para tu trazador o impresora.
+    more: Está hecho para una máquina concreta, así que elige la tuya en Archivo > Exportar.
+  Frame:
+    label: Marco
+    short: Las líneas decorativas que se dibujan alrededor de la imagen.
+    more: La imagen se reduce para que quepa dentro.
+
+image:
+  remove_background:
+    label: Quitar el fondo
+    short: Quita lo que hay detrás del motivo, para dibujar solo el motivo.
+    more: >-
+      Elige "people" para retratos y grupos, y "any" para animales u objetos. "people" puede
+      quitar cosas que alguien tiene en la mano. La primera vez pide descargar un archivo de
+      unos 180 MB.
+  upscale:
+    label: Ampliar fotos pequeñas
+    short: Hace cuatro veces más grande una foto pequeña o borrosa antes de dibujarla.
+    more: >-
+      Usa "auto" para fotos pequeñas en las que las caras y los bordes se ven a cuadros: solo
+      actúa si la foto es demasiado pequeña para el papel. Las fotos grandes no ganan nada. La
+      primera vez pide descargar un archivo pequeño.
+  auto_equalize:
+    label: Estirar el contraste
+    short: Vuelve negra la parte más oscura de la foto y blanca la más clara.
+    more: >-
+      Déjalo activado en la mayoría de las fotos. Desactívalo si una foto con niebla o muy clara
+      debe seguir siendo suave, porque la oscurece y le da más líneas.
+  max_coverage:
+    label: Tinta más oscura
+    short: Lo oscuras que pueden llegar a ser las zonas más oscuras.
+    more: >-
+      Bájalo si se vuelven negro macizo o el papel se empapa. Las zonas claras también se
+      aclaran y el trazado es más rápido. Con 1 el rotulador puede rellenar del todo las zonas
+      negras.
+  background:
+    label: Dejar vacío lo blanco
+    short: No dibuja nada donde la foto es casi tan blanca como el papel.
+    more: >-
+      Actívalo si salen líneas sueltas en un fondo blanco. "auto" lo activa cuando dibujas con
+      varios colores y lo desactiva con un solo rotulador.
+  saturation:
+    label: Fuerza del color
+    short: Hace más intensos los colores de la foto antes de elegir los rotuladores.
+    more: >-
+      Solo importa con varios rotuladores. Súbelo por encima de 1 si una foto colorida sale casi
+      toda negra o gris. Demasiado pone color donde la foto es casi gris.
+  auto_orient:
+    label: Enderezar la foto
+    short: Gira la foto según se sujetó la cámara.
+    more: Déjalo activado. Desactívalo solo si por su culpa la foto aparece tumbada.
+  equalize_levels:
+    label: Igualar los niveles de sombra
+    short: Reparte los tonos para que cada nivel de sombra cubra más o menos la misma superficie.
+    more: >-
+      Actívalo si casi todo el dibujo es un gris plano. Cambia el equilibrio entre luces y
+      sombras de la foto.
+  auto_levels_clip:
+    label: Ignorar tonos extremos (%)
+    short: >-
+      Cuántos de los puntos más oscuros y más claros se ignoran al estirar el contraste, en
+      porcentaje.
+    more: Prueba 0.5 si la foto sigue pálida por culpa de unos pocos puntos muy oscuros o muy claros.
+  tone_feedback:
+    label: Corregir la oscuridad
+    short: Cuántas veces se compara el dibujo con la foto y se corrige.
+    more: >-
+      Con 1 o 2, las luces y sombras se acercan más a la foto. Cada vez hay que volver a
+      dibujar, así que tarda más.
+  background_threshold:
+    label: Diferencia con el papel
+    short: Cuánto puede alejarse un color del color del papel y seguir quedando vacío.
+    more: Súbelo si un fondo pálido se llena de líneas. Bájalo si desaparecen partes claras del motivo.
+  background_method:
+    label: Cómo se detecta el papel
+    short: Si el papel vacío es de un solo color o puede cambiar a lo largo de la foto.
+    more: >-
+      "local" admite sombras y luz desigual sobre el papel. "global" usa un único color en todas
+      partes.
+  palette_adapt:
+    label: Elegir la fuerza del color
+    short: Ajusta la fuerza del color a la foto y a tus rotuladores.
+    more: >-
+      Actívalo en fotos pálidas que salen casi todas negras o grises. Si pones tú una fuerza del
+      color, manda la tuya.
+  key_layer:
+    label: Contornos negros encima
+    short: Añade una última capa de líneas negras en los bordes.
+    more: >-
+      Hace más fácil de leer un dibujo en color, pero alarga el trazado. Si lo dejas vacío, se
+      activa con varios rotuladores y se desactiva con uno.
+  palette_split:
+    label: Reparto de los colores
+    short: Cómo se reparten los colores de la foto entre tus rotuladores.
+    more: >-
+      "mix" cruza hasta dos colores y negro para acercarse más a la foto. "nearest" da cada
+      punto a un solo rotulador, con colores planos y claros.
+  outline_method:
+    label: Cómo se buscan los contornos
+    short: La forma de encontrar los bordes para los contornos.
+    more: >-
+      "canny" da líneas finas y precisas. "fdog" da líneas fluidas, más parecidas a las hechas a
+      mano. Prueba las dos.
+  background_density:
+    label: Líneas en el fondo
+    short: Cuántas líneas tiene el fondo en comparación con el motivo.
+    more: >-
+      1 es lo mismo. Bájalo, por ejemplo a 0.5, para un fondo más ligero que destaque el motivo
+      y ahorre tinta. Para estilos hechos de rayado.
+  background_subject:
+    label: Dónde está el motivo
+    short: Qué cuenta como motivo; el resto es el fondo.
+    more: >-
+      Escribe "people" para personas o "any" para cualquier otra cosa, y se buscará el motivo
+      por ti. También puedes dar un archivo de imagen donde el blanco marca el motivo.
+  background_pfm:
+    label: Estilo del fondo
+    short: Dibuja el fondo con otro estilo.
+    more: >-
+      Escribe el nombre de un estilo, por ejemplo "stipple" o "hatch". Con dos estilos distintos
+      el motivo destaca más.
+  background_gap:
+    label: Hueco alrededor del motivo (mm)
+    short: Deja una banda de papel vacío entre el motivo y el fondo, en milímetros.
+    more: Con 1 o 2 se separan con claridad. 0 no deja hueco.
+  subject_outline:
+    label: Contornear el motivo
+    short: Dibuja una línea alrededor del motivo con el rotulador principal.
+    more: Ayuda cuando el fondo es claro o va con otro rotulador. Los contornos muy pequeños se omiten.
+  skin:
+    label: Mantener clara la piel
+    short: Dónde está la piel, para que las caras queden claras y no llenas de líneas.
+    more: >-
+      Escribe "auto" para buscar la piel por su color. Déjalo vacío para dibujar la piel como
+      todo lo demás.
+  skin_share:
+    label: Sombra en la piel
+    short: Qué parte de la piel, empezando por la más oscura, lleva líneas.
+    more: Súbelo si las caras quedan vacías. Bájalo si parecen sucias.
+  skin_island:
+    label: Zona de piel más pequeña (mm²)
+    short: Las zonas de piel más pequeñas que esto se tratan como el resto, en milímetros cuadrados.
+    more: Súbelo si por error quedan vacías cosas pequeñas del color de la piel.
+  skin_ramp:
+    label: Borde suave de la piel (mm)
+    short: Lo gradual que es el cambio de sombra en el borde de la piel, en milímetros.
+    more: 0 da un borde duro. Súbelo si se nota dónde empieza la piel clara.
+  skin_lines:
+    label: Dibujar las caras con líneas
+    short: Dibuja ojos, bocas y pliegues con líneas finas sobre la piel clara.
+    more: Déjalo activado para que las caras se reconozcan.
+
+pen:
+  name:
+    label: Nombre
+    short: Un nombre para reconocer el rotulador.
+    more: >-
+      Aparece en la lista de capas y cuando el trazador se detiene para cambiar de rotulador. El
+      dibujo no cambia.
+  width_mm:
+    label: Grosor de línea (mm)
+    short: Lo gruesa que es la línea de tu rotulador.
+    more: >-
+      Pon el de tu rotulador real: muchos de punta fina dibujan 0.4 mm. penpath lo usa para
+      calcular cuánto pueden acercarse las líneas, así que un valor equivocado hace el trazado
+      más oscuro o más claro que la vista previa.
+  color:
+    label: Color
+    short: El color de las líneas en la pantalla y en el dibujo guardado.
+    more: Elige el color de tu rotulador real, para que la vista previa se parezca al trazado.
+  opacity:
+    label: Opacidad en pantalla
+    short: Lo transparentes que se ven las líneas en la pantalla.
+    more: >-
+      Por debajo de 1, las líneas que se cruzan se ven más oscuras, como con una tinta clara de
+      verdad. No cambia el trazado.
+  pen_type:
+    label: Tipo de rotulador
+    short: El tipo de rotulador, como nota para ti.
+    more: No cambia el dibujo ni el trazado.
+
+paper:
+  name:
+    label: Nombre
+    short: El nombre del tamaño de papel.
+    more: Para cambiar el tamaño, elige uno de la lista de arriba o escribe el ancho y el alto.
+  width_mm:
+    label: Ancho (mm)
+    short: El ancho de la hoja.
+    more: Para una hoja apaisada, pon un ancho mayor que el alto.
+  height_mm:
+    label: Alto (mm)
+    short: El alto de la hoja.
+    more: Una hoja más grande muestra más detalle con el mismo rotulador y tarda más en trazarse.
+  margin_mm:
+    label: Margen (mm)
+    short: El borde vacío entre el filo del papel y el dibujo.
+    more: >-
+      Escribe un número para los cuatro lados, o cuatro números para arriba, derecha, abajo e
+      izquierda. Deja sitio para la cinta o los imanes.
+  fit:
+    label: Encajar en el papel
+    short: Cómo se coloca la foto en el papel.
+    more: >-
+      "fit" muestra la foto entera y puede dejar franjas vacías. "fill" cubre el papel y corta
+      lo que no cabe. "none" mantiene el tamaño de la foto.
+  background_color:
+    label: Color del papel
+    short: El color del papel en la pantalla.
+    more: Ayuda a juzgar la tinta sobre papel de color. No se traza nada con él.
+  dpi:
+    label: Puntos por pulgada
+    short: La escala de las medidas dentro del archivo.
+    more: Déjalo como está. El tamaño en el papel no cambia.
+
+text:
+  text:
+    label: Texto
+    short: Las palabras que se dibujan.
+    more: Se dibujan con líneas sencillas, como al escribir a mano, así que se trazan deprisa.
+  font:
+    label: Letra
+    short: El estilo de las letras.
+    more: >-
+      La lista enseña una muestra de cada una. Están hechas para rotuladores, así que no son las
+      de tu ordenador.
+  size_mm:
+    label: Altura de las letras (mm)
+    short: Lo altas que son las letras.
+    more: >-
+      Con un rotulador grueso, las letras pequeñas se emborronan. Con uno de 0.4 mm, no bajes de
+      unos 3 mm.
+  at:
+    label: Lugar en la página
+    short: La esquina, el borde o el centro de la página donde va el texto.
+    more: >-
+      Para ponerlo en cualquier otro sitio, arrastra el texto sobre el dibujo con esta pestaña
+      abierta.
+  inset_mm:
+    label: Distancia al borde (mm)
+    short: Cuánto se separa el texto del borde en el que está.
+    more: Súbelo si el texto queda demasiado cerca del borde del dibujo.
+  knockout_mm:
+    label: Hueco alrededor del texto (mm)
+    short: Deja una banda vacía alrededor de las letras.
+    more: Súbelo si cuesta leer el texto encima del dibujo. Con 0 el dibujo pasa por debajo del texto.
+  position:
+    label: Posición exacta (mm)
+    short: Dónde va el texto, medido desde los bordes izquierdo y superior de la página, en milímetros.
+    more: Se rellena al arrastrar el texto sobre el dibujo. Déjalo vacío para usar el lugar en la página.
+  relative_to:
+    label: Medido desde
+    short: Si el texto se coloca en toda la página o junto al dibujo.
+    more: >-
+      "drawing" mantiene el texto cerca de la imagen cuando no llena la página.
+  scale:
+    label: Escala
+    short: Hace el texto más grande o más pequeño.
+    more: 2 es el doble y 0.5 la mitad. Cambiar la altura de las letras hace lo mismo.
+  rotation_deg:
+    label: Giro (grados)
+    short: Gira el texto en el sentido de las agujas del reloj, en grados.
+    more: Con 90 se lee hacia abajo. Un número negativo lo gira al revés.
+  pen:
+    label: Rotulador del texto
+    short: El rotulador que escribe el texto.
+    more: >-
+      Déjalo vacío para usar el grosor y el color del rotulador principal. Otro rotulador supone
+      un cambio durante el trazado.
+  line_index:
+    label: Número de línea
+    short: Qué línea de un bloque de texto es esta, contando desde 0.
+    more: Solo hace falta cuando varios textos forman un bloque. Si no, déjalo en 0.
+  line_count:
+    label: Líneas del bloque
+    short: Cuántas líneas tiene el bloque de texto.
+    more: Solo hace falta cuando varios textos forman un bloque. Si no, déjalo en 1.
+  line_spacing:
+    label: Espacio entre líneas de texto
+    short: La distancia de una línea de texto a la siguiente, comparada con la altura de las letras.
+    more: 1.2 es lo normal. Súbelo para dejar más aire entre las líneas.
+
+frame:
+  lines:
+    label: Líneas
+    short: Cuántas líneas tiene el marco, una dentro de otra.
+    more: >-
+      Con más líneas el marco pesa más y deja menos sitio a la imagen. En el marco "sketch" es
+      cuántas veces se repasa la misma línea.
+  gap_mm:
+    label: Espacio entre líneas (mm)
+    short: La distancia entre las líneas del marco.
+    more: >-
+      En el marco "band" también decide lo juntos que van los trazos pequeños. Mantenlo mayor
+      que el grosor del rotulador.
+  size_mm:
+    label: Tamaño de esquinas o banda (mm)
+    short: Lo grande que es la forma propia del marco.
+    more: >-
+      Según el marco, es el tamaño de las esquinas, el ancho de la banda o cuánto sobresalen las
+      líneas abocetadas en las esquinas. "auto" usa un tamaño adecuado a cada uno.
+  pen:
+    label: Rotulador del marco
+    short: El rotulador del marco, si no debe ser el principal.
+    more: >-
+      Déjalo vacío para usar el principal. O escribe el nombre de un rotulador, o su grosor y
+      color, por ejemplo 0.5,#B01020. Un segundo rotulador obliga a parar para cambiarlo.
+  margin_mm:
+    label: Papel fuera del marco (mm)
+    short: Papel vacío añadido entre el marco y el margen de la página, en milímetros.
+    more: >-
+      Súbelo si vas a cortar el papel o a ponerlo detrás de un paspartú. La imagen se hace más
+      pequeña.
+  padding_mm:
+    label: Espacio dentro del marco (mm)
+    short: Papel vacío entre el marco y la imagen, en milímetros.
+    more: Súbelo para un aspecto más tranquilo. La imagen se hace más pequeña.
+  around:
+    label: Qué rodea el marco
+    short: Si el marco se ajusta a la imagen o a toda la página.
+    more: >-
+      "picture" sigue la forma de la imagen. "page" llena el espacio dentro de los márgenes,
+      aunque la imagen sea más estrecha.
+
+contour:
+  lines:
+    label: Dibujar detalles
+    short: Dibuja las líneas de dentro del motivo, como ojos, bocas y pliegues.
+    more: Desactívalo para dejar solo el contorno y las formas.
+  line_scale:
+    label: Tamaño de los detalles
+    short: Lo grande que debe ser un detalle para tener línea.
+    more: >-
+      Súbelo para unas pocas líneas decididas. Bájalo para detalles más finos, como las
+      pestañas, con más líneas.
+  line_threshold:
+    label: Contraste necesario
+    short: Cuánto debe destacar algo en la foto para dibujarse.
+    more: >-
+      Bájalo si faltan rasgos tenues. Súbelo si salen líneas sueltas en la piel, el cielo o las
+      paredes.
+  line_weak:
+    label: Conservar los finales tenues
+    short: Deja que una línea continúe donde se vuelve tenue.
+    more: >-
+      Súbelo para limpiar los finales tenues. Bájalo si las líneas se cortan demasiado pronto. 0
+      lo desactiva.
+  line_join:
+    label: Unir huecos de hasta
+    short: Une dos líneas que casi se tocan y se apuntan entre sí, hasta esta distancia en milímetros.
+    more: >-
+      Súbelo si los contornos se ven rotos; al unir líneas también hay menos levantadas del
+      rotulador. 0 no une nada.
+  line_min:
+    label: Línea más corta
+    short: Quita las líneas más cortas que esto, en milímetros.
+    more: >-
+      Súbelo para quitar motas y trazar más rápido. Bájalo si desaparecen rasgos pequeños, como
+      los ojos.
+  shape_levels:
+    label: Niveles de oscuridad contorneados
+    short: Lo oscura que debe ser una zona para tener contorno, de 0 (blanco) a 1 (negro).
+    more: Cada número añade un grupo de contornos. Déjalo vacío para no contornear ninguna zona.
+  shape_blur:
+    label: Suavizar los contornos
+    short: Redondea los contornos de las zonas oscuras, a lo largo de estos milímetros.
+    more: Súbelo para menos formas y más sencillas. Bájalo para contornos que sigan cada saliente.
+  shape_min:
+    label: Zona contorneada más pequeña (mm²)
+    short: Las zonas oscuras más pequeñas que esto no llevan contorno, en milímetros cuadrados.
+    more: Súbelo para quitar islas pequeñas. Bájalo para conservar pupilas y botones.
+  depth:
+    label: Imagen de profundidad
+    short: Añade líneas de igual distancia, como las curvas de nivel de un mapa.
+    more: >-
+      Escribe "auto" para calcular las distancias a partir de la foto, o da una imagen donde lo
+      cercano es blanco. Déjalo vacío para no añadir ninguna.
+  depth_levels:
+    label: Número de curvas de profundidad
+    short: Cuántas líneas de igual distancia se dibujan sobre el motivo.
+    more: Súbelo para mostrar mejor la forma, con más tinta.
+  depth_gap:
+    label: Espacio entre curvas (mm)
+    short: Quita las curvas que se acercan a la siguiente más que esto, en milímetros.
+    more: Súbelo si las partes empinadas se vuelven una banda oscura. 0 las conserva todas.
+
+edge_sketch:
+  min_length:
+    label: Trazo más corto
+    short: Quita los trazos más cortos que esto, en milímetros.
+    more: Súbelo para un boceto suelto, sin detalles pequeños y con menos levantadas del rotulador.
+  max_length:
+    label: Trazo más largo
+    short: Lo largo que puede ser un trazo, en milímetros.
+    more: >-
+      Los trazos cortos parecen rápidos y nerviosos. Los largos son más tranquilos y piden menos
+      levantadas del rotulador.
+  line_spacing:
+    label: Espacio entre trazos
+    short: El espacio vacío alrededor de cada trazo, en milímetros.
+    more: Bájalo para un dibujo más oscuro y cargado, con más tinta. Súbelo para uno más ligero.
+  max_bend:
+    label: Curvatura
+    short: Cuánto puede girar un trazo antes de terminar, en grados.
+    more: Los valores bajos dan rayas rectas. Los altos dejan que los trazos sigan las curvas.
+  stop_ratio:
+    label: Omitir bordes tenues
+    short: Lo fuerte que debe ser un borde para dibujarse, comparado con el más fuerte.
+    more: >-
+      Bájalo para dibujar más bordes tenues, con más tinta. Súbelo para quedarte con las formas
+      principales.
+  continue_ratio:
+    label: Terminar antes los trazos
+    short: Lo pronto que se detiene un trazo cuando su borde se vuelve tenue.
+    more: Súbelo para trazos más cortos que se queden en los bordes claros. Bájalo para trazos más largos.
+  blur:
+    label: Ignorar la textura fina
+    short: Suaviza la foto antes de buscar los bordes, a lo largo de estos milímetros.
+    more: Súbelo para trazos más largos y tranquilos. Bájalo para seguir los detalles finos.
+  local_contrast:
+    label: Buscar bordes en zonas claras
+    short: Aumenta el contraste en cada parte de la foto, para que las zonas claras también tengan trazos.
+    more: El dibujo queda más cargado. Déjalo desactivado para mantener abiertas las zonas claras.
+  busy:
+    label: Calmar la textura
+    short: Dibuja menos trazos en plumas, pelo, hojas y piedra.
+    more: >-
+      0 lo desactiva. 0.5 calma la textura y 1 deja poco más que contornos. También se pueden
+      perder rasgos pequeños de una cara.
+
+flow_hatch:
+  spacing:
+    label: Líneas más juntas
+    short: La distancia entre líneas en las zonas más oscuras, en milímetros.
+    more: Bájalo para sombras más oscuras y detalle más fino. El trazado dura más.
+  max_spacing:
+    label: Líneas más separadas
+    short: La distancia entre líneas en las zonas más claras que aún se dibujan, en milímetros.
+    more: Súbelo para dibujar más zonas claras con líneas sueltas. Bájalo para dejarlas vacías.
+  family_angles:
+    label: Direcciones de las líneas
+    short: La dirección de cada grupo de líneas, en grados, de las zonas claras a las oscuras.
+    more: >-
+      0 sigue las formas de la foto y 90 las cruza. Un único 0 da líneas que solo siguen las
+      formas. Cada número de más añade líneas cruzadas en las zonas más oscuras.
+  tone_gamma:
+    label: Tonos medios
+    short: Aclara u oscurece los grises medios.
+    more: >-
+      Por encima de 1 los aclara y ahorra tinta. Por debajo de 1 los oscurece. El blanco y el
+      negro no cambian.
+  tone_blur:
+    label: Suavizar las sombras
+    short: Iguala los cambios pequeños de luz y sombra, a lo largo de estos milímetros.
+    more: >-
+      Súbelo si el grano o la textura hacen que las líneas parezcan nerviosas. Bájalo para un
+      detalle más nítido.
+  direction_blur:
+    label: Suavizar el flujo
+    short: Con cuánta calma se curvan las líneas alrededor de las formas.
+    more: >-
+      Súbelo para líneas largas y amplias que solo sigan las formas grandes. Bájalo para seguir
+      las pequeñas, como el pelo.
+  fill:
+    label: Llevar el flujo a zonas lisas
+    short: Hasta dónde se extiende una dirección clara hacia zonas que no la tienen, en milímetros.
+    more: >-
+      Súbelo para que cielos y paredes fluyan con las formas cercanas. Con 0 todas van en una
+      misma dirección.
+  default_angle:
+    label: Dirección de las zonas lisas
+    short: La dirección de las líneas donde nada en la foto sugiere una, en grados.
+    more: 0 es horizontal y 90 vertical. Se nota sobre todo en fondos lisos.
+  test_ratio:
+    label: Cuánto pueden acercarse las líneas
+    short: Una línea se detiene cuando se acerca a otra más que esta parte de la distancia normal.
+    more: >-
+      Súbelo para un dibujo uniforme y ordenado, con líneas más cortas. Bájalo para líneas más
+      largas que a veces se amontonan.
+  step:
+    label: Paso a lo largo de la línea (mm)
+    short: Con cuánta finura sigue el flujo cada línea, en milímetros.
+    more: Bájalo para curvas cerradas más suaves. El dibujo tarda más en hacerse.
+  max_turn:
+    label: Curva más cerrada
+    short: Cuánto puede girar una línea en un milímetro, en grados, antes de detenerse.
+    more: >-
+      Súbelo para que las líneas sigan curvas cerradas. Bájalo para líneas tranquilas que se
+      detienen en las esquinas.
+  max_length:
+    label: Línea más larga
+    short: Las líneas se cortan a esta longitud, en milímetros.
+    more: >-
+      0 es sin límite. Con un límite parecen más trazos cortos a mano, con más levantadas del
+      rotulador.
+  link_ends:
+    label: Ocultar uniones en lo oscuro
+    short: Une finales de línea donde otras líneas más oscuras taparán la unión.
+    more: >-
+      Déjalo activado: ahorra muchas levantadas del rotulador y apenas se nota.
+  link_distance:
+    label: Unión oculta más larga (mm)
+    short: Lo larga que puede ser una unión oculta, en milímetros.
+    more: Súbelo para ahorrar más levantadas del rotulador. Las uniones largas pueden empezar a verse.
+
+hatch:
+  spacing:
+    label: Espacio entre líneas
+    short: La distancia entre líneas paralelas, en milímetros.
+    more: >-
+      Bájalo para un dibujo más oscuro, con más detalle y un trazado más largo. Súbelo para uno
+      ligero y rápido.
+  angles:
+    label: Direcciones de las líneas
+    short: La dirección de cada capa de líneas, en grados, de las zonas claras a las oscuras.
+    more: >-
+      0 es horizontal y 90 vertical. Las zonas más oscuras llevan más capas superpuestas. Pon
+      aquí tantos números como en el ajuste de dónde empiezan las capas.
+  thresholds:
+    label: Dónde empiezan las capas
+    short: Lo oscura que debe ser la foto para que empiece cada capa de líneas, de 0 (blanco) a 1 (negro).
+    more: >-
+      Sube el primer número para dejar vacías más zonas claras. Sube los últimos si las sombras
+      quedan demasiado densas. Cada número debe ser mayor que el anterior.
+  min_length:
+    label: Línea más corta
+    short: Quita las líneas más cortas que esto, en milímetros.
+    more: >-
+      Súbelo para quitar motas y ahorrar levantadas del rotulador. Si es demasiado alto,
+      desaparecen los detalles pequeños.
+  min_gap:
+    label: Cerrar huecos de hasta
+    short: Pasa por encima de los huecos más pequeños que esto, en milímetros.
+    more: >-
+      Súbelo para menos levantadas del rotulador y un trazado más rápido. Si es demasiado alto,
+      se rellenan los detalles blancos pequeños.
+  variable_spacing:
+    label: Líneas más juntas en lo oscuro
+    short: Acerca las líneas en las zonas más oscuras.
+    more: Actívalo para sombras más profundas y más contraste, con más tinta.
+  serpentine:
+    label: Dibujar en ida y vuelta
+    short: Dibuja una de cada dos líneas en sentido contrario.
+    more: >-
+      Déjalo activado: el rotulador se mueve mucho menos entre líneas. El dibujo queda igual.
+  join_runs:
+    label: Unir las líneas en zigzag
+    short: Une las líneas vecinas por los extremos, para que el rotulador no se levante.
+    more: >-
+      Muchas menos levantadas del rotulador y un trazado más rápido, pero las uniones se ven en
+      los bordes. Necesita "Dibujar en ida y vuelta".
+  jitter:
+    label: Temblor (mm)
+    short: Mueve un poco las líneas al azar, hasta estos milímetros.
+    more: 0 es totalmente regular. Un valor pequeño, como 0.2, se parece más a un dibujo a mano.
+  auto_thresholds:
+    label: Ajustar las capas a la foto
+    short: Mueve la oscuridad en la que empieza cada capa según los tonos de esta foto.
+    more: Actívalo en una foto plana y pálida que solo usa una o dos capas.
+
+patch_hatch:
+  spacing:
+    label: Espacio entre líneas
+    short: La distancia entre las líneas de un parche, en milímetros.
+    more: Bájalo para un dibujo más oscuro, con más detalle y un trazado más largo.
+  patch_size:
+    label: Parche más grande
+    short: El tamaño de los parches en zonas lisas, como el cielo o las paredes, en milímetros.
+    more: Súbelo para un aspecto más decidido y sencillo. Bájalo para parches más finos.
+  min_patch_size:
+    label: Parche más pequeño
+    short: El tamaño de los parches donde hay mucho detalle, en milímetros.
+    more: Bájalo para mostrar mejor las caras y las cosas pequeñas, con más levantadas del rotulador.
+  detail:
+    label: Contraste que divide los parches
+    short: Cuánta luz y sombra puede tener un parche antes de dividirse en otros más pequeños.
+    more: Bájalo para más parches pequeños y más detalle. Súbelo para menos parches y más grandes.
+  thresholds:
+    label: Dónde empiezan las capas
+    short: Lo oscura que debe ser la foto para que empiece cada capa de líneas, de 0 (blanco) a 1 (negro).
+    more: >-
+      Déjalo en "auto" salvo que las zonas claras tengan demasiadas líneas: entonces sube el
+      primer número. Cada número debe ser mayor que el anterior, uno por capa.
+  layer_angles:
+    label: Direcciones de las capas
+    short: Cuánto gira cada capa de líneas respecto a la dirección del parche, en grados.
+    more: >-
+      Las zonas más oscuras llevan más capas. 90 cruza las primeras líneas como una rejilla y 60
+      parece más suelto.
+  follow_edges:
+    label: Seguir las formas
+    short: Gira cada parche según las formas de la foto.
+    more: Desactívalo para dar a cada parche una dirección al azar, con un aspecto más abstracto.
+  direction_fill:
+    label: Calmar las zonas lisas
+    short: Da a los parches de las zonas lisas la dirección de las formas claras cercanas.
+    more: Actívalo si los cielos y las paredes parecen inquietos. Si no, sus direcciones son al azar.
+  angle_jitter:
+    label: Giro al azar (grados)
+    short: Cuánto puede apartarse cada parche de su dirección, en grados.
+    more: Súbelo para un dibujo más suelto. 0 es estricto.
+  overlap:
+    label: Solape de los parches
+    short: Cuánto crece cada parche sobre sus vecinos.
+    more: >-
+      Con 0 se tocan justo en el borde. Súbelo para ocultar las juntas, con algo más de tinta en
+      ellas.
+  edge_jitter:
+    label: Finales de línea desiguales (mm)
+    short: Cuánto varían los finales de las líneas, en milímetros.
+    more: Súbelo para bordes irregulares, como hechos a mano. 0 da parches limpios.
+  min_gap:
+    label: Cerrar huecos de hasta (mm)
+    short: Los huecos de una línea más cortos que esto se dibujan, en milímetros.
+    more: >-
+      Súbelo para menos levantadas del rotulador. Bájalo para mantener abiertos los puntos
+      claros pequeños.
+  join_lines:
+    label: Unir las líneas en zigzag
+    short: Une las líneas de cada parche, para que el rotulador no se levante.
+    more: >-
+      Unas cuatro veces menos levantadas del rotulador, pero las uniones marcan el borde de los
+      parches en las zonas claras.
+  join_in_dark:
+    label: Unir solo en zonas oscuras
+    short: Une las líneas donde otras capas más oscuras tapan la unión.
+    more: >-
+      Déjalo activado: ahorra levantadas del rotulador y mantiene limpias las zonas claras.
+
+pen_and_ink:
+  shares:
+    label: Cantidad de sombra
+    short: Qué parte del motivo cubre cada capa de líneas, de 0 a 1.
+    more: >-
+      El primer número es la sombra ligera y el último las sombras más profundas. Bájalos para
+      más papel blanco y un trazado más rápido. Cada número debe ser menor que el anterior.
+  angles:
+    label: Direcciones de las líneas
+    short: La dirección de cada capa de líneas, en grados.
+    more: 0 es horizontal. Pon un número por cada capa de sombra.
+  spacing:
+    label: Espacio entre líneas
+    short: La distancia entre las líneas de cada capa, en milímetros.
+    more: Baja los números para sombras más oscuras y finas. Pon un número por cada capa de sombra.
+  jitter:
+    label: Finales de línea desiguales
+    short: Hace que las líneas de una sombra terminen en sitios algo distintos.
+    more: Súbelo para bordes suaves, como hechos a mano. 0 corta las sombras en seco.
+  island:
+    label: Zona sombreada más pequeña
+    short: Quita las zonas sombreadas más pequeñas que esto, en milímetros cuadrados.
+    more: Súbelo si las marcas pequeñas parecen suciedad, sobre todo en las caras.
+  depth:
+    label: Imagen de profundidad
+    short: >-
+      Una imagen que muestra qué está cerca y qué está lejos, para que las líneas se curven
+      sobre las formas.
+    more: >-
+      Escribe "auto" para que se cree una; la primera vez se descargan unos 100 MB. Déjalo vacío
+      para líneas rectas.
+  bulge:
+    label: Curvar sobre la forma (mm)
+    short: Cuánto se curvan las líneas sobre las partes cercanas, en milímetros.
+    more: >-
+      Súbelo para que el motivo parezca más redondo. 0 deja las líneas rectas. Necesita una
+      imagen de profundidad.
+  depth_blur:
+    label: Suavizar la profundidad (mm)
+    short: Iguala la imagen de profundidad antes de curvar las líneas, a lo largo de estos milímetros.
+    more: Súbelo si las líneas tiemblan. Bájalo para mostrar formas más pequeñas.
+  tone_blur:
+    label: Suavizar las sombras
+    short: Iguala los cambios pequeños de luz y sombra, a lo largo de estos milímetros.
+    more: Súbelo para calmar el grano y la textura. Bájalo para sombras más nítidas.
+  min_length:
+    label: Línea de sombra más corta
+    short: Las líneas de sombra más cortas que esto no se dibujan, en milímetros.
+    more: >-
+      Súbelo para un dibujo más limpio y con menos levantadas del rotulador. Bájalo para
+      conservar las sombras pequeñas.
+  skin:
+    label: Mantener clara la piel
+    short: Dónde está la piel, para que las caras queden claras y no llenas de líneas.
+    more: >-
+      Escribe "auto" para buscar la piel por su color. Déjalo vacío para dibujar la piel como
+      todo lo demás.
+  skin_share:
+    label: Sombra en la piel
+    short: Qué parte de la piel, empezando por la más oscura, lleva líneas.
+    more: Súbelo si las caras quedan vacías. Bájalo si una sombra parece un bigote o suciedad.
+  skin_island:
+    label: Sombra más pequeña en la piel (mm²)
+    short: Las sombras de la piel más pequeñas que esto no se dibujan, en milímetros cuadrados.
+    more: >-
+      Súbelo para limpiar las caras. Bájalo para conservar sombras pequeñas, como la de debajo
+      de la nariz.
+  lines:
+    label: Dibujar detalles
+    short: Dibuja ojos, bocas y pliegues con líneas finas.
+    more: Déjalo activado para las caras. Desactívalo para mostrar el motivo solo con sombras.
+  line_scale:
+    label: Tamaño de los detalles (mm)
+    short: El ancho de los detalles que tienen línea, en milímetros.
+    more: Súbelo para líneas más decididas y sencillas. Bájalo para rasgos más finos.
+  line_weak:
+    label: Conservar los finales tenues
+    short: Lo tenue que puede volverse una línea antes de cortarse.
+    more: >-
+      Bájalo para líneas más largas y completas. Súbelo para conservar solo sus partes claras. 0
+      lo desactiva.
+  line_join:
+    label: Unir huecos de hasta (mm)
+    short: Une las líneas de detalle separadas por un hueco menor que este, en milímetros.
+    more: Súbelo si los ojos y las bocas se ven rotos. 0 no une nada.
+
+regions:
+  colour:
+    label: Foto para encontrar las partes
+    short: La foto en color que se usa para distinguir las partes de la imagen.
+    more: Déjalo en "auto" para usar tu foto. Vacío, las distingue solo por luz y sombra.
+  depth:
+    label: Imagen de profundidad
+    short: Una imagen que muestra qué está cerca y qué está lejos, para separar el motivo del fondo.
+    more: >-
+      Es útil cuando los dos tienen el mismo color. Escribe "auto" para que se cree una; la
+      primera vez se descargan unos 100 MB. Vacío, usa solo el color.
+  depth_weight:
+    label: Importancia de la profundidad
+    short: Cuánto cuenta la profundidad, comparada con el color, al dividir la imagen en partes.
+    more: Súbelo si el motivo y el fondo siguen mezclándose. Solo importa con una imagen de profundidad.
+  depth_merge:
+    label: Unir partes a distancia parecida
+    short: Cuánta diferencia de profundidad puede haber entre dos partes vecinas para dibujarlas como una.
+    more: >-
+      Súbelo para menos zonas y más grandes. Bájalo para mantenerlas separadas. Solo importa con
+      una imagen de profundidad.
+  part_size:
+    label: Parte más pequeña
+    short: La zona más pequeña que tiene sus propias líneas, en milímetros cuadrados.
+    more: Bájalo para separar cosas pequeñas, como las ventanas. Súbelo para un dibujo más sencillo.
+  segment_scale:
+    label: Tamaño de las partes
+    short: En trozos de qué tamaño se divide la imagen.
+    more: >-
+      Súbelo para menos partes y más grandes. Bájalo para muchas pequeñas, cada una con su
+      dirección de líneas.
+  merge:
+    label: Unir colores parecidos
+    short: Lo parecidos que deben ser los colores de partes vecinas para contar como una sola cosa.
+    more: >-
+      Súbelo para unir más partes, por ejemplo las piedras de una pared. Bájalo para mantenerlas
+      separadas.
+  direction:
+    label: Dirección clara necesaria
+    short: Lo clara que debe ser la dirección de una parte para que sus líneas la sigan.
+    more: Súbelo si las partes toman direcciones raras. Bájalo para que más partes elijan la suya.
+  smooth:
+    label: Calmar las zonas lisas
+    short: Lo lisa que debe ser una zona para compartir dirección con sus vecinas lisas.
+    more: Súbelo si un fondo borroso o una cara se rompe en parches. 0 lo desactiva.
+  spacing:
+    label: Espacio entre líneas
+    short: La distancia entre líneas de una misma dirección, en milímetros.
+    more: >-
+      Bájalo para un dibujo más oscuro, con un trazado más largo. Nunca es menos del doble del
+      grosor del rotulador.
+  levels:
+    label: Dónde empiezan las capas
+    short: >-
+      Lo oscura que debe ser una parte para cada una de sus cuatro capas de líneas, de 0
+      (blanco) a 1 (negro).
+    more: Cada número debe ser mayor que el anterior. Bájalos para un dibujo más oscuro.
+  solid:
+    label: Rellenar partes pequeñas desde
+    short: Lo oscura que debe ser una parte pequeña para rellenarse del todo.
+    more: >-
+      Bájalo para rellenar más ventanas y otras partes pequeñas y oscuras. Con 1 no se rellena
+      casi ninguna.
+  solid_area:
+    label: Parte rellena más grande (mm²)
+    short: Las partes más grandes que esto nunca se rellenan, en milímetros cuadrados.
+    more: Súbelo para rellenar partes oscuras más grandes. Gasta mucha más tinta.
+  blank:
+    label: Dejar vacías las partes claras
+    short: Las partes más claras que esto quedan como papel.
+    more: Súbelo para un dibujo más ligero y abierto. Bájalo para dar algunas líneas a las partes pálidas.
+  busy:
+    label: Textura que se garabatea
+    short: Lo áspera que debe ser la textura de una parte para dibujarla con garabatos.
+    more: Bájalo para garabatear más partes. Súbelo para dejar solo plumas, pelo y hojas.
+  scribble:
+    label: Garabatear la textura áspera
+    short: Dibuja plumas, pelo y hojas con garabatos en vez de líneas rectas.
+    more: Desactívalo en edificios, donde los garabatos quedan fuera de lugar.
+  lines:
+    label: Dibujar detalles
+    short: Dibuja encima ojos, bocas y pliegues con líneas finas.
+    more: Déjalo activado para caras y animales.
+  thin:
+    label: Barrote más ancho (mm)
+    short: Busca barras rectas de hasta este ancho, como los barrotes de las ventanas, en milímetros.
+    more: >-
+      Súbelo si no se encuentran las barras gruesas. 0 desactiva los barrotes y los marcos de
+      las ventanas.
+  thin_contrast:
+    label: Contraste de los barrotes
+    short: Cuánto debe diferenciarse un barrote del cristal que lo rodea.
+    more: Bájalo para encontrar barrotes tenues. Entonces puede encontrar algunos que no existen.
+  frames:
+    label: Contornear las ventanas
+    short: Dibuja el marco de cada ventana que se encuentra.
+    more: Desactívalo para fachadas más suaves.
+  frame_width:
+    label: Ancho de los marcos de ventana (mm)
+    short: Lo gruesos que se dibujan los marcos de las ventanas, en milímetros.
+    more: 0 dibuja una sola línea. Un marco más grueso gasta más tinta.
+  skin:
+    label: Dónde está la piel
+    short: Una imagen donde el blanco marca la piel, para dibujar las caras con calma.
+    more: >-
+      Escribe "auto" para buscar la piel por su color. Déjalo vacío para dibujar la piel como
+      todo lo demás.
+  auto_style:
+    label: Elegir estilos por textura
+    short: >-
+      Elige un estilo para cada parte: líneas fluidas para el pelo, puntos para el grano fino y
+      líneas rectas para el resto.
+    more: Actívalo en fotos con texturas muy distintas.
+  debug_map:
+    label: Guardar un mapa de texturas
+    short: Guarda una imagen que muestra el tipo de textura encontrado en cada parte.
+    more: >-
+      Escribe un nombre de archivo para ver por qué una parte se dibujó de cierta forma. El
+      dibujo no cambia.
+  debug_csv:
+    label: Guardar las medidas
+    short: Guarda una tabla con lo que se midió en cada parte.
+    more: Solo para ajustes muy finos. El dibujo no cambia.
+  angle_offset:
+    label: Girar todas las líneas (grados)
+    short: Gira las líneas de todas las partes esta cantidad, en grados.
+    more: Déjalo en 0 para seguir las formas. Con varios rotuladores se ajusta solo.
+  phase:
+    label: Desplazar las líneas
+    short: Mueve todas las líneas hacia un lado una parte del espacio que las separa.
+    more: Con varios rotuladores se ajusta solo, para que sus líneas queden unas junto a otras.
+
+relief:
+  depth:
+    label: Imagen de profundidad
+    short: Una imagen que muestra qué está cerca y qué está lejos. Lo cercano se eleva.
+    more: >-
+      Escribe "auto" para crear una a partir de tu foto; la primera vez se descargan unos 100
+      MB. Si está vacío, se elevan las zonas oscuras.
+  spacing:
+    label: Espacio entre líneas
+    short: La distancia entre las líneas antes de elevarlas, en milímetros.
+    more: Bájalo para más detalle y un trazado más largo.
+  height:
+    label: Altura
+    short: Cuánto se elevan las partes más cercanas, en milímetros.
+    more: >-
+      Súbelo para un efecto 3D más fuerte. Unas 10 veces el espacio entre líneas ya es fuerte, y
+      mucho más amontona las líneas.
+  angle:
+    label: Dirección de las líneas
+    short: La dirección de las líneas, en grados. 0 es horizontal.
+    more: Gira las líneas si van a lo largo del motivo en vez de cruzarlo.
+  thin:
+    label: Aplanar cosas finas
+    short: Ignora lo elevado que es más estrecho que esto, en milímetros.
+    more: Súbelo si el pelo, los bigotes o las ramitas se levantan como pinchos. 0 lo conserva todo.
+  stretch:
+    label: Usar toda la altura
+    short: Da al motivo toda la altura y aplana lo que hay detrás.
+    more: Desactívalo para mostrar también la profundidad del fondo. El motivo destaca entonces menos.
+  detail:
+    label: Mostrar formas pequeñas
+    short: Hace que destaquen más formas pequeñas, como ojos, narices y pliegues.
+    more: Súbelo a 2 para caras. También resalta más la textura. 0 usa la imagen de profundidad tal cual.
+  detail_size:
+    label: Tamaño de las formas pequeñas (mm)
+    short: Lo grandes que son las formas que resalta "Mostrar formas pequeñas", en milímetros.
+    more: Bájalo para rasgos más finos. Súbelo para los amplios, como las mejillas.
+  edge:
+    label: Pendiente en el borde (mm)
+    short: Lo gradual que es la subida de las líneas del fondo al motivo, en milímetros.
+    more: 0 da una pared vertical. Súbelo si las líneas se amontonan alrededor del motivo.
+  smooth:
+    label: Suavizar las líneas (mm)
+    short: Iguala la altura de las líneas, a lo largo de estos milímetros.
+    more: Súbelo si las líneas parecen dentadas. Bájalo para más detalle.
+  background:
+    label: Dibujar el fondo plano
+    short: Dibuja las líneas donde nada está elevado.
+    more: Desactívalo para dejar solo el motivo sobre el papel vacío.
+  lines:
+    label: Dibujar detalles
+    short: Dibuja también ojos, bocas y pliegues, siguiendo la superficie elevada.
+    more: Actívalo para que las caras se reconozcan mejor.
+
+sketch_lines:
+  line_density:
+    label: Cantidad de tinta
+    short: Durante cuánto tiempo sigue penpath añadiendo líneas.
+    more: >-
+      Súbelo para un dibujo más oscuro y completo. Bájalo para un boceto ligero que se traza más
+      rápido.
+  max_fill:
+    label: Relleno de las zonas negras
+    short: Cuánto se pueden llenar de tinta las zonas negras, en porcentaje.
+    more: Bájalo si se vuelven negro macizo. 100 deja que se llenen, con un trazado más largo.
+  white_threshold:
+    label: Qué cuenta como blanco
+    short: Las zonas más claras que esto quedan vacías, de 0 (negro) a 1 (blanco).
+    more: >-
+      Bájalo para mantener sin líneas la piel, el cielo y otras zonas claras. Con 1 puede haber
+      líneas en cualquier parte.
+  bridge_contrast:
+    label: Quedarse en las zonas oscuras
+    short: Cuánto más clara puede ser una zona antes de que la línea se detenga en su borde.
+    more: >-
+      Bájalo, por ejemplo a 0.3, si las líneas cruzan una cara de una parte oscura a otra. Con 1
+      pueden cruzar.
+  tone_coverage:
+    label: Relleno de cada tono
+    short: Cuánto se llena de tinta cada tono antes de seguir, de 0 a 1.
+    more: Bájalo para sombras más ligeras, con huecos blancos entre las líneas, y un trazado más rápido.
+  tone_exponent:
+    label: Tonos medios
+    short: Aclara u oscurece los grises medios.
+    more: Por debajo de 1 llevan más líneas y destacan sobre el papel. Por encima de 1 llevan menos.
+  texture_limit:
+    label: Mantener abierta la textura
+    short: Cuánta tinta se reserva en las zonas oscuras con mucha textura.
+    more: >-
+      Súbelo para que el pelo y las hojas no se vuelvan negro macizo. 0 trata igual todas las
+      zonas oscuras.
+  max_tone_ink:
+    label: Relleno de lo más oscuro
+    short: Qué parte de las zonas más oscuras puede cubrirse de tinta.
+    more: Bájalo para dejar más huecos blancos en el negro. 1 es sin límite.
+  min_length:
+    label: Trazo más corto
+    short: El trazo más corto que puede dibujar el rotulador, en puntos de la foto.
+    more: Súbelo para trazos más largos y decididos. Bájalo para que quepan los detalles pequeños.
+  max_length:
+    label: Trazo más largo
+    short: El trazo más largo que puede dibujar el rotulador, en puntos de la foto.
+    more: Súbelo para un boceto suelto y enérgico. Bájalo para ceñirte más a las formas.
+  angle_range:
+    label: Primera dirección (grados)
+    short: Cada trazo empieza a buscar su dirección entre estos dos ángulos, en grados.
+    more: Cámbialos para inclinar todo el boceto hacia otro lado.
+  shading_enabled:
+    label: Terminar en una dirección
+    short: Con el dibujo ya avanzado, los trazos van solo en dos direcciones opuestas.
+    more: Actívalo para terminar con sombras uniformes y paralelas.
+  squiggle_enabled:
+    label: Trazos temblorosos
+    short: Hace temblar un poco todos los trazos.
+    more: Actívalo para un aspecto nervioso, dibujado a mano.
+  erase_enabled:
+    label: Aclarar lo ya dibujado
+    short: Marca como hecho cada punto dibujado, para que los siguientes trazos vayan a otro sitio.
+    more: >-
+      Déjalo activado. Sin esto, los trazos se amontonan en lo más oscuro hasta llegar al máximo
+      de trazos.
+  search_angle_step:
+    label: Direcciones probadas (grados)
+    short: El ángulo entre las direcciones que se prueban para cada trazo, en grados.
+    more: Bájalo para seguir mejor las formas. El dibujo tarda más en hacerse.
+  sample_step:
+    label: Tamaño de la zona de búsqueda
+    short: Lo grandes que son las zonas al elegir el siguiente sitio oscuro, en puntos de la foto.
+    more: Súbelo para empezar por zonas oscuras grandes. Bájalo para ir a puntos oscuros pequeños.
+  erase_min:
+    label: Aclarar lo oscuro en
+    short: Cuánto se aclara un punto muy oscuro después de cada trazo.
+    more: Bájalo para poner más trazos en las sombras, con más tinta. Súbelo para sombras más ligeras.
+  erase_max:
+    label: Aclarar lo claro en
+    short: Cuánto se aclara un punto muy claro después de cada trazo.
+    more: Bájalo para poner más trazos en las zonas claras. Súbelo para mantenerlas abiertas.
+  tone:
+    label: Aclarar menos los tonos medios
+    short: Cuánto se tratan los grises medios como zonas oscuras y no como claras.
+    more: Súbelo para dar más trazos a los grises medios. 0 cambia por igual de lo oscuro a lo claro.
+  erase_radius_min:
+    label: Ancho aclarado en lo oscuro
+    short: >-
+      Lo ancha que es la banda aclarada a lo largo de un trazo en zonas muy oscuras, en puntos
+      de la foto.
+    more: Súbelo para separar los trazos y tener sombras más ligeras.
+  erase_radius_max:
+    label: Ancho aclarado en lo claro
+    short: >-
+      Lo ancha que es la banda aclarada a lo largo de un trazo en zonas muy claras, en puntos de
+      la foto.
+    more: Súbelo para separar los trazos y tener zonas claras más abiertas.
+  squiggle_max_deviation:
+    label: Cuánto puede desviarse una línea
+    short: >-
+      Cuánto más clara que su punto de partida puede ser la foto antes de que termine una línea
+      continua.
+    more: Súbelo para líneas más largas que crucen zonas claras. Bájalo para quedarte en lo oscuro.
+  squiggle_min_length:
+    label: Mínimo de partes de una línea
+    short: Cuántos trazos tiene una línea continua antes de poder terminar.
+    more: Súbelo para líneas más largas y menos levantadas del rotulador.
+  squiggle_max_length:
+    label: Máximo de partes de una línea
+    short: Cuántos trazos puede tener una línea continua.
+    more: Bájalo para líneas más cortas, con más levantadas del rotulador.
+  shading_threshold:
+    label: Cuándo cambiar de dirección
+    short: Lo avanzado que está el dibujo cuando empieza "Terminar en una dirección".
+    more: 0 empieza enseguida, 0.5 a la mitad y 1 nunca.
+
+sketch_squares:
+  grid_angle:
+    label: Girar las líneas
+    short: Gira todas las líneas estos grados.
+    more: Prueba otros valores si las líneas van a lo largo de los bordes del motivo y los ocultan.
+  line_density:
+    label: Cantidad de tinta
+    short: Durante cuánto tiempo sigue penpath añadiendo líneas.
+    more: Súbelo para un dibujo más oscuro y completo. Bájalo para uno ligero que se traza más rápido.
+  min_length:
+    label: Línea más corta
+    short: La línea más corta que se dibuja, en puntos de la foto.
+    more: Súbelo para trazos más decididos y menos motas. Se pierden los detalles pequeños.
+  max_length:
+    label: Línea más larga
+    short: La línea más larga que se dibuja, en puntos de la foto.
+    more: >-
+      Súbelo para líneas largas y tranquilas y menos levantadas del rotulador. Bájalo para
+      marcas cortas que sigan mejor el detalle.
+  max_fill:
+    label: Relleno de las zonas negras
+    short: Cuánto se pueden llenar de tinta las zonas negras, en porcentaje.
+    more: Bájalo si se vuelven negro macizo. 100 deja que se llenen, con un trazado más largo.
+  white_threshold:
+    label: Qué cuenta como blanco
+    short: Las zonas más claras que esto quedan vacías, de 0 (negro) a 1 (blanco).
+    more: >-
+      Bájalo, por ejemplo a 0.5, para mantener las caras sin líneas. Con 1 puede haber líneas en
+      cualquier parte.
+  bridge_contrast:
+    label: No cruzar huecos claros
+    short: Cuánto puede aclararse la foto a lo largo de un trazo antes de que se detenga.
+    more: >-
+      1 lo desactiva. Prueba 0.3 en caras, para que ningún trazo cruce la piel entre los ojos y
+      la boca. Añade levantadas del rotulador.
+
+spiral_sawtooth:
+  spiral_type:
+    label: Número de espirales
+    short: Dibuja una espiral, o dos que se enrollan una con otra.
+    more: Una espiral es una sola línea sin levantar el rotulador. Con dos hay que empezar una vez más.
+  shape:
+    label: Forma de la espiral
+    short: Si la espiral es redonda, se estira como la página o la cubre hasta las esquinas.
+    more: >-
+      "circle" deja vacías las esquinas. "ellipse" se estira como la página. "cover" llena toda
+      la página.
+  centre_x:
+    label: Centro, de izquierda a derecha
+    short: Dónde está el centro de la espiral, de 0 (izquierda) a 1 (derecha).
+    more: Ponlo en el punto más importante, como una cara o un ojo.
+  centre_y:
+    label: Centro, de arriba abajo
+    short: Dónde está el centro de la espiral, de 0 (arriba) a 1 (abajo).
+    more: Ponlo en el punto más importante, como una cara o un ojo.
+  spiral_size:
+    label: Tamaño
+    short: Cuánto de la página usa la espiral. 1 es la más grande que cabe.
+    more: Bájalo para una espiral más pequeña con más papel blanco alrededor.
+  ring_spacing:
+    label: Espacio entre vueltas
+    short: La distancia de una vuelta de la espiral a la siguiente, en puntos de la foto.
+    more: >-
+      Bájalo para mostrar más detalle, con una línea más larga. Súbelo para una espiral más
+      decidida que se traza más rápido.
+  amplitude:
+    label: Tamaño de los dientes
+    short: Hasta dónde llegan los dientes desde la espiral.
+    more: Súbelo para un dibujo más oscuro. Por encima de 1 pueden tocarse los dientes de vueltas vecinas.
+  variable_velocity:
+    label: Dientes más juntos en lo oscuro
+    short: Junta los dientes en las zonas oscuras y los separa en las claras.
+    more: Desactívalo para separar todos los dientes como los de las zonas oscuras.
+  min_velocity:
+    label: Espacio entre dientes en lo oscuro
+    short: Lo separados que están los dientes en las zonas más oscuras.
+    more: Bájalo para más dientes y sombras más oscuras, con un trazado más largo.
+  max_velocity:
+    label: Espacio entre dientes en lo claro
+    short: Lo separados que están los dientes en las zonas más claras.
+    more: Súbelo para zonas claras más tranquilas. No puede ser menor que el de lo oscuro.
+  connected_lines:
+    label: Dibujar en una sola línea
+    short: Une todos los dientes en una línea.
+    more: Déjalo activado. Si no, cada lado de un diente es una línea aparte, con un trazado larguísimo.
+  ignore_white:
+    label: Saltar las zonas blancas
+    short: No dibuja dientes sobre blanco, así que la espiral se corta ahí.
+    more: Actívalo para dejar vacías las zonas blancas. Añade levantadas del rotulador.
+
+squiggle:
+  line_spacing:
+    label: Espacio entre filas
+    short: La distancia entre las filas onduladas, en milímetros.
+    more: Bájalo para más detalle y un trazado más largo. Súbelo para un aspecto más decidido.
+  angle:
+    label: Dirección de las filas
+    short: La dirección de las filas, en grados. 0 es horizontal.
+    more: Gira las filas si van a lo largo de bordes importantes y los ocultan.
+  max_amplitude:
+    label: Altura de las ondas
+    short: Lo altas que son las ondas en las zonas negras.
+    more: Súbelo para más contraste. Por encima de 1 pueden tocarse las ondas de filas vecinas.
+  min_frequency:
+    label: Ondas en zonas claras
+    short: Cuántas ondas hay por milímetro en las zonas más claras que se dibujan.
+    more: Bájalo para zonas claras más tranquilas y menos tinta.
+  max_frequency:
+    label: Ondas en zonas oscuras
+    short: Cuántas ondas hay por milímetro en las zonas negras.
+    more: Súbelo para sombras más oscuras y un trazado más largo. Bájalo si se llenan de tinta.
+  tone_gamma:
+    label: Tonos medios
+    short: Aclara u oscurece los grises medios.
+    more: Súbelo para grises medios más tranquilos. Bájalo para darles más ondas.
+  min_tone:
+    label: Líneas rectas en zonas claras
+    short: Las zonas más claras que esto llevan una línea recta en vez de una onda.
+    more: Súbelo para un fondo más limpio. Bájalo para mostrar tonos tenues.
+  skip_white:
+    label: Saltar las zonas claras
+    short: Levanta el rotulador en las zonas claras en vez de dibujar una línea recta.
+    more: Actívalo para dejarlas vacías. Añade levantadas del rotulador.
+
+stipple:
+  dot_density:
+    label: Número de puntos
+    short: Cuántos puntos se dibujan. Con 2 hay más o menos el doble que con 1.
+    more: >-
+      Más puntos muestran más detalle y tono. Cada punto es una levantada del rotulador, así que
+      el trazado también dura más.
+  min_radius:
+    label: Punto más pequeño
+    short: El tamaño de los puntos en las zonas claras, en puntos de la foto.
+    more: Súbelo si las zonas claras quedan demasiado tenues.
+  max_radius:
+    label: Punto más grande
+    short: El tamaño de los puntos en las zonas negras, en puntos de la foto.
+    more: >-
+      Súbelo para menos puntos y más grandes, que se trazan más rápido. Bájalo para muchos
+      pequeños y más detalle.
+  jitter:
+    label: Dirección al azar
+    short: Cuánto varía la dirección de las rayitas.
+    more: Con 0 son todas horizontales y con 1 van en cualquier dirección. Los puntos redondos no cambian.
+  dot_shape:
+    label: Forma del punto
+    short: Dibuja cada punto como una rayita, un círculo pequeño o un toque del rotulador.
+    more: >-
+      Los toques son los más finos y dependen de tu rotulador. Las rayitas y los círculos se ven
+      mejor con rotuladores finos.
+  max_strokes:
+    label: Máximo de puntos
+    short: El dibujo nunca tiene más puntos que estos.
+    more: >-
+      Cada punto es una levantada del rotulador, así que esto limita el tiempo de trazado.
+      Súbelo si aumentar los puntos no cambia nada.
+
+triangles:
+  point_spacing:
+    label: Triángulos más pequeños
+    short: La distancia entre las esquinas de los triángulos en las zonas negras, en milímetros.
+    more: Bájalo para triángulos más pequeños y más detalle, con un trazado más largo.
+  tone_gamma:
+    label: Tonos medios
+    short: Aclara u oscurece los grises medios.
+    more: Súbelo para triángulos más grandes en los grises claros y medios, y más contraste.
+  min_density:
+    label: Triángulos en zonas blancas
+    short: Cuántos triángulos llevan las zonas blancas, comparadas con las negras.
+    more: >-
+      Súbelo para llenar las zonas blancas con triángulos más pequeños. 0 deja solo unos pocos
+      muy grandes.
+  max_points:
+    label: Máximo de esquinas
+    short: El mayor número de esquinas que puede usar penpath.
+    more: >-
+      Bájalo si tarda demasiado en dibujar. Súbelo solo si las zonas oscuras de una página
+      grande quedan demasiado vacías.
+  relax_iterations:
+    label: Regularidad
+    short: Con cuánta regularidad se reparten los triángulos.
+    more: >-
+      Súbelo para triángulos regulares. Bájalo para triángulos irregulares y al azar, que están
+      listos antes.
+  border:
+    label: Llenar hasta el borde
+    short: Dibuja triángulos justo hasta el borde de la imagen.
+    more: Desactívalo para un contorno irregular.
+
+tsp:
+  point_spacing:
+    label: Línea más junta
+    short: Lo juntos que están los puntos de la línea en las zonas negras, en milímetros.
+    more: Bájalo para sombras más oscuras y más detalle, con una línea más larga.
+  tone_gamma:
+    label: Tonos medios
+    short: Aclara u oscurece los grises medios.
+    more: Súbelo para dejar más vacías las zonas claras. Bájalo para que pase más línea por ellas.
+  min_tone:
+    label: Dejar vacías las zonas claras
+    short: Las zonas más claras que esto no llevan línea, de 0 (blanco) a 1 (negro).
+    more: >-
+      Súbelo para mantener limpios los cielos y los fondos claros. La línea aún puede cruzarlos
+      alguna vez.
+  max_points:
+    label: Máximo de puntos
+    short: El mayor número de puntos por los que puede pasar la línea.
+    more: Bájalo si tarda demasiado en dibujar. Súbelo solo si una página grande queda demasiado vacía.
+  relax_iterations:
+    label: Regularidad
+    short: Con cuánta regularidad se reparten los puntos de la línea.
+    more: Súbelo para sombras más suaves. Bájalo para un aspecto más irregular, que está listo antes.
+  two_opt_passes:
+    label: Desenredar la línea
+    short: Cuántas veces repasa penpath la línea para quitar cruces.
+    more: Súbelo para una línea más limpia y algo más corta. Tarda más el ordenador, no el trazado.
+  closed:
+    label: Cerrar la línea
+    short: Lleva la línea de vuelta a donde empezó.
+    more: Actívalo para un bucle sin fin. Entonces una línea recta larga puede cruzar la imagen.
+
+filter:
+  bilateral:
+    short: Suaviza la textura y el grano, pero mantiene nítidos los bordes.
+    more: Úsalo para piel, paredes y fotos con grano. En exceso, la foto parece hecha de manchas planas.
+    args:
+      sigma_color: 0 a 1, cuánto pueden diferir dos grises y mezclarse aún (0.08)
+      sigma_space: 0 a 20, hasta dónde llega, en puntos de la foto (2)
+  box_blur:
+    short: Desenfoca toda la foto por igual.
+    more: Úsalo para quitar el detalle fino. Los bordes también se ablandan.
+    args:
+      radius: número entero desde 0, la fuerza del desenfoque (2)
+  brightness:
+    short: Aclara u oscurece la foto.
+    more: Una foto más clara lleva menos líneas y una más oscura, más.
+    args:
+      factor: 1 no cambia nada, 1.2 aclara, 0.8 oscurece
+  channel_mix:
+    short: Decide lo claro que queda cada color cuando la foto pasa a gris.
+    more: >-
+      Colores distintos, como bayas rojas sobre hojas verdes, pueden acabar en el mismo gris. Un
+      color de filtro aclara su propio color y oscurece el opuesto. Ponlo el primero de la lista.
+    args:
+      filter: red (rojo), orange (naranja), yellow (amarillo), green (verde), blue (azul) o auto (elige por ti)
+      red: -2 a 2, peso del rojo si no hay color de filtro (0.299)
+      green: -2 a 2, peso del verde (0.587)
+      blue: -2 a 2, peso del azul (0.114)
+      strength: 0 a 1, 0 es el gris normal (1)
+  clahe:
+    short: Aumenta el contraste en cada parte de la foto por separado.
+    more: Saca detalle de zonas apagadas, como la niebla o la sombra. También saca el grano.
+    args:
+      clip_limit: 0 a 1, más alto es más fuerte (0.01)
+      tiles: 2 a 64, cuántas partes a lo largo del lado mayor (8)
+  contrast:
+    short: Separa más las luces y las sombras, o las acerca.
+    more: Súbelo para un dibujo decidido con zonas blancas limpias. En exceso se pierden los grises medios.
+    args:
+      factor: 1 no cambia nada, 1.3 da más contraste, 0.8 da menos
+  curve:
+    short: Da contraste a los grises medios y conserva el blanco y el negro.
+    more: Una forma suave de dar vida a una foto plana.
+    args:
+      strength: -1 a 1, por debajo de 0 aplana la foto (0.5)
+      midpoint: 0.05 a 0.95, el brillo que no cambia (0.5)
+  denoise:
+    short: Quita el grano de las fotos hechas con poca luz.
+    more: >-
+      Mide el grano y quita solo lo necesario, así que una foto limpia apenas cambia. Úsalo si el
+      dibujo está lleno de motas.
+    args:
+      strength: 0 a 3, 1 va bien para casi todas las fotos (1)
+      chroma: 1 a 5, con cuánta más fuerza se quitan las motas de color (2)
+  depth_fade:
+    short: Aclara lo que está lejos, para que destaque el motivo cercano.
+    more: Calcula las distancias a partir de la foto. La primera vez tiene que descargar un modelo.
+    args:
+      depth: auto, o un archivo de imagen donde lo cercano es blanco (obligatorio)
+      strength: 0 a 1, cuánto se aclara lo lejano (0.6)
+      softness: lo gradual que es el cambio de cerca a lejos (0.03)
+  equalize:
+    short: Reparte los tonos por igual, del negro al blanco.
+    more: Un efecto fuerte que rescata fotos muy planas. Para uno más suave, usa curve o levels.
+  gamma:
+    short: Aclara u oscurece los grises medios y conserva el blanco y el negro.
+    more: Cambia el número poco a poco y mira la vista previa.
+    args:
+      gamma: por debajo de 1 aclara los grises medios, por encima de 1 los oscurece (1)
+  gaussian_blur:
+    short: Desenfoca suavemente toda la foto.
+    more: Usa un poco para calmar la textura fina y tener líneas más largas y sencillas.
+    args:
+      radius: desde 0, la fuerza del desenfoque (2)
+  grayscale:
+    short: Pasa la foto a gris.
+    more: Con un solo rotulador ocurre de todos modos. Úsalo para elegir cómo se hacen los grises.
+    args:
+      method: luminance (como lo ve el ojo), lightness (claridad) o average (media)
+  guided:
+    short: Suaviza las zonas lisas y conserva los bordes.
+    more: Calma cielos, paredes y piel antes de rayarlos.
+    args:
+      radius: 1 a 50, hasta dónde llega, en puntos de la foto (4)
+      eps: 0.0001 a 1, más alto suaviza también bordes más fuertes (0.01)
+  hue:
+    short: Cambia un color de la foto por otro antes de repartir los colores entre los rotuladores.
+    more: >-
+      Úsalo si algo va al rotulador equivocado, por ejemplo un olivo dibujado en marrón en vez de
+      en verde. La piel no se toca.
+    args:
+      from: auto, o el color que cambia, de 0 a 360 grados en el círculo de colores
+      to: un rotulador, por ejemplo pen:green, o de 0 a 360 grados
+      width: cuántos colores vecinos cambian también, en grados (40)
+      chroma: por encima de 1 intensifica el color cambiado (1.6)
+      min_chroma: los colores más pálidos que esto no cambian (12)
+      protect: skin (protege la piel) o none (nada) (skin)
+      mask: people, any o un archivo de imagen, para no tocar el motivo
+  indication:
+    short: Desvanece las sombras claras lejos de los bordes, para que lo iluminado quede como papel.
+    more: Imita a un artista que solo insinúa la textura de una pared. Bueno para edificios.
+    args:
+      strength: 0 a 1, cuánto se desvanecen los tonos claros (0.7)
+      reach: 0 a 500, a qué distancia de un borde se completa, en puntos de la foto (25)
+      light: 0 a 1, los tonos más claros que esto se desvanecen (0.5)
+  invert:
+    short: Cambia las luces por sombras, como un negativo.
+    more: Úsalo para un rotulador blanco sobre papel negro.
+  kernel:
+    short: Da nitidez a la foto, o busca sus bordes, con una pequeña tabla de números.
+    more: >-
+      "unsharp" aclara los contornos y es el primero que conviene probar. Los que buscan bordes van
+      mejor con estilos de contorno que con sombras.
+    args:
+      name: el efecto, por ejemplo sharpen, unsharp, emboss o motion_blur
+      mix: 0 a 3, lo fuerte que es (1)
+      sigma: 0.3 a 20, tamaño del detalle para unsharp, log, dog y emboss (1)
+      size: 2 a 51, longitud de motion_blur (9)
+      angle: dirección de motion_blur y emboss, en grados (0)
+      gain: 0.1 a 20, lo fuertes que son los bordes (1)
+      matrix: tu propia tabla de números en vez de un nombre, con las filas separadas por ;
+      normalize: true o false, mantiene el brillo con tu propia tabla (true)
+      keep_image: true o false, con false quedan solo los bordes (true)
+  kuwahara:
+    short: Convierte la foto en pinceladas suaves, como un cuadro.
+    more: Quita la textura y conserva las formas, para un dibujo más sencillo.
+    args:
+      radius: 1 a 12, tamaño de las pinceladas, en puntos de la foto (4)
+      sharpness: 1 a 20, lo nítidos que son sus bordes (8)
+  levels:
+    short: Decide qué tonos pasan a ser negro puro y blanco puro.
+    more: Baja "white" para limpiar un fondo grisáceo. Sube "black" para oscurecer sombras pálidas.
+    args:
+      black: 0 a 255, este tono y los más oscuros pasan a negro (0)
+      white: 0 a 255, este tono y los más claros pasan a blanco (255)
+      gamma: 0.1 a 10, por encima de 1 aclara los grises medios (1)
+  posterize:
+    short: Reduce la foto a unos pocos tonos planos.
+    more: Da escalones claros de sombra, como un grabado. Con menos tonos queda más rotundo.
+    args:
+      levels: 2 a 256, cuántos tonos (4)
+      dither: none (nada), o una trama de puntos entre los tonos (none)
+  shade:
+    short: Añade sombras como si una lámpara iluminara el motivo desde un lado.
+    more: Úsalo cuando la luz de la foto es plana. Calcula la forma a partir de la foto.
+    args:
+      depth: auto, o un archivo de imagen donde lo cercano es blanco (obligatorio)
+      strength: 0 a 2, lo fuertes que son las sombras (1)
+      azimuth: 0 a 360, de dónde viene la luz, 0 es arriba (315)
+      elevation: 5 a 85, lo alta que está la luz (45)
+      height: 0 a 5, lo profundas que son las formas (0.4)
+      smooth: 0 a 20, iguala la forma (1.5)
+      form: 0 a 1, tamaño de la forma más grande que se sombrea (0.15)
+      background: true o false, sombrea también el fondo (false)
+  shadows_highlights:
+    short: Recupera el detalle en las zonas muy oscuras y muy claras.
+    more: Úsalo si el pelo o la ropa oscura se vuelven un bloque negro.
+    args:
+      shadows: 0 a 1, cuánto se abren las zonas oscuras (0.3)
+      highlights: 0 a 1, cuánto se oscurecen las zonas claras (0)
+      radius: 1 a 200, tamaño de las zonas, en puntos de la foto (20)
+  soft_background:
+    short: Desenfoca y aclara el fondo, para que destaque el motivo.
+    more: El fondo sigue ahí, solo que más discreto. Para quitarlo del todo, usa Recortar.
+    args:
+      mask: people (personas), any (cualquier cosa) o un archivo de imagen donde el motivo es blanco
+      depth: auto o un archivo de imagen, para usar la distancia en vez de una máscara
+      strength: 0 a 1, cuánto se aclara el fondo (0.5)
+      blur: 0 a 50, cuánto se desenfoca, en puntos de la foto (3)
+      contrast: 0 a 1, más bajo iguala más el fondo (1)
+      floor: 0 a 0.5, conserva al menos este tono, para que nunca quede vacío (0)
+  threshold:
+    short: Pasa la foto a blanco y negro puros.
+    more: Para logotipos y siluetas marcadas. Desaparecen todos los grises.
+    args:
+      level: 0 a 255, los tonos más claros que este pasan a blanco (128)
+      dither: none (nada), o una trama de puntos que imita el gris (none)
+  tone_range:
+    short: Deja vacíos los tonos más claros y evita que los más oscuros sean negro macizo.
+    more: Ahorra tinta en los dos extremos sin cambiar mucho los grises medios.
+    args:
+      white_cut: 0 a 0.5, los tonos así de claros quedan como papel vacío (0)
+      black_lift: 0 a 0.5, cuánto se aclara el negro (0)
+  vignette:
+    short: Desvanece la imagen hacia los bordes.
+    more: Da un final suave en vez de un rectángulo duro, y ahorra tinta.
+    args:
+      mode: edges (bordes), bottom (abajo) o subject para desvanecer lejos del motivo (edges)
+      strength: 0 a 1, cuánto se desvanece (0.8)
+      inner: 0 a 1, dónde empieza a desvanecerse (0.35)
+      outer: hasta 1, dónde se desvanece del todo (0.85)
+      power: 0 a 5, la forma del desvanecido (1)
+      mask: con subject, people, any o un archivo de imagen
+      depth: con subject, auto o un archivo de imagen, en vez de una máscara
+      floor: 0 a 0.5, conserva al menos este tono (0)

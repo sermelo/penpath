@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from penpath.gui.help_text import TERMS, all_help, picture_file
+from penpath.gui.language import tr
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
 
 
@@ -30,7 +31,7 @@ def _text(text: str, *, muted: bool = False) -> QLabel:
 
 def _value(value: float | bool) -> str:
     if isinstance(value, bool):
-        return "On" if value else "Off"
+        return tr("On") if value else tr("Off")
     return f"{value:g}"
 
 
@@ -54,7 +55,7 @@ class HelpPanel(QFrame):
         self._rows.setContentsMargins(SPACING_SM, SPACING_SM, SPACING_SM, SPACING_SM)
         self._rows.setSpacing(SPACING_XS)
         self.texts: list[QLabel] = []
-        self.say(short, more, note=f"In project files: {key}" if key else "")
+        self.say(short, more, note=tr("In project files: {key}", key=key) if key else "")
         if picture:
             self._add_picture(picture)
         self.setVisible(False)
@@ -67,7 +68,9 @@ class HelpPanel(QFrame):
         pixmap.setDevicePixelRatio(2.0)  # sharp on high-resolution screens too
         self.picture = QLabel()
         self.picture.setPixmap(pixmap)
-        self.picture.setAccessibleName(f"The same drawing with {low} and with {high}")
+        self.picture.setAccessibleName(
+            tr("The same drawing with {low} and with {high}", low=low, high=high)
+        )
         captions = QHBoxLayout()
         captions.setSpacing(0)
         half = round(pixmap.deviceIndependentSize().width() / 2)
@@ -109,8 +112,8 @@ class HelpButton(QToolButton):
         self.setProperty("class", "compact")
         self.setCheckable(True)
         self.setIcon(icon("help", palette))
-        self.setToolTip("What does this do? (F1)")
-        self.setAccessibleName(f"Help: {name}")
+        self.setToolTip(tr("What does this do? (F1)"))
+        self.setAccessibleName(tr("Help: {name}", name=name))
         self.toggled.connect(panel.setVisible)
         self.f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), editor)
         self.f1.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -122,14 +125,14 @@ class WordsDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Words used here")
+        self.setWindowTitle(tr("Words used here"))
         self.resize(480, 560)
         content = QWidget()
         content.setObjectName("scrollPage")
         layout = QVBoxLayout(content)
         layout.setSpacing(SPACING_XS)
         for name, entry in all_help()[TERMS].items():
-            title = _text(name)
+            title = _text(entry.label or name)
             title.setProperty("class", "headline-sm")
             layout.addWidget(title)
             layout.addWidget(_text(f"{entry.short} {entry.more}".strip()))

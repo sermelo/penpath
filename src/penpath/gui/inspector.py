@@ -60,6 +60,7 @@ from penpath.gui.fields import (
 from penpath.gui.form import ChoiceEditor, ColourEditor, FieldEditor, Form, set_error
 from penpath.gui.help_panel import HelpButton, HelpPanel
 from penpath.gui.help_text import filter_help, term
+from penpath.gui.language import tr
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
 from penpath.presets.palettes import get_palette, list_palettes
 from penpath.presets.papers import get_paper, list_papers
@@ -254,7 +255,7 @@ class FilterChain(QWidget):
         self.list.itemChanged.connect(self._toggled)
         self.list.currentRowChanged.connect(self._selected)
         self.args = QLineEdit()
-        self.args.setPlaceholderText("values, for example strength=0.5 (see ?)")
+        self.args.setPlaceholderText(tr("values, for example strength=0.5 (see ?)"))
         self.args.editingFinished.connect(self._args_edited)
         self.panel = HelpPanel("")
         self.help = HelpButton("filter", self.panel, self, palette)
@@ -373,13 +374,15 @@ class FilterChain(QWidget):
         """Show what the selected filter does and the values it takes."""
         if not name:
             self.panel.say(
-                "Filters change the photo before it is drawn, in the order of the list.",
-                "Add one, then select it to read what it does.",
+                tr("Filters change the photo before it is drawn, in the order of the list."),
+                tr("Add one, then select it to read what it does."),
             )
             return
         text = filter_help(name)
         values = [f"{key} = {what}" for key, what in text.args.items()]
-        note = "\n".join(["Values you can type, separated by commas:", *values]) if values else ""
+        note = (
+            "\n".join([tr("Values you can type, separated by commas:"), *values]) if values else ""
+        )
         self.panel.say(text.short, text.more, note=note)
 
     def _args_edited(self) -> None:

@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path
 
 import yaml
+
+from penpath.gui.language import ENGLISH, current
 
 HELP_FILE = Path(__file__).with_name("help_text.yaml")
 PICTURES = HELP_FILE.with_name("assets") / "help"
@@ -52,13 +54,23 @@ class HelpText:
 
 
 @cache
-def all_help() -> dict[str, dict[str, HelpText]]:
-    """Return every text, by group and setting."""
-    data = yaml.safe_load(HELP_FILE.read_text(encoding="utf-8"))
-    return {
+def load_help(code: str) -> dict[str, dict[str, HelpText]]:
+    """Return every text in a language; one that isn't translated stays in English."""
+    texts = {
         group: {name: HelpText(**entry) for name, entry in entries.items()}
-        for group, entries in data.items()
+        for group, entries in yaml.safe_load(HELP_FILE.read_text(encoding="utf-8")).items()
     }
+    if code != ENGLISH:
+        file = HELP_FILE.with_name(f"help_text.{code}.yaml")
+        for group, entries in yaml.safe_load(file.read_text(encoding="utf-8")).items():
+            for name, entry in entries.items():
+                texts[group][name] = replace(texts[group][name], **entry)
+    return texts
+
+
+def all_help() -> dict[str, dict[str, HelpText]]:
+    """Return every text in the app's language, by group and setting."""
+    return load_help(current())
 
 
 def help_for(group: str, name: str) -> HelpText | None:
@@ -94,6 +106,7 @@ __all__ = [
     "all_help",
     "filter_help",
     "help_for",
+    "load_help",
     "picture_file",
     "plain",
     "term",
