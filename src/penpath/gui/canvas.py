@@ -16,6 +16,7 @@ from penpath.core.image.load import load_image
 from penpath.core.preview import DEFAULT_PX_PER_MM, PreviewError, preview
 from penpath.core.svg_parse import list_svg_layers
 from penpath.gui.mipmap import MipmapItem
+from penpath.gui.text_overlay import TextOverlay
 from penpath.gui.theme import LIGHT, Palette
 
 ZOOM_STEP = 1.25
@@ -75,6 +76,8 @@ class PreviewCanvas(QGraphicsView):
         self._item = MipmapItem()
         self._scene.addItem(self._item)
         self.setScene(self._scene)
+        self.texts = TextOverlay(self._scene)
+        """Texts that can be dragged, shown while the Inspector's Text tab is open."""
         self.setBackgroundBrush(QColor(LIGHT.canvas))
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
@@ -182,6 +185,7 @@ class PreviewCanvas(QGraphicsView):
     def set_palette(self, palette: Palette) -> None:
         """Use a theme's canvas colour behind the paper or photo."""
         self.setBackgroundBrush(QColor(palette.canvas))
+        self.texts.set_palette(palette)
 
     def fit(self) -> None:
         """Fit the whole picture in the view."""

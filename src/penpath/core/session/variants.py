@@ -21,13 +21,15 @@ from typing import Any, cast
 
 from pydantic import ValidationError
 
-from penpath.core.models import Project
+from penpath.core.models import Frame, Project
 from penpath.core.session.tree import ABSENT, Group, Node, Session, SessionError, StepKind
 
 DEFAULT_CAP = 12
 """Most variants made without the caller confirming (decided on #237)."""
 
 PFM_KEY = "pfm"
+FRAME_KEY = "frame"
+"""Takes a frame style's name, ``None`` for no frame, or a whole frame."""
 """Axis key whose values are PFM ids (``NAME`` or ``NAME:PRESET``)."""
 
 
@@ -147,8 +149,20 @@ def _with_pfm(data: dict[str, Any], spec: object) -> None:
     data["style"] = None
 
 
+def _with_frame(data: dict[str, Any], value: object) -> None:
+    """Set the frame: a style name keeps the current frame's other settings.
+
+    ``size_mm`` goes back to the new style's default, because it means
+    something else in each style (corner size, band width, overshoot).
+    """
+    if isinstance(value, str):
+        kept = {k: v for k, v in (data.get(FRAME_KEY) or {}).items() if k != "size_mm"}
+        value = {**Frame().model_dump(mode="json"), **kept, "style": value}
+    _set_key(data, FRAME_KEY, value)
+
+
 def with_values(project: Project, values: Mapping[str, object]) -> Project:
-    """Return a copy of ``project`` with dotted keys set (``pfm`` first).
+    """Return a copy of ``project`` with dotted keys set (``pfm`` and ``frame`` first).
 
     Parameters
     ----------
@@ -156,7 +170,9 @@ def with_values(project: Project, values: Mapping[str, object]) -> Project:
         The starting project; not changed.
     values : Mapping[str, object]
         Dotted keys from the project dump and their new values. ``pfm``
-        takes a PFM id; :data:`~penpath.core.session.tree.ABSENT` removes a key.
+        takes a PFM id and ``frame`` a frame style (``None``: no frame, and
+        the values of ``frame.*`` keys are ignored);
+        :data:`~penpath.core.session.tree.ABSENT` removes a key.
 
     Returns
     -------
@@ -169,10 +185,15 @@ def with_values(project: Project, values: Mapping[str, object]) -> Project:
         For an unknown key or a value that does not validate.
     """
     data = project.model_dump(mode="json")
-    ordered = sorted(values.items(), key=lambda item: item[0] != PFM_KEY)
+    ordered = sorted(values.items(), key=lambda item: item[0] not in (PFM_KEY, FRAME_KEY))
+    no_frame = FRAME_KEY in values and values[FRAME_KEY] is None
     for key, value in ordered:
         if key == PFM_KEY:
             _with_pfm(data, value)
+        elif key == FRAME_KEY:
+            _with_frame(data, value)
+        elif no_frame and key.startswith(f"{FRAME_KEY}."):
+            continue  # e.g. varying "no frame, oval" together with the line count
         else:
             _set_key(data, key, value)
     try:
@@ -509,11 +530,11 @@ def _apply_changes(project: Project, values: Mapping[str, object]) -> Project:
 
 
 def step_kind(keys: Iterable[str]) -> StepKind:
-    """Return the kind of step an edit makes: ``image``, ``finish`` (text only) or ``draw``."""
+    """Return the kind of step an edit makes: ``image``, ``finish`` (text, frame) or ``draw``."""
     keys = list(keys)
     if keys and all(k.split(".", 1)[0] == "image" for k in keys):
         return "image"
-    if keys and all(k.split(".", 1)[0] == "text" for k in keys):
+    if keys and all(k.split(".", 1)[0] in ("text", "frame") for k in keys):
         return "finish"
     return "draw"
 
@@ -543,6 +564,7 @@ def step_label(values: Mapping[str, object], *, limit: int = 2) -> str:
 
 __all__ = [
     "DEFAULT_CAP",
+    "FRAME_KEY",
     "PFM_KEY",
     "Step",
     "Variant",

@@ -185,6 +185,7 @@ ignore_names = [
     "mousePressEvent",
     "mouseMoveEvent",
     "mouseReleaseEvent",
+    "keyPressEvent",
     "paint",
     "boundingRect",
     "image_size",
@@ -279,4 +280,5 @@ also_copy = [
     "docs",
     "examples",
     "scripts",
+    "skills",
 ]
