@@ -36,7 +36,13 @@ from penpath.core.project import save_yaml
 
 _README = Path(__file__).resolve().parents[2] / "README.md"
 _COOKBOOK = _README.parent / "docs" / "COOKBOOK.md"
-_SKILL = sorted((_README.parent / "skills" / "penpath").rglob("*.md"))
+_SKILL_DIR = _README.parent / "skills" / "penpath"
+# SKILL.md first: it makes the drawing.svg the references use. Sorting whole paths
+# would put it last on Windows, where they compare without case.
+_SKILL = [
+    _SKILL_DIR / "SKILL.md",
+    *sorted((_SKILL_DIR / "references").glob("*.md"), key=lambda path: path.name),
+]
 
 
 # Each group runs in its own workspace, in reading order.
