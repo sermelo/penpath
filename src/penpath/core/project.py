@@ -232,6 +232,12 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
         lines.append("")
         add_section("Single-stroke text placed on the page", "text", text_items)
 
+    # Decorative frame (#319)
+    frame = data.get("frame")
+    if frame:
+        lines.append("")
+        add_section("Frame round the picture", "frame", frame)
+
     # Output
     output_path = data.get("output_path")
     if output_path:

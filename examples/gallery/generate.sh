@@ -103,6 +103,39 @@ draw vignette_cathedral_bottom "$SRC/cathedral.jpg" --pfm hatch --paper 297x210 
 draw vignette_portrait_edges "$REF/santa.jpg" --pfm hatch -f "vignette:mode=edges,strength=0.8,inner=0.35,outer=0.9"
 draw cutout_palette_sunflower "$BUILD/sunflower_cutout.png" --palette stabilo_88 --pfm hatch --paper 297x210
 
+# Frames: ten small cards on one sheet.
+frame() {
+  local name=$1 spec=$2
+  shift 2
+  penpath convert "$SRC/owl.jpg" -o "$BUILD/frame_$name.svg" --pfm hatch --paper 105x148,6 -s seed=42 -q --frame "$spec" "$@"
+  preview "$BUILD/frame_$name.svg" "$BUILD/frame_$name.png" 3.5
+}
+frame 0 plain
+frame 1 rounded:lines=2
+frame 2 cut:lines=2
+frame 3 notched:lines=2
+frame 4 oval:lines=2
+frame 5 arch:lines=2
+frame 6 band
+frame 7 corners
+frame 8 sketch:lines=2
+frame 9 plain:lines=2 --text Owl --text-size 7 --text-at center,bottom --text-inset 0 --text-knockout 2
+python3 - "$BUILD" "$OUT/frames_owl.png" <<'PY'
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+cards = [Image.open(Path(sys.argv[1]) / f"frame_{n}.png").convert("L") for n in range(10)]
+width, height = cards[0].size
+sheet = Image.new("L", (5 * width + 40, 2 * height + 10), 160)
+for index, card in enumerate(cards):
+    sheet.paste(card, (index % 5 * (width + 10), index // 5 * (height + 10)))
+sheet.resize((sheet.width * 3 // 4, sheet.height * 3 // 4), Image.Resampling.LANCZOS).save(
+    sys.argv[2], optimize=True
+)
+PY
+
 # From SVG to the machine: the owl through the generic G-code profile.
 penpath gcode "$BUILD/pen_and_ink_owl.svg" --profile generic -o "$BUILD/pen_and_ink_owl.gcode" > /dev/null
 preview "$BUILD/pen_and_ink_owl.gcode" "$OUT/gcode_owl.png"
