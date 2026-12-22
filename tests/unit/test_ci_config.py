@@ -587,7 +587,8 @@ def test_workflows_do_not_install_system_packages() -> None:
     """Dependencies come from wheels; apt steps broke on some runner images (#232).
 
     Only the Linux GUI jobs (CI's GUI tests, the PR walkthrough, #398, the
-    installed wheel's walkthrough and the app build, #354) may install Qt's EGL library, in its own step.
+    installed wheel's walkthrough and the app build, #354) may install Qt's EGL
+    library, in its own step.
     """
     for workflow in sorted(_WORKFLOWS_DIR.glob("*.yml")):
         data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
