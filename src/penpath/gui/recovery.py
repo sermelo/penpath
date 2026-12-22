@@ -28,6 +28,7 @@ from penpath import __version__
 from penpath.core.session import SessionError
 from penpath.core.session.recovery import raw_value
 from penpath.core.session.store import SnapshotProblem
+from penpath.gui.language import tr
 from penpath.gui.theme import SPACING_SM
 
 if TYPE_CHECKING:
@@ -48,10 +49,12 @@ def version_note(saved_with: str | None) -> str | None:
     """Return the note for a session saved by another penpath version (``None``: same one)."""
     if saved_with is None or saved_with == __version__:
         return None
-    return (
-        f"Saved with penpath {saved_with}; this is {__version__}. Results are redrawn "
-        "when you look at them; the old ones are shown meanwhile, marked "
-        f'"made with {saved_with}".'
+    return tr(
+        "Saved with penpath {saved_with}; this is {version}. Results are redrawn "
+        'when you look at them; the old ones are shown meanwhile, marked "made '
+        'with {saved_with}".',
+        saved_with=saved_with,
+        version=__version__,
     )
 
 
@@ -72,7 +75,7 @@ class UpgradeReport(QDialog):
         self, window: MainWindow, problems: list[SnapshotProblem], saved_with: str | None
     ) -> None:
         super().__init__(window)
-        self.setWindowTitle("Some steps no longer load")
+        self.setWindowTitle(tr("Some steps no longer load"))
         self.setMinimumWidth(560)
         self.window_ = window
         self.ask_values: Callable[[SnapshotProblem], str | None] = self._ask_values
@@ -81,9 +84,11 @@ class UpgradeReport(QDialog):
         note = version_note(saved_with)
         intro = QLabel(
             (note + "\n\n" if note else "")
-            + "These steps have settings this penpath no longer accepts. Edit makes a "
-            "fixed copy of a step (delete a line to leave that setting out); Revert goes "
-            "back to the last step above it that loads. Nothing changes on its own."
+            + tr(
+                "These steps have settings this penpath no longer accepts. Edit makes a "
+                "fixed copy of a step (delete a line to leave that setting out); Revert goes "
+                "back to the last step above it that loads. Nothing changes on its own."
+            )
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -94,9 +99,9 @@ class UpgradeReport(QDialog):
             label = QLabel(f"<b>{name}</b>: {', '.join(problem.keys)}<br>{problem.message}")
             label.setWordWrap(True)
             label.setProperty("class", "muted")
-            edit = QPushButton("Edit...")
+            edit = QPushButton(tr("Edit..."))
             edit.clicked.connect(lambda _=False, p=problem: self.edit(p))
-            revert = QPushButton("Revert")
+            revert = QPushButton(tr("Revert"))
             revert.setProperty("class", "ghost")
             revert.clicked.connect(lambda _=False, p=problem: self.revert(p))
             row = QHBoxLayout()
@@ -146,8 +151,8 @@ class UpgradeReport(QDialog):
     def _ask_values(self, problem: SnapshotProblem) -> str | None:
         text, ok = QInputDialog.getMultiLineText(
             self,
-            "Edit step",
-            "Values for the new copy (key = value; delete a line to leave it out):",
+            tr("Edit step"),
+            tr("Values for the new copy (key = value; delete a line to leave it out):"),
             repair_text(self.window_, problem),
         )
         return text if ok else None

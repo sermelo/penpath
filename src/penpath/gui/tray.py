@@ -17,11 +17,12 @@ from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QVBoxLayout,
 
 from penpath.core.session import Node, Session
 from penpath.gui.history import PIN_MARK, Thumbnails, status_text
+from penpath.gui.language import mark, say, tr
 from penpath.gui.theme import LIGHT, SPACING_SM, Palette
 
 TILE_PX = 120
 """Size of a tile's picture."""
-EMPTY_TEXT = "Pin steps or try variations to see them here."
+EMPTY_TEXT = mark("Pin steps or try variations to see them here.")
 NODE_ROLE = Qt.ItemDataRole.UserRole
 
 
@@ -41,7 +42,7 @@ def tray_nodes(session: Session) -> list[tuple[str, list[Node]]]:
             shown.update(node.id for node in members)
     pinned = [node for node in session if node.pinned and node.id not in shown]
     if pinned:
-        sections.append(("Pinned", pinned))
+        sections.append((tr("Pinned"), pinned))
     return sections
 
 
@@ -61,7 +62,7 @@ class OptionsTray(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.empty = QLabel(EMPTY_TEXT)
+        self.empty = QLabel(say(EMPTY_TEXT))
         self.empty.setProperty("class", "placeholder")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.tiles = QListWidget()

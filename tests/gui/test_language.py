@@ -8,17 +8,35 @@ from pathlib import Path
 
 import pytest
 import yaml
+from PIL import Image
 from PySide6.QtCore import QLocale, QSettings
-from PySide6.QtWidgets import QApplication, QDialogButtonBox
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QComboBox,
+    QDialogButtonBox,
+    QLabel,
+    QPushButton,
+    QTabWidget,
+    QTreeWidget,
+    QWidget,
+)
 from pytestqt.qtbot import QtBot
 
-from penpath.core.drawing.registry import get_pfm
+from penpath.core.drawing.registry import get_pfm, get_pfm_description, list_pfms
 from penpath.gui import language
 from penpath.gui.app import set_language
+from penpath.gui.compare import BatchExportDialog, CompareView
+from penpath.gui.crop_dialog import CropDialog
+from penpath.gui.export import ExportDialog
 from penpath.gui.fields import model_specs
+from penpath.gui.gallery import StyleGallery
 from penpath.gui.help_panel import WordsDialog
 from penpath.gui.help_text import HELP_FILE, all_help, load_help
 from penpath.gui.main_window import MainWindow
+from penpath.gui.mask_editor import MaskEditor
+from penpath.gui.variations import VariationsDialog
 
 GUI = HELP_FILE.parent
 TRANSLATIONS = [code for code in language.LANGUAGES if code != language.ENGLISH]
@@ -61,14 +79,16 @@ def test_translated_help_gives_the_same_values(code: str) -> None:
 
 
 def _translatable() -> set[str]:
-    """Collect the English texts passed to ``tr`` in the app's code."""
-    texts = set()
+    """Collect the English texts passed to ``tr``, ``trn`` and ``mark`` in the app's code."""
+    texts = {get_pfm_description(name) for name in list_pfms()}
     for path in sorted(Path(GUI).glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "tr":
-                text = node.args[0]
-                assert isinstance(text, ast.Constant), f"{path.name}:{node.lineno}: write it out"
-                texts.add(str(text.value))
+            name = getattr(node.func, "id", "") if isinstance(node, ast.Call) else ""
+            if isinstance(node, ast.Call) and name in ("tr", "trn", "mark"):
+                for text in node.args[1:3] if name == "trn" else node.args[:1]:
+                    where = f"{path.name}:{node.lineno}: write it out"
+                    assert isinstance(text, ast.Constant), where
+                    texts.add(str(text.value))
     return texts
 
 
@@ -77,8 +97,8 @@ def test_every_message_is_translated(code: str) -> None:
     messages = yaml.safe_load((GUI / f"messages.{code}.yaml").read_text(encoding="utf-8"))
     assert set(messages) == _translatable()
     for text, translated in messages.items():
-        fields = re.findall(r"{\w*}", text)
-        assert sorted(fields) == sorted(re.findall(r"{\w*}", translated)), text
+        fields = re.findall(r"{[^}]*}", text)
+        assert sorted(fields) == sorted(re.findall(r"{[^}]*}", translated)), text
 
 
 @pytest.mark.parametrize(
@@ -145,3 +165,90 @@ def test_system_language_is_the_default(
     monkeypatch.setattr(QLocale, "system", lambda: QLocale("de_DE"))
     assert set_language(qapp) == []
     assert language.current() == "en"
+
+
+def _shown(root: QWidget) -> set[str]:
+    """Return every text of a window: labels, buttons, menus, tips, lists, tabs, suffixes."""
+    texts: set[str] = set()
+    for widget in [root, *root.findChildren(QWidget)]:
+        texts |= {widget.windowTitle(), widget.toolTip(), widget.whatsThis()}
+        for name in ("text", "title", "placeholderText", "prefix", "suffix"):
+            value = getattr(widget, name, None)
+            if callable(value):
+                texts.add(str(value()))
+        if isinstance(widget, QComboBox):
+            texts |= {widget.itemText(i) for i in range(widget.count())}
+        elif isinstance(widget, QTabWidget):
+            texts |= {widget.tabText(i).split(" \u2022")[0] for i in range(widget.count())}
+        elif isinstance(widget, QTreeWidget):
+            texts |= {widget.headerItem().text(i) for i in range(widget.columnCount())}
+    for action in root.findChildren(QAction):
+        texts |= {action.text(), action.toolTip()}
+    return texts - {""}
+
+
+def test_no_english_left_in_the_windows(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A translated text that a window still shows in English was not passed through ``say``."""
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    QSettings().setValue(language.LANGUAGE_KEY, "es")
+    translators = set_language(app)  # with Qt's own buttons
+    spanish = yaml.safe_load((GUI / "messages.es.yaml").read_text(encoding="utf-8"))
+    english = {text for text, translated in spanish.items() if text != translated}
+    # Also the name of a value to type, or a word of both languages.
+    english -= {"image", "draw", "none", "Original", "Inspector"}
+    photo = tmp_path / "foto.png"
+    picture = Image.radial_gradient("L").resize((60, 60)).convert("RGB")
+    picture.save(photo)
+    window = MainWindow(workers=1, use_vpype=False)
+    qtbot.addWidget(window)
+    window.ask_save = lambda: "discard"
+    window.ask_leave = lambda: "discard"
+    window.open_photo(photo)
+    node = window.use_style("hatch")
+    assert node is not None
+    window.inspector.edit_many({"frame": "band", "pfm.settings.spacing": 2.0})
+    windows: list[QWidget] = [window, window.node_actions(node.id)]
+    windows.append(CropDialog(picture, window))
+    windows.extend(MaskEditor(picture, mode, parent=window) for mode in ("cutout", "erase"))
+    batch = BatchExportDialog(window._session(), [node.id], window)
+    windows.extend((ExportDialog(window, node.id), batch, CompareView(window)))
+    windows.append(StyleGallery(window))
+    dialog = VariationsDialog(
+        window.inspector.field_specs(), node, keys=["pfm.settings.spacing"], parent=window
+    )
+    windows.append(dialog)
+    try:
+        for shown in windows:
+            left = sorted(_shown(shown) & english)
+            assert left == [], type(shown).__name__
+        assert "Aplicar" in _shown(window)
+        assert {b.text() for b in dialog.findChildren(QPushButton)} >= {"Crear variantes"}
+    finally:
+        for shown in reversed(windows):
+            shown.close()
+        for translator in translators:
+            app.removeTranslator(translator)
+
+
+@pytest.mark.parametrize("code", list(language.LANGUAGES))
+def test_image_editors_fit_their_texts(qtbot: QtBot, code: str) -> None:
+    """The side panels are as wide as their buttons and labels need."""
+    language.use(code)
+    picture = Image.new("RGB", (60, 60), "white")
+    for dialog in (
+        CropDialog(picture),
+        MaskEditor(picture, "cutout"),
+        MaskEditor(picture, "erase"),
+    ):
+        qtbot.addWidget(dialog)
+        dialog.show()
+        qtbot.waitExposed(dialog)
+        for button in dialog.findChildren(QAbstractButton):
+            if button.isVisible() and button.text():
+                assert button.width() >= button.sizeHint().width(), button.text()
+        for label in dialog.findChildren(QLabel):
+            if label.isVisible() and label.text() and not label.wordWrap():
+                assert label.width() >= label.sizeHint().width(), label.text()

@@ -23,13 +23,14 @@ from penpath.core.drawing.settings_help import field_help
 from penpath.core.frame import frame_styles
 from penpath.core.session.variants import FRAME_KEY, PFM_KEY, short_value, step_kind, step_label
 from penpath.gui.help_text import help_for, plain, term
+from penpath.gui.language import mark, say, tr
 
 FieldKind = Literal["float", "int", "bool", "choice", "colour", "seed", "text", "floats"]
 
 COLOUR_NAMES = frozenset({"color", "background_color"})
 """Field names edited with a colour picker (``regions``' ``colour`` is a photo path)."""
 
-OFF = "off"
+OFF = mark("off")
 AUTO = "auto"
 
 
@@ -100,11 +101,11 @@ class FieldSpec:
     def choice_text(self, value: object) -> str:
         """How a drop-down shows one of its values."""
         if value is None:
-            return self.none_label
+            return say(self.none_label)
         if value is True:
-            return "on"
+            return tr("on")
         if value is False:
-            return "off"
+            return tr("off")
         return str(value).replace("_", " ")
 
 
@@ -114,7 +115,7 @@ def style_spec() -> FieldSpec:
 
     return FieldSpec(
         "pfm",
-        "Style",
+        tr("Style"),
         "choice",
         help=term("Style").short,
         details=term("Style").more,
@@ -126,12 +127,12 @@ def frame_spec() -> FieldSpec:
     """Return the drop-down of frame styles, ``None`` (no frame) first."""
     return FieldSpec(
         FRAME_KEY,
-        "Frame",
+        tr("Frame"),
         "choice",
         term("Frame").short,
         term("Frame").more,
         choices=(None, *frame_styles()),
-        none_label="no frame",
+        none_label=tr("no frame"),
     )
 
 
@@ -334,7 +335,7 @@ def parse_floats(text: str, *, pair: bool = False) -> tuple[float, ...]:
     parts = [p for p in text.replace(";", ",").split(",") if p.strip()]
     values = tuple(float(p) for p in parts)
     if pair and len(values) != 2:
-        raise ValueError("give two numbers")
+        raise ValueError(tr("give two numbers"))
     return values
 
 

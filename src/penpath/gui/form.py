@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from penpath.gui.fields import FieldSpec, format_floats, parse_floats
 from penpath.gui.help_panel import HelpButton, HelpPanel
+from penpath.gui.language import say, tr
 from penpath.gui.theme import CONTROL_HEIGHT, LIGHT, SPACING_SM, SPACING_XS, Palette, icon
 
 SLIDER_STEPS = 1000
@@ -139,7 +140,7 @@ class NumberEditor(FieldEditor):
         self.box.valueChanged.connect(self._typed)
         self.auto: QCheckBox | None = None
         if spec.nullable:
-            self.auto = QCheckBox(spec.none_label)
+            self.auto = QCheckBox(say(spec.none_label))
             self.auto.toggled.connect(self._auto_toggled)
             self._layout.addWidget(self.auto)
 
@@ -307,12 +308,12 @@ class SeedEditor(FieldEditor):
         self.box.valueChanged.connect(self._changed)
         self.auto = QCheckBox("auto")
         self.auto.setToolTip(
-            "Pick a seed when the step is applied (kept, so the step always draws the same)"
+            tr("Pick a seed when the step is applied (kept, so the step always draws the same)")
         )
         self.auto.toggled.connect(self._auto_toggled)
         self.dice = QToolButton()
         self.dice.setIcon(icon("dice", palette))
-        self.dice.setToolTip("Roll a new seed")
+        self.dice.setToolTip(tr("Roll a new seed"))
         self.dice.clicked.connect(self._roll)
         self._layout.addWidget(self.box, 1)
         self._layout.addWidget(self.dice)
@@ -351,7 +352,7 @@ class TextEditor(FieldEditor):
         super().__init__(spec, parent)
         self.line = QLineEdit()
         if spec.nullable:
-            self.line.setPlaceholderText(spec.none_label)
+            self.line.setPlaceholderText(say(spec.none_label))
         self.line.editingFinished.connect(self._finished)
         self._layout.addWidget(self.line, 1)
         self._last: object = ""
@@ -378,7 +379,9 @@ class FloatsEditor(FieldEditor):
         super().__init__(spec, parent)
         self.line = QLineEdit()
         self.line.setPlaceholderText(
-            "two numbers: a, b" if spec.pair else (spec.none_label if spec.nullable else "0.5, 0.3")
+            tr("two numbers: a, b")
+            if spec.pair
+            else (say(spec.none_label) if spec.nullable else "0.5, 0.3")
         )
         self.line.editingFinished.connect(self._finished)
         self._layout.addWidget(self.line, 1)
@@ -446,12 +449,12 @@ class FieldRow:
         self.editor.setToolTip(spec.help)
         self.reset = QToolButton()
         self.reset.setIcon(icon("reset", palette))
-        self.reset.setToolTip("Back to the value of the current step")
+        self.reset.setToolTip(tr("Back to the value of the current step"))
         self.reset.setVisible(False)
         self.vary = QToolButton()
         self.vary.setProperty("class", "compact")
         self.vary.setIcon(icon("vary", palette))
-        self.vary.setToolTip("Vary...: try several values of this setting at once")
+        self.vary.setToolTip(tr("Vary...: try several values of this setting at once"))
         grid.addWidget(self.label, 2 * row, 0)
         grid.addWidget(self.editor, 2 * row, 1)
         grid.addWidget(self.reset, 2 * row, 2)
@@ -538,7 +541,7 @@ class Form(QWidget):
         self.advanced_button.setCheckable(True)
         self.advanced_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.advanced_button.setIcon(icon("chevron-right", palette))
-        self.advanced_button.setText(f"Advanced ({count[True]})")
+        self.advanced_button.setText(tr("Advanced ({count})", count=count[True]))
         self.advanced_button.toggled.connect(self._fold)
         self.advanced_box = advanced_box
         advanced_box.setVisible(False)

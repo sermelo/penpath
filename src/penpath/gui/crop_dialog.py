@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QGraphicsView,
     QHBoxLayout,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QStyleOptionGraphicsItem,
     QVBoxLayout,
@@ -44,6 +45,7 @@ from PySide6.QtWidgets import (
 
 from penpath.core.session.image_steps import rotated
 from penpath.gui.canvas import pil_to_qimage
+from penpath.gui.language import mark, say, tr
 
 PREVIEW_LONG_SIDE = 1200
 """Longest side of the on-screen copy of the picture."""
@@ -52,18 +54,26 @@ MIN_SIZE = 8
 """Smallest crop, in pixels."""
 
 ASPECTS: dict[str, float | None] = {
-    "Free": None,
-    "Original": 0.0,  # filled in from the picture
+    mark("Free"): None,
+    mark("Original"): 0.0,  # filled in from the picture
     "1:1": 1.0,
     "4:3": 4 / 3,
     "3:4": 3 / 4,
     "3:2": 3 / 2,
     "2:3": 2 / 3,
     "16:9": 16 / 9,
-    "A paper, landscape": 2**0.5,
-    "A paper, portrait": 2**-0.5,
+    mark("A paper, landscape"): 2**0.5,
+    mark("A paper, portrait"): 2**-0.5,
 }
 """Aspect ratios (width / height) the frame can be held to."""
+
+SIDES = {
+    "left": mark("Left"),
+    "top": mark("Top"),
+    "width": mark("Width"),
+    "height": mark("Height"),
+}
+"""The crop's fields."""
 
 _HANDLE = 10.0  # handle size on screen, in view pixels
 
@@ -329,7 +339,7 @@ class CropDialog(QDialog):
 
     def __init__(self, image: Image.Image, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Crop / rotate")
+        self.setWindowTitle(tr("Crop / rotate"))
         self.full_size = image.size
         shrink = min(1.0, PREVIEW_LONG_SIDE / max(image.size))
         self.small = image.resize(
@@ -350,32 +360,33 @@ class CropDialog(QDialog):
         self.angle_box.setDecimals(1)
         self.angle_box.setSuffix(" °")
         self.angle_box.setToolTip(
-            "Counter-clockwise; any angle grows the canvas with white corners"
+            tr("Counter-clockwise; any angle grows the canvas with white corners")
         )
         self.left_button = QPushButton("⟲ 90°")
-        self.left_button.setToolTip("Turn left (counter-clockwise)")
+        self.left_button.setToolTip(tr("Turn left (counter-clockwise)"))
         self.right_button = QPushButton("⟳ 90°")
-        self.right_button.setToolTip("Turn right (clockwise)")
+        self.right_button.setToolTip(tr("Turn right (clockwise)"))
         self.aspect_box = QComboBox()
         for name in ASPECTS:
-            self.aspect_box.addItem(name)
-        self.fields = {name: QSpinBox() for name in ("left", "top", "width", "height")}
-        self.reset_button = QPushButton("Reset")
+            self.aspect_box.addItem(say(name), name)
+        self.fields = {name: QSpinBox() for name in SIDES}
+        self.reset_button = QPushButton(tr("Reset"))
 
         tools = QFormLayout()
         turn = QHBoxLayout()
         turn.addWidget(self.left_button)
         turn.addWidget(self.right_button)
-        tools.addRow("Rotate", self.angle_box)
+        tools.addRow(tr("Rotate"), self.angle_box)
         tools.addRow("", turn)
-        tools.addRow("Aspect", self.aspect_box)
+        tools.addRow(tr("Aspect"), self.aspect_box)
         for name, box in self.fields.items():
             box.setSuffix(" px")
-            tools.addRow(name.capitalize(), box)
+            tools.addRow(say(SIDES[name]), box)
         tools.addRow("", self.reset_button)
         side = QWidget()
         side.setLayout(tools)
-        side.setFixedWidth(240)
+        side.setMinimumWidth(240)  # wider when a language's texts need it
+        side.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         body = QHBoxLayout()
         body.addWidget(self.view, 1)
         body.addWidget(side)
@@ -463,7 +474,7 @@ class CropDialog(QDialog):
 
     def reset(self) -> None:
         """No rotation, no crop, free aspect."""
-        self.aspect_box.setCurrentText("Free")
+        self.aspect_box.setCurrentText(tr("Free"))
         self.set_angle(0.0)
         self.frame.set_rect(QRectF(0, 0, *self.picture_size))
 

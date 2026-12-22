@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -64,6 +65,7 @@ from penpath.core.session.image_steps import (
     missing_models,
 )
 from penpath.gui.canvas import pil_to_qimage
+from penpath.gui.language import mark, say, tr
 from penpath.gui.tasks import BackgroundTask, TaskControl
 
 Mode = Literal["cutout", "erase"]
@@ -75,15 +77,25 @@ PREVIEW_LONG_SIDE = 1600
 
 TOOLS: dict[Mode, tuple[tuple[Tool, str, str], ...]] = {
     "cutout": (
-        ("subject", "Whole subject", "No marks: the subject model finds the subject"),
-        ("keep", "Keep point", "Click on what to keep (MobileSAM)"),
-        ("exclude", "Leave-out point", "Click on what to leave out (with a keep point or box)"),
-        ("box", "Box", "Drag a box round what to keep (one box)"),
+        ("subject", mark("Whole subject"), mark("No marks: the subject model finds the subject")),
+        ("keep", mark("Keep point"), mark("Click on what to keep (MobileSAM)")),
+        (
+            "exclude",
+            mark("Leave-out point"),
+            mark("Click on what to leave out (with a keep point or box)"),
+        ),
+        ("box", mark("Box"), mark("Drag a box round what to keep (one box)")),
     ),
     "erase": (
-        ("brush", "Brush", "Paint over what to erase"),
-        ("rect", "Rectangle", "Drag a rectangle to erase"),
+        ("brush", mark("Brush"), mark("Paint over what to erase")),
+        ("rect", mark("Rectangle"), mark("Drag a rectangle to erase")),
     ),
+}
+
+VIEW_TEXT: dict[View, str] = {
+    "original": mark("Original"),
+    "mask": mark("Mask"),
+    "result": mark("Result"),
 }
 
 _OVERLAY = (255, 40, 40, 140)
@@ -108,14 +120,14 @@ def paint_marks(
     """
     canvas = Image.new("L", size, 0)
     draw = ImageDraw.Draw(canvas)
-    for mark in marks:
-        if mark["kind"] == "rect":
-            left, top, right, bottom = (v * scale for v in mark["box"])
+    for drawn in marks:
+        if drawn["kind"] == "rect":
+            left, top, right, bottom = (v * scale for v in drawn["box"])
             # PIL fills both edges; a box's right and bottom are exclusive.
             draw.rectangle((left, top, max(left, right - 1), max(top, bottom - 1)), fill=255)
-        elif mark["kind"] == "brush":
-            width = max(1.0, mark["size"] * scale)
-            points = [(x * scale, y * scale) for x, y in mark["points"]]
+        elif drawn["kind"] == "brush":
+            width = max(1.0, drawn["size"] * scale)
+            points = [(x * scale, y * scale) for x, y in drawn["points"]]
             if len(points) > 1:
                 draw.line(points, fill=255, width=round(width), joint="curve")
             radius = width / 2
@@ -192,7 +204,7 @@ class MaskEditor(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Cut out" if mode == "cutout" else "Erase")
+        self.setWindowTitle(tr("Cut out") if mode == "cutout" else tr("Erase"))
         self.image = image
         self.mode: Mode = mode
         self.ask_download = ask_download
@@ -229,25 +241,25 @@ class MaskEditor(QDialog):
         self.tool_group = QButtonGroup(self)
         tools_box = QVBoxLayout()
         for name, text, tip in TOOLS[mode]:
-            button = QRadioButton(text)
-            button.setToolTip(tip)
+            button = QRadioButton(say(text))
+            button.setToolTip(say(tip))
             button.setProperty("tool", name)
             button.setChecked(name == self.tool)
             self.tool_group.addButton(button)
             tools_box.addWidget(button)
         self.tool_group.buttonClicked.connect(lambda b: self.set_tool(b.property("tool")))
-        side.addRow("Tool", tools_box)
+        side.addRow(tr("Tool"), tools_box)
         if mode == "cutout":
             self.subject_box = QComboBox()
             self.subject_box.addItems(["people", "any"])
-            self.subject_box.setToolTip("people: U2-Net; any: IS-Net (toys, animals, objects)")
+            self.subject_box.setToolTip(tr("people: U2-Net; any: IS-Net (toys, animals, objects)"))
             self.part_box = QComboBox()
             self.part_box.addItems(["auto", "whole", "part", "detail"])
-            self.part_box.setToolTip("With marks: which of MobileSAM's answers")
-            self.refine_box = QCheckBox("Snap edges to the photo")
+            self.part_box.setToolTip(tr("With marks: which of MobileSAM's answers"))
+            self.refine_box = QCheckBox(tr("Snap edges to the photo"))
             self.refine_box.setChecked(True)
-            side.addRow("Subject", self.subject_box)
-            side.addRow("Part", self.part_box)
+            side.addRow(tr("Subject"), self.subject_box)
+            side.addRow(tr("Part"), self.part_box)
             side.addRow("", self.refine_box)
             for signal in (
                 self.subject_box.currentTextChanged,
@@ -265,33 +277,33 @@ class MaskEditor(QDialog):
             self.grow_box.setValue(-1)
             self.grow_box.setSpecialValueText("auto")
             self.grow_box.setSuffix(" px")
-            self.grow_box.setToolTip("Grow the region first; auto: 0.8 % of the long side")
+            self.grow_box.setToolTip(tr("Grow the region first; auto: 0.8 % of the long side"))
             self.grow_box.valueChanged.connect(self._options_changed)
-            side.addRow("Brush", self.brush_box)
-            side.addRow("Grow", self.grow_box)
+            side.addRow(tr("Brush"), self.brush_box)
+            side.addRow(tr("Grow"), self.grow_box)
 
         self.view_group = QButtonGroup(self)
         views = QHBoxLayout()
-        for view_name in ("original", "mask", "result"):
-            view_button = QRadioButton(view_name.capitalize())
+        for view_name, view_text in VIEW_TEXT.items():
+            view_button = QRadioButton(say(view_text))
             view_button.setProperty("view", view_name)
             view_button.setChecked(view_name == "original")
             self.view_group.addButton(view_button)
             views.addWidget(view_button)
         self.view_group.buttonClicked.connect(lambda b: self.set_view(b.property("view")))
-        side.addRow("Show", views)
-        self.undo_button = QPushButton("Undo")
-        self.redo_button = QPushButton("Redo")
-        self.clear_button = QPushButton("Clear")
+        side.addRow(tr("Show"), views)
+        self.undo_button = QPushButton(tr("Undo"))
+        self.redo_button = QPushButton(tr("Redo"))
+        self.clear_button = QPushButton(tr("Clear"))
         self.undo_button.clicked.connect(self.undo)
         self.redo_button.clicked.connect(self.redo)
         self.clear_button.clicked.connect(self.clear)
         history = QHBoxLayout()
         for history_button in (self.undo_button, self.redo_button, self.clear_button):
             history.addWidget(history_button)
-        side.addRow("Marks", history)
-        self.preview_button = QPushButton("Preview")
-        self.preview_button.setToolTip("Compute the mask and the result (runs the model)")
+        side.addRow(tr("Marks"), history)
+        self.preview_button = QPushButton(tr("Preview"))
+        self.preview_button.setToolTip(tr("Compute the mask and the result (runs the model)"))
         self.preview_button.clicked.connect(self.preview)
         side.addRow("", self.preview_button)
         self.status = QLabel()
@@ -301,14 +313,15 @@ class MaskEditor(QDialog):
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.hide()
-        self.stop_button = QPushButton("Cancel preview")
+        self.stop_button = QPushButton(tr("Cancel preview"))
         self.stop_button.hide()
         self.stop_button.clicked.connect(self._stop)
         side.addRow(self.progress)
         side.addRow(self.stop_button)
         panel = QWidget()
         panel.setLayout(side)
-        panel.setFixedWidth(300)
+        panel.setMinimumWidth(300)  # wider when a language's texts need it
+        panel.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
 
         body = QHBoxLayout()
         body.addWidget(self.view, 1)
@@ -447,7 +460,7 @@ class MaskEditor(QDialog):
             }
             self._draw_overlay([*self.marks, self._stroke])
         elif self.tool == "subject":
-            self.status.setText("Whole subject needs no marks: press Preview or Apply.")
+            self.status.setText(tr("Whole subject needs no marks: press Preview or Apply."))
 
     def _moved(self, point: QPointF) -> None:
         point = self._inside(point)
@@ -504,14 +517,14 @@ class MaskEditor(QDialog):
         if self.task is not None and self.task.running:
             pass
         elif needs:
-            self.status.setText("Press Preview to compute the mask and the result.")
+            self.status.setText(tr("Press Preview to compute the mask and the result."))
         elif self.mode == "cutout" and self.marks and not self.params().get("points"):
             if not self.params().get("box"):
-                self.status.setText("Leave-out points need a keep point or a box.")
+                self.status.setText(tr("Leave-out points need a keep point or a box."))
             else:
                 self.status.setText("")
         elif self.mode == "cutout" and not self.marks:
-            self.status.setText("No marks: the subject model finds the subject.")
+            self.status.setText(tr("No marks: the subject model finds the subject."))
         else:
             self.status.setText("")
         self.undo_button.setEnabled(bool(self.marks))
@@ -536,17 +549,17 @@ class MaskEditor(QDialog):
         if not visible or self.mode != "cutout":
             return
         radius = max(self.image.size) / 120
-        for mark in self.marks:
+        for drawn in self.marks:
             item: QGraphicsItem
-            if mark["kind"] == "box":
-                left, top, right, bottom = mark["box"]
+            if drawn["kind"] == "box":
+                left, top, right, bottom = drawn["box"]
                 item = self.scene.addRect(
                     QRectF(left, top, right - left, bottom - top), QPen(_KEEP, radius / 3)
                 )
             else:
-                colour = _KEEP if mark["kind"] == "keep" else _EXCLUDE
+                colour = _KEEP if drawn["kind"] == "keep" else _EXCLUDE
                 item = self.scene.addEllipse(
-                    QRectF(mark["x"] - radius, mark["y"] - radius, 2 * radius, 2 * radius),
+                    QRectF(drawn["x"] - radius, drawn["y"] - radius, 2 * radius, 2 * radius),
                     QPen(QColor("white"), radius / 4),
                     QBrush(colour),
                 )
@@ -562,7 +575,7 @@ class MaskEditor(QDialog):
         params = self.params()
         missing = missing_models(params)
         if missing and (self.ask_download is None or not self.ask_download(missing)):
-            self.status.setText("The preview needs a model that is not downloaded.")
+            self.status.setText(tr("The preview needs a model that is not downloaded."))
             return None
         key = self._key()
         image = self.image
@@ -571,7 +584,7 @@ class MaskEditor(QDialog):
         def work(control: TaskControl) -> ImageResult:
             if missing:
                 download_models(missing, control.download_progress)
-            control.progress("computing the preview...")
+            control.progress(tr("computing the preview..."))
             if region is not None:
                 from penpath.core.image.inpaint import erase as erase_image
 
@@ -584,8 +597,8 @@ class MaskEditor(QDialog):
         self.task = task
         task.progressed.connect(self._progress)
         task.finished.connect(lambda done: self._previewed(key, done))
-        task.failed.connect(lambda error: self._ended(f"Preview failed: {error}"))
-        task.cancelled.connect(lambda: self._ended("Preview cancelled."))
+        task.failed.connect(lambda error: self._ended(tr("Preview failed: {error}", error=error)))
+        task.cancelled.connect(lambda: self._ended(tr("Preview cancelled.")))
         self.progress.setRange(0, 0)
         self.progress.show()
         self.stop_button.show()

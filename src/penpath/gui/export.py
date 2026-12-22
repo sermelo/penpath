@@ -42,8 +42,12 @@ from penpath.core.session.export import (
     PlotNumbers,
     export_paths,
     file_stem,
+    format_duration,
+    format_length,
     plot_numbers,
 )
+from penpath.gui.history import status_word
+from penpath.gui.language import mark, say, tr, trn
 from penpath.gui.theme import SPACING_SM
 
 if TYPE_CHECKING:
@@ -53,10 +57,27 @@ PROFILE_KEY = "export/profile"
 """QSettings key of the last machine profile (also used for the plot time on the view)."""
 FORMATS_KEY = "export/formats"
 FORMAT_LABELS: dict[ExportFormat, str] = {
-    "svg": "SVG drawing",
-    "gcode": "G-code for",
-    "project": "Project YAML + command line",
+    "svg": mark("SVG drawing"),
+    "gcode": mark("G-code for"),
+    "project": mark("Project YAML + command line"),
 }
+
+
+def numbers_text(value: PlotNumbers) -> str:
+    """Return the numbers in one line, as :meth:`PlotNumbers.text`, in the app's language."""
+    parts = [tr("ink {length}", length=format_length(value.ink_mm))]
+    if value.seconds is not None:
+        parts.append(
+            tr(
+                "{time} on {machine}",
+                time=format_duration(value.seconds),
+                machine=value.profile,
+            )
+        )
+    lifts = trn(value.lifts, "{count} lift", "{count} lifts")
+    pens = trn(len(value.pens), "{count} pen", "{count} pens")
+    parts.extend((lifts, pens))
+    return " · ".join(parts)
 
 
 def saved_profile(settings: QSettings | None = None) -> str | None:
@@ -106,7 +127,7 @@ class PlotNumbersLabel(QLabel):
             return
         if svg is None or draft or svg.suffix.lower() != ".svg" or not svg.is_file():
             self._wanted = None
-            self.setText("draft preview" if draft else "")
+            self.setText(tr("draft preview") if draft else "")
             self.setToolTip("")
             return
         key = (str(svg), svg.stat().st_mtime, profile)
@@ -114,7 +135,7 @@ class PlotNumbersLabel(QLabel):
         if key in self._cache:
             self._put(self._cache[key])
             return
-        self.setText("measuring the drawing...")
+        self.setText(tr("measuring the drawing..."))
         future = self._pool.submit(plot_numbers, svg, profile=profile)
         future.add_done_callback(lambda f: self._done.finished.emit(key, f, None))
 
@@ -139,12 +160,15 @@ class PlotNumbersLabel(QLabel):
             self.setToolTip("")
             return
         self.numbers = value
-        warn = f" · ⚠ {len(value.warnings)} bed warning{'s' if len(value.warnings) > 1 else ''}"
-        self.setText(value.text() + (warn if value.warnings else ""))
-        tip = [f"pens: {', '.join(value.pens) or 'none'}", f"strokes: {value.strokes}"]
-        tip += [f"pen-up travel: {value.travel_mm / 1000:.1f} m"]
+        warn = " · ⚠ " + trn(len(value.warnings), "{count} bed warning", "{count} bed warnings")
+        self.setText(numbers_text(value) + (warn if value.warnings else ""))
+        tip = [
+            tr("pens: {names}", names=", ".join(value.pens) or tr("none")),
+            tr("strokes: {strokes}", strokes=value.strokes),
+        ]
+        tip += [tr("pen-up travel: {value:.1f} m", value=value.travel_mm / 1000)]
         if value.profile is None:
-            tip.append("plot time: choose a machine profile in File > Export")
+            tip.append(tr("plot time: choose a machine profile in File > Export"))
         tip += value.warnings
         self.setToolTip("\n".join(tip))
         self.computed.emit(value)
@@ -186,7 +210,7 @@ class ExportDialog(QDialog):
 
     def __init__(self, window: MainWindow, node_id: str | None = None) -> None:
         super().__init__(window)
-        self.setWindowTitle("Export")
+        self.setWindowTitle(tr("Export"))
         self.setMinimumWidth(520)
         self.window_ = window
         self.ask_overwrite: Callable[[Sequence[Path]], bool] = self._ask_overwrite
@@ -197,7 +221,7 @@ class ExportDialog(QDialog):
         self.node_box = QComboBox()
         self.name_edit = QLineEdit()
         self.folder_edit = QLineEdit(str(window.export_folder()))
-        browse = QPushButton("Browse...")
+        browse = QPushButton(tr("Browse..."))
         browse.setProperty("class", "ghost")
         browse.clicked.connect(self._browse)
         folder_row = QHBoxLayout()
@@ -220,7 +244,7 @@ class ExportDialog(QDialog):
         if (profile := saved_profile(settings)) is not None and profile in profiles():
             self.profile_box.setCurrentText(profile)
         for fmt in EXPORT_FORMATS:
-            box = QCheckBox(FORMAT_LABELS[fmt])
+            box = QCheckBox(say(FORMAT_LABELS[fmt]))
             box.setChecked(fmt in chosen)
             box.toggled.connect(self._update)
             self.format_boxes[fmt] = box
@@ -239,8 +263,8 @@ class ExportDialog(QDialog):
         self.status_label.setProperty("class", "muted")
         self.command_edit = QLineEdit()
         self.command_edit.setReadOnly(True)
-        self.command_edit.setPlaceholderText("the command line appears after a project export")
-        copy = QPushButton("Copy")
+        self.command_edit.setPlaceholderText(tr("the command line appears after a project export"))
+        copy = QPushButton(tr("Copy"))
         copy.setProperty("class", "ghost")
         copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.command_edit.text()))
         command_row = QHBoxLayout()
@@ -248,16 +272,16 @@ class ExportDialog(QDialog):
         command_row.addWidget(copy)
 
         form = QFormLayout()
-        form.addRow("Step", self.node_box)
-        form.addRow("File name", self.name_edit)
-        form.addRow("Folder", folder_row)
-        form.addRow("Formats", formats)
-        form.addRow("Plot", self.numbers_label)
-        form.addRow("Command", command_row)
+        form.addRow(tr("Step"), self.node_box)
+        form.addRow(tr("File name"), self.name_edit)
+        form.addRow(tr("Folder"), folder_row)
+        form.addRow(tr("Formats"), formats)
+        form.addRow(tr("Plot"), self.numbers_label)
+        form.addRow(tr("Command"), command_row)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.export_button = self.buttons.addButton(
-            "Export", QDialogButtonBox.ButtonRole.AcceptRole
+            tr("Export"), QDialogButtonBox.ButtonRole.AcceptRole
         )
         self.export_button.setProperty("class", "primary")
         self.buttons.accepted.connect(self.export)
@@ -270,8 +294,10 @@ class ExportDialog(QDialog):
 
         self._nodes = exportable_nodes(window)
         for node in self._nodes:
-            mark = " (current)" if window.session and node.id == window.session.active_id else ""
-            self.node_box.addItem(f"{node.label or node.id}{mark}", node.id)
+            label = node.label or node.id
+            if window.session and node.id == window.session.active_id:
+                label = tr("{label} (current)", label=label)
+            self.node_box.addItem(label, node.id)
         if node_id is not None:
             index = self.node_box.findData(node_id)
             if index < 0 and window.session is not None:
@@ -316,14 +342,17 @@ class ExportDialog(QDialog):
         svg = self.window_.full_svg(node_id) if node_id is not None else None
         ready = svg is not None
         if node_id is None:
-            self.status_label.setText("No drawing to export yet: pick a style first.")
+            self.status_label.setText(tr("No drawing to export yet: pick a style first."))
         elif not ready:
             status = self.window_.session.node(node_id).status if self.window_.session else ""
             failed = status in ("failed", "cancelled")
             self.status_label.setText(
-                f"The drawing {status}: retry it from the Jobs menu."
+                tr(
+                    "This drawing: {status}. Retry it from the Jobs menu.",
+                    status=status_word(status),
+                )
                 if failed
-                else "Computing the full drawing... Export is enabled when it is ready."
+                else tr("Computing the full drawing... Export is enabled when it is ready.")
             )
         else:
             self.status_label.setText("")
@@ -341,7 +370,7 @@ class ExportDialog(QDialog):
         if isinstance(numbers, str):
             self.numbers_label.setText(numbers)
             return
-        lines = [numbers.text(), *(f"⚠ {w}" for w in numbers.warnings)]
+        lines = [numbers_text(numbers), *(f"⚠ {w}" for w in numbers.warnings)]
         self.numbers_label.setText("\n".join(lines))
 
     # -- actions -------------------------------------------------------------------
@@ -369,19 +398,23 @@ class ExportDialog(QDialog):
         settings.setValue(FORMATS_KEY, formats)
         self.command_edit.setText(result.command or "")
         self.status_label.setText(
-            "Written: " + ", ".join(p.name for p in result.files) + f" in {folder}"
+            tr(
+                "Written: {files} in {folder}",
+                files=", ".join(p.name for p in result.files),
+                folder=folder,
+            )
         )
         return result
 
     def _browse(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Export to", self.folder_edit.text())
+        folder = QFileDialog.getExistingDirectory(self, tr("Export to"), self.folder_edit.text())
         if folder:
             self.folder_edit.setText(folder)
 
     def _ask_overwrite(self, existing: Sequence[Path]) -> bool:
         names = "\n".join(p.name for p in existing)
         answer = QMessageBox.question(
-            self, "Replace files?", f"Already there:\n{names}\nReplace them?"
+            self, tr("Replace files?"), tr("Already there:\n{names}\nReplace them?", names=names)
         )
         return answer == QMessageBox.StandardButton.Yes
 

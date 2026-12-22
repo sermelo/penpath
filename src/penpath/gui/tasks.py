@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QW
 
 from penpath.core.cancel import Cancelled, cancel_scope
 from penpath.core.image.depth_model import ModelFile
+from penpath.gui.language import tr
 
 
 class TaskControl:
@@ -45,7 +46,13 @@ class TaskControl:
         """Report a model download's progress; stop it on Cancel (a download callback)."""
         self.check()
         self._task.progressed.emit(
-            f"downloading models: {done / 1e6:.0f} / {total / 1e6:.0f} MB", done, total
+            tr(
+                "downloading models: {done:.0f} / {total:.0f} MB",
+                done=done / 1000000.0,
+                total=total / 1000000.0,
+            ),
+            done,
+            total,
         )
 
 
@@ -124,7 +131,7 @@ class TaskBar(QWidget):
         self.bar = QProgressBar()
         self.bar.setMaximumWidth(160)
         self.bar.setTextVisible(False)
-        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button = QPushButton(tr("Cancel"))
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.label)
@@ -156,7 +163,7 @@ class TaskBar(QWidget):
     def _cancel(self) -> None:
         if self.task is not None:
             self.task.cancel()
-            self.label.setText(f"stopping {self.task.name}...")
+            self.label.setText(tr("stopping {name}...", name=self.task.name))
             self.cancel_button.setEnabled(False)
 
     def _ended(self, *_args: object) -> None:
@@ -166,12 +173,23 @@ class TaskBar(QWidget):
 
 def download_question(models: list[ModelFile]) -> str:
     """Text asking to download missing model files: name, size and licence of each."""
-    lines = [f"• {m.name}: {m.size_bytes / 1e6:.0f} MB, licence {m.licence}" for m in models]
+    lines = [
+        tr(
+            "• {name}: {size_bytes:.0f} MB, licence {licence}",
+            name=m.name,
+            size_bytes=m.size_bytes / 1000000.0,
+            licence=m.licence,
+        )
+        for m in models
+    ]
     total = sum(m.size_bytes for m in models) / 1e6
     return (
-        "This step needs model files that are not downloaded yet:\n\n"
+        tr("This step needs model files that are not downloaded yet:\n\n")
         + "\n".join(lines)
-        + f"\n\nDownload them now ({total:.0f} MB, once; kept in penpath's cache folder)?"
+        + tr(
+            "\n\nDownload them now ({total:.0f} MB, once; kept in penpath's cache folder)?",
+            total=total,
+        )
     )
 
 

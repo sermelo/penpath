@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QGraphicsScene, QGraphicsView, QWidget
 from penpath.core.image.load import load_image
 from penpath.core.preview import DEFAULT_PX_PER_MM, PreviewError, preview
 from penpath.core.svg_parse import list_svg_layers
+from penpath.gui.language import tr
 from penpath.gui.mipmap import MipmapItem
 from penpath.gui.text_overlay import TextOverlay
 from penpath.gui.theme import LIGHT, Palette
@@ -147,7 +148,7 @@ class PreviewCanvas(QGraphicsView):
             try:
                 layers = [Layer(i, label or i) for i, label in list_svg_layers(path)]
             except (ET.ParseError, OSError) as error:
-                raise PreviewError(f"Could not read SVG: {error}") from error
+                raise PreviewError(tr("Could not read SVG: {error}", error=error)) from error
         self.clear()
         self._drawing = path
         self._layers = layers

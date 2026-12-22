@@ -94,9 +94,19 @@ from penpath.gui.export import PROFILE_KEY, ExportDialog, PlotNumbersLabel, save
 from penpath.gui.fields import step_label
 from penpath.gui.gallery import GALLERY_PREFIX, StyleGallery
 from penpath.gui.help_panel import WordsDialog
-from penpath.gui.history import HistoryPanel
+from penpath.gui.history import HistoryPanel, status_word
 from penpath.gui.inspector import PALETTE_KEY, Inspector
-from penpath.gui.language import LANGUAGE_KEY, LANGUAGES, SYSTEM, current, resolve, tr
+from penpath.gui.language import (
+    LANGUAGE_KEY,
+    LANGUAGES,
+    SYSTEM,
+    current,
+    mark,
+    resolve,
+    say,
+    tr,
+    trn,
+)
 from penpath.gui.mask_editor import MaskEditor, Mode
 from penpath.gui.recovery import UpgradeReport, version_note
 from penpath.gui.tasks import BackgroundTask, TaskBar, TaskControl, download_question
@@ -105,11 +115,16 @@ from penpath.gui.theme import LIGHT, THEMES, Palette, ThemeManager, ThemeName, i
 from penpath.gui.tray import OptionsTray
 from penpath.gui.variations import VariationsDialog
 
-PHOTO_FILTER = "Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;All files (*)"
-DRAWING_FILTER = "Drawings (*.svg *.gcode);;All files (*)"
+PHOTO_FILTER = mark("Pictures (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;All files (*)")
+DRAWING_FILTER = mark("Drawings (*.svg *.gcode);;All files (*)")
 SESSION_SUFFIX = ".penpath"
 DRAWN_KINDS = ("draw", "finish")
 DRAFT_ID = "draft"
+THEME_TEXT: dict[ThemeName, str] = {
+    "light": mark("Light"),
+    "dark": mark("Dark"),
+    "system": mark("System"),
+}
 """Job-queue id of the Inspector's draft preview (never a session node id)."""
 """Steps whose node has a drawing to compute (``open`` and ``image`` show a picture)."""
 AUTOSAVE_MS = 120_000
@@ -140,11 +155,11 @@ def parse_values(text: str) -> dict[str, object]:
             continue
         key, sep, raw = line.partition("=")
         if not sep or not key.strip():
-            raise SessionError(f"line {number}: write key = value")
+            raise SessionError(tr("line {number}: write key = value", number=number))
         try:
             values[key.strip()] = yaml.safe_load(raw.strip()) if raw.strip() else None
         except yaml.YAMLError as e:
-            raise SessionError(f"line {number}: {e}") from e
+            raise SessionError(tr("line {number}: {e}", number=number, e=e)) from e
     return values
 
 
@@ -246,23 +261,23 @@ class MainWindow(QMainWindow):
         self.options.nodeClicked.connect(self.checkout)
         self.options.contextRequested.connect(self._node_menu)
         self.history_dock = self._dock(
-            "History", self.history, Qt.DockWidgetArea.LeftDockWidgetArea
+            "history", tr("History"), self.history, Qt.DockWidgetArea.LeftDockWidgetArea
         )
         self.inspector_dock = self._dock(
-            "Inspector", self.inspector, Qt.DockWidgetArea.RightDockWidgetArea
+            "inspector", tr("Inspector"), self.inspector, Qt.DockWidgetArea.RightDockWidgetArea
         )
         self.options_dock = self._dock(
-            "Options", self.options, Qt.DockWidgetArea.BottomDockWidgetArea
+            "options", tr("Options"), self.options, Qt.DockWidgetArea.BottomDockWidgetArea
         )
-        self.layers_menu = QMenu("&Layers", self)
-        self.travel_action = QAction("Show &travel", self, checkable=True)
+        self.layers_menu = QMenu(tr("&Layers"), self)
+        self.travel_action = QAction(tr("Show &travel"), self, checkable=True)
         self.travel_action.toggled.connect(self.canvas.set_travel)
-        self.jobs_menu = QMenu("Jobs", self)
+        self.jobs_menu = QMenu(tr("Jobs"), self)
         self.jobs_menu.aboutToShow.connect(self._fill_jobs)
         self.jobs_button = QToolButton(self)
         self.jobs_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.jobs_button.setMenu(self.jobs_menu)
-        self.jobs_button.setText("Jobs")
+        self.jobs_button.setText(tr("Jobs"))
         self._menus()
         if self.theme is not None:
             self.theme.changed.connect(self._apply_palette)
@@ -312,8 +327,13 @@ class MainWindow(QMainWindow):
         other = open_elsewhere(folder)
         if other is not None and not force:
             raise SessionError(
-                f"{folder.name} is open in another penpath (process {other.pid} on "
-                f"{other.host}, since {other.since})"
+                tr(
+                    "{name} is open in another penpath (process {pid} on {host}, since {since})",
+                    name=folder.name,
+                    pid=other.pid,
+                    host=other.host,
+                    since=other.since,
+                )
             )
         was_crashed = crashed(folder)
         loaded = load_session(folder)
@@ -337,7 +357,11 @@ class MainWindow(QMainWindow):
         if was_crashed:
             count = len(self.recovered)
             notes.append(
-                f"restored after a crash; {count} job{'s' if count != 1 else ''} queued again"
+                trn(
+                    count,
+                    "restored after a crash; {count} job queued again",
+                    "restored after a crash; {count} jobs queued again",
+                )
             )
         if (note := version_note(loaded.saved_with)) is not None:
             notes.append(note)
@@ -368,13 +392,13 @@ class MainWindow(QMainWindow):
             If there is no session, or the folder already holds files.
         """
         if self.session is None:
-            raise SessionError("nothing to save: open a photo first")
+            raise SessionError(tr("nothing to save: open a photo first"))
         folder = Path(folder)
         if folder.suffix != SESSION_SUFFIX:
             folder = folder.with_name(folder.name + SESSION_SUFFIX)
         root = self.session.root
         if root.project is None:
-            raise SessionError("the session's photo is missing")
+            raise SessionError(tr("the session's photo is missing"))
         if len(self.session) == 1 and self.session_folder is None:
             session = create_session(folder, root.project.image.path, project=root.project)
         else:
@@ -418,7 +442,7 @@ class MainWindow(QMainWindow):
             else:
                 save_session(session, self.recovery_folder)
         except (OSError, SessionError) as error:
-            self.statusBar().showMessage(f"autosave failed: {error}")
+            self.statusBar().showMessage(tr("autosave failed: {error}", error=error))
             return None
         self._pending = False
         self._update_title()
@@ -536,7 +560,7 @@ class MainWindow(QMainWindow):
         if stale_on_path(self.session, node.id):
             self.canvas.show_photo(node.project.image.path)
             self.statusBar().showMessage(
-                f"{node.label or node.id}: an image step above it runs again first"
+                tr("{node}: an image step above it runs again first", node=node.label or node.id)
             )
             self.rerun_stale(node.id)
             self._fill_layers()
@@ -556,7 +580,11 @@ class MainWindow(QMainWindow):
                 if older is not None:
                     self._show_result(node.id, True, older[0].svg)
                     self.statusBar().showMessage(
-                        f"made with penpath {older[1]}; redrawing with {__version__}"
+                        tr(
+                            "made with penpath {older}; redrawing with {version}",
+                            older=older[1],
+                            version=__version__,
+                        )
                     )
             if self._shown is None:
                 self.canvas.show_photo(node.project.image.path)
@@ -627,7 +655,7 @@ class MainWindow(QMainWindow):
             self._show_result(DRAFT_ID, True, cached.svg)
             return
         self._draft_job = self.queue.submit(node, draft=True)
-        self.statusBar().showMessage("computing the draft preview...")
+        self.statusBar().showMessage(tr("computing the draft preview..."))
 
     def show_texts(self) -> None:
         """Show the Text tab's texts on the drawing, ready to drag."""
@@ -689,7 +717,7 @@ class MainWindow(QMainWindow):
         self.inspector_dock.show()
         self.inspector_dock.raise_()
         for index in range(self.inspector.tabs.count()):
-            if self.inspector.tabs.tabText(index).startswith("Style"):
+            if self.inspector.tabs.tabText(index).startswith(tr("Style")):
                 self.inspector.tabs.setCurrentIndex(index)
 
     def try_styles(self, pfms: list[str]) -> list[Node]:
@@ -741,7 +769,7 @@ class MainWindow(QMainWindow):
             return []
         base = self.session.node(node_id or self.session.active_id)
         if base.project is None:
-            self.statusBar().showMessage("this step does not load; it cannot be varied")
+            self.statusBar().showMessage(tr("this step does not load; it cannot be varied"))
             return []
         dialog = VariationsDialog(
             self.inspector.field_specs(),
@@ -778,13 +806,15 @@ class MainWindow(QMainWindow):
         if self.queue is not None:
             self.queue.submit_group(session, group.id)
         self._tree_changed()
-        self.statusBar().showMessage(f"{len(nodes)} variants in {group.name}", 5000)
+        self.statusBar().showMessage(
+            tr("{nodes} variants in {name}", nodes=len(nodes), name=group.name), 5000
+        )
         return nodes
 
     def show_gallery(self) -> StyleGallery | None:
         """Open the style gallery (one at a time) on the active step; return it."""
         if self.session is None:
-            self.statusBar().showMessage("Open a photo first")
+            self.statusBar().showMessage(tr("Open a photo first"))
             return None
         if self.gallery is None:
             self.gallery = StyleGallery(self)
@@ -798,7 +828,9 @@ class MainWindow(QMainWindow):
 
     def _ask_many(self, count: int) -> bool:
         answer = QMessageBox.question(
-            self, "Many variants", f"Make {count} variants? Each one is drawn in the background."
+            self,
+            tr("Many variants"),
+            tr("Make {count} variants? Each one is drawn in the background.", count=count),
         )
         return answer == QMessageBox.StandardButton.Yes
 
@@ -839,7 +871,7 @@ class MainWindow(QMainWindow):
         missing = missing_models(params)
         if missing and not self.ask_download(missing):
             return None
-        name = str(params.get("step", "image step")).replace("_", " ")
+        name = str(params.get("step", tr("image step"))).replace("_", " ")
 
         def work(control: TaskControl) -> ImageResult:
             if missing:
@@ -857,11 +889,13 @@ class MainWindow(QMainWindow):
         try:
             session.node(base_id)
         except SessionError:
-            self.statusBar().showMessage("the step it was made on was deleted: result dropped")
+            self.statusBar().showMessage(tr("the step it was made on was deleted: result dropped"))
             return
         if session.active_id != base_id:
             if not self.leave_draft():
-                self.statusBar().showMessage(f"{result.label}: not added (draft kept)")
+                self.statusBar().showMessage(
+                    tr("{label}: not added (draft kept)", label=result.label)
+                )
                 return
             session.checkout(base_id)
         apply_result(session, self.image_folder(), result)
@@ -881,13 +915,15 @@ class MainWindow(QMainWindow):
         looks at what ``done`` stored.
         """
         if self.task is not None and self.task.running:
-            self.statusBar().showMessage(f"wait: {self.task.name} is still running")
+            self.statusBar().showMessage(tr("wait: {name} is still running", name=self.task.name))
             return None
         task = BackgroundTask(function, name, self)
         self.task = task
         task.finished.connect(done)
         task.failed.connect(self._task_failed)
-        task.cancelled.connect(lambda: self.statusBar().showMessage(f"{name}: cancelled", 5000))
+        task.cancelled.connect(
+            lambda: self.statusBar().showMessage(tr("{name}: cancelled", name=name), 5000)
+        )
         for signal in (task.finished, task.failed, task.cancelled):
             signal.connect(self._task_ended)
         self.task_bar.follow(task)
@@ -925,17 +961,21 @@ class MainWindow(QMainWindow):
         image, params = rerun_input(session, node.id)
         missing = missing_models(params)
         if missing and not self.ask_download(missing):
-            self.statusBar().showMessage(f"{node.label or node.id}: needs a model to run again")
+            self.statusBar().showMessage(
+                tr("{node}: needs a model to run again", node=node.label or node.id)
+            )
             return None
         label = node.label or node.id
 
         def work(control: TaskControl) -> ImageResult:
             if missing:
                 download_models(missing, control.download_progress)
-            control.progress(f"running {label} again...")
+            control.progress(tr("running {label} again...", label=label))
             return compute(image, params, download=False)
 
-        return self._run_task(work, f"rerun {label}", lambda done: self._rerun_done(node.id, done))
+        return self._run_task(
+            work, tr("rerun {label}", label=label), lambda done: self._rerun_done(node.id, done)
+        )
 
     def _rerun_done(self, node_id: str, result: ImageResult) -> None:
         session = self.session
@@ -991,7 +1031,7 @@ class MainWindow(QMainWindow):
     def _ask_download(self, models: list[ModelFile]) -> bool:
         answer = QMessageBox.question(
             self,
-            "Download models",
+            tr("Download models"),
             download_question(models),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
@@ -999,11 +1039,11 @@ class MainWindow(QMainWindow):
 
     def _ask_leave(self) -> str:
         box = QMessageBox(self)
-        box.setWindowTitle("Unapplied changes")
-        box.setText("The Inspector has changes that are not applied yet.")
-        apply = box.addButton("Apply", QMessageBox.ButtonRole.AcceptRole)
-        discard = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Stay", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr("Unapplied changes"))
+        box.setText(tr("The Inspector has changes that are not applied yet."))
+        apply = box.addButton(tr("Apply"), QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(tr("Discard"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("Stay"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         clicked = box.clickedButton()
         return "apply" if clicked is apply else "discard" if clicked is discard else "stay"
@@ -1093,7 +1133,7 @@ class MainWindow(QMainWindow):
     def show_compare(self, source: str | None = None) -> CompareView | None:
         """Open the compare view (one at a time) on ``group:ID``, ``pinned`` or ``all``."""
         if self.session is None:
-            self.statusBar().showMessage("Open a photo first")
+            self.statusBar().showMessage(tr("Open a photo first"))
             return None
         if self.compare is None:
             self.compare = CompareView(self)
@@ -1183,7 +1223,10 @@ class MainWindow(QMainWindow):
         if svg is None:
             self.want_full_result(node_id)
             raise ExportError(
-                f"{self._label(node_id)} is still being drawn: export when it is ready"
+                tr(
+                    "{label} is still being drawn: export when it is ready",
+                    label=self._label(node_id),
+                )
             )
         result = export_node(
             self._session(),
@@ -1266,26 +1309,31 @@ class MainWindow(QMainWindow):
     def ask_clear_cache(self) -> threading.Thread | None:
         """File > Clear cache: say how much can be freed, then free it if confirmed."""
         if self.queue is None:
-            self.statusBar().showMessage("No session open: nothing cached.")
+            self.statusBar().showMessage(tr("No session open: nothing cached."))
             return None
         freeable = self.queue.cache.rebuildable_bytes(self.kept_nodes())
         if freeable == 0:
-            self.statusBar().showMessage("Nothing to clear: every cached result is in use.")
+            self.statusBar().showMessage(tr("Nothing to clear: every cached result is in use."))
             return None
         if not self._ask_clear(freeable):
             return None
         thread = self.clean_cache(limit_bytes=0)
         if thread is not None:
-            self.statusBar().showMessage(f"Clearing {format_size(freeable)} of cached results...")
+            self.statusBar().showMessage(
+                tr("Clearing {freeable} of cached results...", freeable=format_size(freeable))
+            )
         return thread
 
     def _ask_clear(self, freeable: int) -> bool:
         answer = QMessageBox.question(
             self,
-            "Clear cache",
-            f"{format_size(freeable)} can be freed. The results of the active step, pinned "
-            "steps, open variant groups and running jobs are kept; anything else is drawn "
-            "again when you next look at it.\n\nClear the cache?",
+            tr("Clear cache"),
+            tr(
+                "{freeable} can be freed. The results of the active step, pinned steps, "
+                "open variant groups and running jobs are kept; anything else is drawn "
+                "again when you next look at it.\n\nClear the cache?",
+                freeable=format_size(freeable),
+            ),
         )
         return answer == QMessageBox.StandardButton.Yes
 
@@ -1337,9 +1385,15 @@ class MainWindow(QMainWindow):
             return
         if event.status == "ready" and event.output is not None:
             self._show_result(DRAFT_ID, True, event.output.svg)
-            self.statusBar().showMessage("draft preview (Apply to keep it)")
+            self.statusBar().showMessage(tr("draft preview (Apply to keep it)"))
         elif event.status in ("failed", "cancelled"):
-            self.statusBar().showMessage(f"draft preview {event.status}: {event.message}")
+            self.statusBar().showMessage(
+                tr(
+                    "draft preview {status}: {message}",
+                    status=status_word(event.status),
+                    message=event.message,
+                )
+            )
 
     def _show_result(self, node_id: str, draft: bool, svg: Path) -> None:
         """Put a node's drawing on the canvas, keeping the zoom when it replaces its draft."""
@@ -1351,7 +1405,7 @@ class MainWindow(QMainWindow):
         self._shown = (node_id, draft)
         self.show_texts()
         self.plot_numbers.show_svg(svg, saved_profile(), draft=draft)
-        self.statusBar().showMessage("draft" if draft else "", 2000)
+        self.statusBar().showMessage(tr("draft") if draft else "", 2000)
         self._fill_layers()
 
     def picture_of(self, node: Node) -> tuple[Path | None, str | None]:
@@ -1381,61 +1435,71 @@ class MainWindow(QMainWindow):
         """List running and queued jobs with Cancel, failed nodes with Retry and Details."""
         self.jobs_menu.clear()
         if self.queue is None or self.session is None:
-            self.jobs_menu.addAction("No session").setEnabled(False)
+            self.jobs_menu.addAction(tr("No session")).setEnabled(False)
             return
         pending = self.queue.pending()
         for _job, node_id, draft, state in pending:
             label = self._label(node_id)
-            text = f"Cancel {label}{' (draft)' if draft else ''}: {state}"
+            if draft:
+                label = tr("{label} (draft)", label=label)
+            text = tr("Cancel {label}: {state}", label=label, state=status_word(state))
             self.jobs_menu.addAction(text, partial(self.cancel_node, node_id))
         stopped = [n for n in self.session if n.status in ("failed", "cancelled")]
         if pending and stopped:
             self.jobs_menu.addSeparator()
         for node in stopped:
-            sub = self.jobs_menu.addMenu(f"{node.label or node.id}: {node.status}")
-            sub.addAction("Retry", partial(self.retry_node, node.id))
-            sub.addAction("Details", partial(self._details, node))
+            sub = self.jobs_menu.addMenu(f"{node.label or node.id}: {status_word(node.status)}")
+            sub.addAction(tr("Retry"), partial(self.retry_node, node.id))
+            sub.addAction(tr("Details"), partial(self._details, node))
         if not pending and not stopped:
-            self.jobs_menu.addAction("No jobs").setEnabled(False)
+            self.jobs_menu.addAction(tr("No jobs")).setEnabled(False)
 
     def _details(self, node: Node) -> None:
-        QMessageBox.information(self, node.label or node.id, node.reason or "no reason recorded")
+        QMessageBox.information(
+            self, node.label or node.id, node.reason or tr("no reason recorded")
+        )
 
     def _update_jobs_button(self) -> None:
         count = len(self.queue.pending()) if self.queue is not None else 0
-        self.jobs_button.setText(f"Jobs ({count})" if count else "Jobs")
+        self.jobs_button.setText(tr("Jobs ({count})", count=count) if count else tr("Jobs"))
 
     # -- menus -------------------------------------------------------------------------
 
     def _menus(self) -> None:
         """Build the File, Edit, View and Help menus and the toolbar."""
-        file_menu = self.menuBar().addMenu("&File")
-        self._action(file_menu, "&Open photo...", self._ask_photo, QKeySequence.StandardKey.Open)
-        self._action(file_menu, "Open &session...", self._ask_session, "Ctrl+Shift+O")
-        self._action(file_menu, "Open &drawing...", self._ask_drawing, "Ctrl+D")
+        file_menu = self.menuBar().addMenu(tr("&File"))
+        self._action(
+            file_menu, tr("&Open photo..."), self._ask_photo, QKeySequence.StandardKey.Open
+        )
+        self._action(file_menu, tr("Open &session..."), self._ask_session, "Ctrl+Shift+O")
+        self._action(file_menu, tr("Open &drawing..."), self._ask_drawing, "Ctrl+D")
         file_menu.addSeparator()
-        self._action(file_menu, "&Save", self._save_clicked, QKeySequence.StandardKey.Save)
-        self._action(file_menu, "Save &as...", self._ask_save_as, QKeySequence.StandardKey.SaveAs)
+        self._action(file_menu, tr("&Save"), self._save_clicked, QKeySequence.StandardKey.Save)
+        self._action(
+            file_menu, tr("Save &as..."), self._ask_save_as, QKeySequence.StandardKey.SaveAs
+        )
         file_menu.addSeparator()
-        self.export_action = self._action(file_menu, "&Export...", self.ask_export, "Ctrl+E")
+        self.export_action = self._action(file_menu, tr("&Export..."), self.ask_export, "Ctrl+E")
         file_menu.addSeparator()
-        self._action(file_menu, "C&lear cache...", self.ask_clear_cache)
+        self._action(file_menu, tr("C&lear cache..."), self.ask_clear_cache)
         file_menu.addSeparator()
-        self._action(file_menu, "&Quit", self.close, QKeySequence.StandardKey.Quit)
+        self._action(file_menu, tr("&Quit"), self.close, QKeySequence.StandardKey.Quit)
 
-        edit = self.menuBar().addMenu("&Edit")
-        self.undo_action = self._action(edit, "&Undo (go to parent)", self.undo, "Ctrl+Z")
-        self.redo_action = self._action(edit, "&Redo", self.redo, "Ctrl+Shift+Z")
+        edit = self.menuBar().addMenu(tr("&Edit"))
+        self.undo_action = self._action(edit, tr("&Undo (go to parent)"), self.undo, "Ctrl+Z")
+        self.redo_action = self._action(edit, tr("&Redo"), self.redo, "Ctrl+Shift+Z")
 
-        view = self.menuBar().addMenu("&View")
-        self._action(view, "Zoom &in", self.canvas.zoom_in, QKeySequence.StandardKey.ZoomIn)
-        self._action(view, "Zoom &out", self.canvas.zoom_out, QKeySequence.StandardKey.ZoomOut)
-        self._action(view, "&Fit", self.canvas.fit, "Ctrl+0")
-        self._action(view, "&Actual size", self.canvas.actual_size, "Ctrl+1")
+        view = self.menuBar().addMenu(tr("&View"))
+        self._action(view, tr("Zoom &in"), self.canvas.zoom_in, QKeySequence.StandardKey.ZoomIn)
+        self._action(view, tr("Zoom &out"), self.canvas.zoom_out, QKeySequence.StandardKey.ZoomOut)
+        self._action(view, tr("&Fit"), self.canvas.fit, "Ctrl+0")
+        self._action(view, tr("&Actual size"), self.canvas.actual_size, "Ctrl+1")
         view.addSeparator()
-        self.gallery_action = self._action(view, "Style &gallery...", self.show_gallery, "Ctrl+G")
+        self.gallery_action = self._action(
+            view, tr("Style &gallery..."), self.show_gallery, "Ctrl+G"
+        )
         self.compare_action = self._action(
-            view, "&Compare...", partial(self.show_compare, None), "Ctrl+K"
+            view, tr("&Compare..."), partial(self.show_compare, None), "Ctrl+K"
         )
         view.addSeparator()
         view.addAction(self.travel_action)
@@ -1444,11 +1508,11 @@ class MainWindow(QMainWindow):
         for dock in (self.history_dock, self.inspector_dock, self.options_dock):
             view.addAction(dock.toggleViewAction())
         view.addSeparator()
-        self.theme_menu = view.addMenu("T&heme")
+        self.theme_menu = view.addMenu(tr("T&heme"))
         self.theme_actions: dict[ThemeName, QAction] = {}
         group = QActionGroup(self)
         for name in THEMES:
-            action = QAction(name.capitalize(), self, checkable=True)
+            action = QAction(say(THEME_TEXT[name]), self, checkable=True)
             action.setData(name)
             action.triggered.connect(partial(self.set_theme, name))
             group.addAction(action)
@@ -1460,10 +1524,10 @@ class MainWindow(QMainWindow):
 
         self._language_menu(view)
 
-        help_menu = self.menuBar().addMenu("&Help")
-        self._action(help_menu, "&Words used here...", self.show_words)
+        help_menu = self.menuBar().addMenu(tr("&Help"))
+        self._action(help_menu, tr("&Words used here..."), self.show_words)
 
-        toolbar = QToolBar("Main", self)
+        toolbar = QToolBar(tr("Main"), self)
         toolbar.setObjectName("main_toolbar")
         toolbar.setMovable(False)
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -1546,10 +1610,10 @@ class MainWindow(QMainWindow):
         menu.addAction(action)
         return action
 
-    def _dock(self, title: str, widget: QWidget, area: Qt.DockWidgetArea) -> QDockWidget:
+    def _dock(self, name: str, title: str, widget: QWidget, area: Qt.DockWidgetArea) -> QDockWidget:
         """Add a dock."""
         dock = QDockWidget(title, self)
-        dock.setObjectName(f"{title.lower()}_dock")
+        dock.setObjectName(f"{name}_dock")
         dock.setWidget(widget)
         self.addDockWidget(area, dock)
         return dock
@@ -1572,30 +1636,30 @@ class MainWindow(QMainWindow):
         """Return the right-click menu of a node (the dialogs run when chosen)."""
         node = self._session().node(node_id)
         menu = QMenu(self)
-        menu.addAction("Rename...", lambda: self._ask_rename(node_id))
-        menu.addAction("Note...", lambda: self._ask_note(node_id))
-        menu.addAction("Unpin" if node.pinned else "Pin", lambda: self.toggle_pin(node_id))
+        menu.addAction(tr("Rename..."), lambda: self._ask_rename(node_id))
+        menu.addAction(tr("Note..."), lambda: self._ask_note(node_id))
+        menu.addAction(tr("Unpin") if node.pinned else tr("Pin"), lambda: self.toggle_pin(node_id))
         if node.status in ("queued", "running"):
-            menu.addAction("Cancel job", lambda: self.cancel_node(node_id))
+            menu.addAction(tr("Cancel job"), lambda: self.cancel_node(node_id))
         elif node.status in ("failed", "cancelled"):
-            menu.addAction("Retry", lambda: self.retry_node(node_id))
+            menu.addAction(tr("Retry"), lambda: self.retry_node(node_id))
         menu.addAction(
-            "Try variations...", lambda: self.open_variations(node_id=node_id)
+            tr("Try variations..."), lambda: self.open_variations(node_id=node_id)
         ).setEnabled(node.project is not None)
         if node.group is not None:
             group_id = node.group
-            menu.addAction("Compare group...", lambda: self.show_compare(f"group:{group_id}"))
+            menu.addAction(tr("Compare group..."), lambda: self.show_compare(f"group:{group_id}"))
         exportable = node.kind in DRAWN_KINDS and node.project is not None
-        menu.addAction("Export...", lambda: self.ask_export(node_id)).setEnabled(exportable)
+        menu.addAction(tr("Export..."), lambda: self.ask_export(node_id)).setEnabled(exportable)
         menu.addSeparator()
         editable = node.parent is not None and node.project is not None
-        branch = menu.addAction("Edit as new branch...", lambda: self._ask_edit(node_id))
+        branch = menu.addAction(tr("Edit as new branch..."), lambda: self._ask_edit(node_id))
         branch.setEnabled(editable)
-        off = menu.addAction("Disable step", lambda: self._try(self.disable, node_id))
+        off = menu.addAction(tr("Disable step"), lambda: self._try(self.disable, node_id))
         off.setEnabled(editable)
         count = len(self._session().delete_plan(node_id))
         delete = menu.addAction(
-            f"Delete branch ({count} step{'s' if count != 1 else ''})...",
+            trn(count, "Delete branch ({count} step)...", "Delete branch ({count} steps)..."),
             lambda: self.ask_delete(node_id),
         )
         delete.setEnabled(node.parent is not None)
@@ -1609,14 +1673,14 @@ class MainWindow(QMainWindow):
     def _ask_photo(self) -> None:
         if not self.leave_draft() or not self.settle_unsaved():
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Open photo", "", PHOTO_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Open photo"), "", say(PHOTO_FILTER))
         if path:
             self._try(self.open_photo, path)
 
     def _ask_session(self) -> None:
         if not self.leave_draft() or not self.settle_unsaved():
             return
-        folder = QFileDialog.getExistingDirectory(self, "Open session folder (NAME.penpath)")
+        folder = QFileDialog.getExistingDirectory(self, tr("Open session folder (NAME.penpath)"))
         if not folder:
             return
         try:
@@ -1625,7 +1689,9 @@ class MainWindow(QMainWindow):
             if "open in another penpath" not in str(error):
                 QMessageBox.warning(self, "penpath", str(error))
                 return
-            answer = QMessageBox.question(self, "penpath", f"{error}.\nOpen it anyway?")
+            answer = QMessageBox.question(
+                self, "penpath", tr("{error}.\nOpen it anyway?", error=error)
+            )
             if (
                 answer != QMessageBox.StandardButton.Yes
                 or self._try(lambda: self.open_session(folder, force=True)) is None
@@ -1635,23 +1701,23 @@ class MainWindow(QMainWindow):
 
     def _ask_save(self) -> SaveAnswer:
         box = QMessageBox(self)
-        box.setWindowTitle("Save the session?")
-        box.setText("This session has steps that are not saved in a session folder.")
-        save = box.addButton("Save as...", QMessageBox.ButtonRole.AcceptRole)
-        discard = box.addButton("Don't save", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr("Save the session?"))
+        box.setText(tr("This session has steps that are not saved in a session folder."))
+        save = box.addButton(tr("Save as..."), QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(tr("Don't save"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         clicked = box.clickedButton()
         return "save" if clicked is save else "discard" if clicked is discard else "cancel"
 
     def _ask_restore(self, folder: Path) -> RestoreAnswer:
-        name = "an unsaved session" if is_recovery_folder(folder) else folder.name
+        name = tr("an unsaved session") if is_recovery_folder(folder) else folder.name
         box = QMessageBox(self)
-        box.setWindowTitle("Restore session?")
-        box.setText(f"penpath closed unexpectedly while {name} was open. Restore it?")
-        restore = box.addButton("Restore", QMessageBox.ButtonRole.AcceptRole)
-        discard = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr("Restore session?"))
+        box.setText(tr("penpath closed unexpectedly while {name} was open. Restore it?", name=name))
+        restore = box.addButton(tr("Restore"), QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(tr("Discard"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("Later"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         clicked = box.clickedButton()
         return "restore" if clicked is restore else "discard" if clicked is discard else "later"
@@ -1659,7 +1725,7 @@ class MainWindow(QMainWindow):
     def _ask_drawing(self) -> None:
         if not self.leave_draft():
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Open drawing", "", DRAWING_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Open drawing"), "", say(DRAWING_FILTER))
         if path:
             self._try(self.open_drawing, path)
 
@@ -1667,7 +1733,7 @@ class MainWindow(QMainWindow):
         if self.session is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save session as", f"{self.session.root.label}{SESSION_SUFFIX}"
+            self, tr("Save session as"), f"{self.session.root.label}{SESSION_SUFFIX}"
         )
         if path:
             self._try(self.save_session_as, path)
@@ -1691,13 +1757,15 @@ class MainWindow(QMainWindow):
         return dialog
 
     def _ask_rename(self, node_id: str) -> None:
-        text, ok = QInputDialog.getText(self, "Rename step", "Name:", text=self._label(node_id))
+        text, ok = QInputDialog.getText(
+            self, tr("Rename step"), tr("Name:"), text=self._label(node_id)
+        )
         if ok:
             self.rename_node(node_id, text)
 
     def _ask_note(self, node_id: str) -> None:
         note = self._session().node(node_id).note
-        text, ok = QInputDialog.getMultiLineText(self, "Note", "Note on this step:", note)
+        text, ok = QInputDialog.getMultiLineText(self, tr("Note"), tr("Note on this step:"), note)
         if ok:
             self.set_note(node_id, text)
 
@@ -1705,7 +1773,10 @@ class MainWindow(QMainWindow):
         changes = self._session().diff(node_id)
         current = "\n".join(f"{c.key} = {json.dumps(c.after)}" for c in changes)
         text, ok = QInputDialog.getMultiLineText(
-            self, "Edit as new branch", "Values to set (key = value, one per line):", current
+            self,
+            tr("Edit as new branch"),
+            tr("Values to set (key = value, one per line):"),
+            current,
         )
         if ok:
             self._try(lambda: self.edit_as_branch(node_id, parse_values(text)))
@@ -1715,15 +1786,21 @@ class MainWindow(QMainWindow):
         count = len(self._session().delete_plan(node_id))
         answer = QMessageBox.question(
             self,
-            "Delete branch",
-            f"Delete {self._label(node_id)} and the steps below it ({count})?",
+            tr("Delete branch"),
+            tr(
+                "Delete {label} and the steps below it ({count})?",
+                label=self._label(node_id),
+                count=count,
+            ),
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
             self.delete_branch(node_id)
         except SessionError as error:
-            force = QMessageBox.question(self, "Delete branch", f"{error}.\nDelete anyway?")
+            force = QMessageBox.question(
+                self, tr("Delete branch"), tr("{error}.\nDelete anyway?", error=error)
+            )
             if force == QMessageBox.StandardButton.Yes:
                 self._try(lambda: self.delete_branch(node_id, force=True))
 
@@ -1739,7 +1816,7 @@ class MainWindow(QMainWindow):
 
     def _session(self) -> Session:
         if self.session is None:
-            raise SessionError("no session is open")
+            raise SessionError(tr("no session is open"))
         return self.session
 
     def _label(self, node_id: str) -> str:
@@ -1799,7 +1876,9 @@ class MainWindow(QMainWindow):
         try:
             lock(folder)
         except OSError as error:
-            self.statusBar().showMessage(f"cannot mark {folder.name} open: {error}")
+            self.statusBar().showMessage(
+                tr("cannot mark {name} open: {error}", name=folder.name, error=error)
+            )
         QSettings().setValue(OPEN_KEY, str(folder))
 
     def _release(self, *, discard: bool = False) -> None:
