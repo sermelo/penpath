@@ -583,6 +583,54 @@ For a text-only SVG use `penpath text STRING -o out.svg` with `--font`,
 `--size`, `--at` (default `center,middle`), `--position X,Y`, `--paper`,
 `--margin` and `--pen`.
 
+#### Frames
+
+`--frame STYLE[:KEY=VALUE,...]` draws a decorative frame round the picture, in
+the SVG, so it shows in the preview and plots on any machine. The picture is
+made smaller to fit inside, so the frame stays within the paper margins and
+never runs over the drawing. (`penpath gcode --frame` is something else: a plain
+rectangle round the page, drawn first to check where the paper lies.)
+
+| Style | Look | `size` (default) |
+|---|---|---|
+| `plain` | Straight lines | — |
+| `rounded` / `cut` / `notched` | Rounded, diagonal or hollowed corners | Corner size (8 mm) |
+| `oval` / `arch` | The drawing is clipped inside the shape | — |
+| `band` | A diagonally hatched band between two lines | Band width (4 mm) |
+| `corners` | Lines that cross into a square at each corner | Square size (6 mm) |
+| `sketch` | Slightly wavy lines that overshoot the corners | Longest overshoot (3 mm) |
+
+| Key | Default | Description |
+|---|---|---|
+| `lines` | `1` | Lines one inside the other (1 - 6); for `sketch`, passes over the same line. |
+| `gap` | `1.5` | Distance between the lines, and between the hatches of `band`, in mm. |
+| `size` | by style | See the table above, in mm. |
+| `margin` | `0` | Blank paper outside the frame, on top of the paper margin, in mm. |
+| `padding` | `2` | Blank paper between the frame and the drawing, in mm. |
+| `around` | `picture` | `picture` fits the frame to the picture; `page` to the paper margins. |
+| `seed` | `0` | The wobble of `sketch`. |
+
+`--frame-pen PEN` draws the frame with an existing pen's name, a preset or an
+inline pen, as its own layer; without it the frame joins the main pen's layer.
+Text can sit in the frame's line: `--text-inset 0` puts it on the edge and
+`--text-knockout` opens the lines round it.
+
+```bash
+penpath convert photo.jpg -o framed.svg --frame rounded:lines=2,gap=2
+penpath convert photo.jpg -o oval.svg --frame oval --frame-pen "0.5,#B01020"
+```
+
+In a project file the keys have their full names:
+
+```yaml
+frame:
+  style: rounded
+  lines: 2
+  gap_mm: 2
+  size_mm: 10
+  pen: "0.5,#B01020"
+```
+
 ### `penpath depth` — Make a depth map (optional `ml` extra)
 
 ```

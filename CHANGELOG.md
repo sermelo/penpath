@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - AI skill (#403): `skills/penpath/` teaches an AI agent (Agent Skills format: Claude Code, opencode, ...) to go from a photo to a drawing: which style suits which subject, how to prepare the photo, to look at the preview and fix what it sees, colour, and what to ask before writing G-code. Every command in it runs in the tests.
+- Decorative frames (#319): `penpath convert --frame STYLE[:key=value,...]` (project `frame:`) draws a frame round the picture: `plain`, `rounded`, `cut`, `notched`, `oval`, `arch`, `band`, `corners` or `sketch`, with any number of lines, `gap`, `size`, `margin`, `padding` and `around=picture|page`; `--frame-pen` gives it its own pen and layer. The picture is made smaller to fit inside, `oval` and `arch` clip it, and a caption with `--text-knockout` can sit in the frame's line. Without `--frame` nothing changes.
 
 ## [0.4.0] - 2026-12-21
 
