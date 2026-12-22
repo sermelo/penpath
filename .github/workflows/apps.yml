@@ -50,15 +50,27 @@ jobs:
         with:
           enable-cache: true
 
+      # The xcb ones are bundled in the app: many desktops lack some of them, and
+      # then no window opens. Xvfb: a screen to open a real window on.
       - name: Install Qt's EGL library
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0 xvfb \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-shape0 libxcb-util1 libxcb-xinerama0 libxcb-xkb1
 
       - name: Install penpath and PyInstaller
         run: uv sync --frozen --no-editable --extra gui --extra ml --group apps
 
       - name: Build the app
-        run: uv run --no-sync pyinstaller --noconfirm --workpath build packaging/penpath.spec
+        run: uv run --no-sync pyinstaller --noconfirm --workpath build packaging/penpath.spec 2>&1 | tee build.log
+
+      - name: Check that the app has its window libraries
+        if: runner.os == 'Linux'
+        run: |
+          if grep "could not resolve 'libx" build.log; then exit 1; fi
+          ls dist/penpath/_internal/libxcb-cursor.so.0 dist/penpath/_internal/libxkbcommon-x11.so.0
 
       # The app must work without this machine's Python and vpype.
       - name: Smoke test the command line
@@ -66,11 +78,11 @@ jobs:
 
       - name: Draw a photo in the window
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'xcb' || 'offscreen' }}
         run: |
           out="$RUNNER_TEMP/self test ñ"
           mkdir -p "$out"
-          "${{ matrix.program }}" --self-test tests/fixtures/images/reference/circle.png "$out"
+          ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} "${{ matrix.program }}" --self-test tests/fixtures/images/reference/circle.png "$out"
           ls -l "$out"
 
       - name: Pack
@@ -93,12 +105,12 @@ jobs:
 
       - name: Try the packed app
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'xcb' || 'offscreen' }}
         run: |
           out="$RUNNER_TEMP/packed"
           mkdir -p "$out"
           case "$RUNNER_OS" in
-            Linux) app=(dist/*.AppImage --appimage-extract-and-run) ;;
+            Linux) app=(xvfb-run -a dist/*.AppImage --appimage-extract-and-run) ;;
             macOS)
               hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/dmg"
               app=("$RUNNER_TEMP/dmg/penpath.app/Contents/MacOS/penpath")
