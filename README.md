@@ -188,9 +188,12 @@ writes a colour map.
 | ![Owl in plain regions](docs/images/gallery/regions_owl.png) | ![Owl with automatic texture styles](docs/images/gallery/regions_owl_auto_style.png) |
 | ![Cathedral in plain regions](docs/images/gallery/regions_cathedral.png) | ![Cathedral with automatic texture styles](docs/images/gallery/regions_cathedral_auto_style.png) |
 
-Not sure which one suits your photo? Draw all of them on one sheet:
+Not sure which one suits your photo? Ask for five suggestions: ready-to-run
+commands, best first, with the reason for each. Add `--render` to see them drawn
+on one sheet. Or draw every style on one sheet:
 
 ```bash
+penpath suggest photo.jpg
 penpath compare photo.jpg -o all_styles.png
 ```
 

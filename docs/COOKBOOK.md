@@ -9,6 +9,9 @@ start with the [README](../README.md).
 # Simple conversion with defaults
 penpath convert input.jpg
 
+# Not sure how to draw it? Five suggested commands (--render draws them on a sheet)
+penpath suggest photo.jpg
+
 # Custom output path (positional argument or -o/--output; give only one)
 penpath convert input.jpg output.svg
 penpath convert input.jpg -o output.svg

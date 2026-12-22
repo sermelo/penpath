@@ -78,6 +78,7 @@
 | 33 | CLI config file (TOML) | Persistent defaults | Default paper, pen, PFM, vpype path | XS | toml | **MVP** |
 | 59 | Desktop app | Go from photo to plot without the command line: try styles and settings side by side, go back to any step, export the one you like | Session tree (steps, branches, undo, replay), Inspector over every setting, style gallery, variants, compare, image editors (crop, cut out, erase), export SVG / G-code / project | L | PySide6 (optional `gui` extra) | **done** (preview in 0.4.0) — `penpath gui`, `penpath session` (#237); guide: [GUI.md](GUI.md); hands-on Windows/macOS check #353, downloadable apps #354 |
 | 60 | AI skill | An AI agent goes from a photo to a checked drawing without rediscovering penpath | Agent Skills folder: workflow, style and fix tables, photo preparation, colour, machine safety; its commands run in the tests | S | — | **done** — [`skills/penpath/`](../skills/penpath/SKILL.md) (#403); MCP server decision #404 |
+| 61 | Suggestions | Know where to start with a photo | Measures the photo, then written rules pick five styles with settings and preparation; optional sheet of previews | S | cut-out models (optional `ml` extra) | **done** — `penpath suggest` (#254) |
 
 ---
 

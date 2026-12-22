@@ -64,7 +64,9 @@ their own fixes. See [references/prepare.md](references/prepare.md).
 | "Quick to plot" | `contour` | `edge_sketch`, `tsp` |
 
 [references/styles.md](references/styles.md) has every style with the settings
-worth changing. When nothing stands out, draw them all on one sheet (under a
+worth changing. `penpath suggest photo.jpg` prints five commands picked by
+measuring the photo; check its guess of what the photo shows against what you
+see. When nothing stands out, draw them all on one sheet (under a
 minute). Its tiles are coarse, so use it to shortlist, not to decide:
 
 ```bash
