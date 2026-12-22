@@ -46,7 +46,7 @@ _SKILL = [
 
 
 # Each group runs in its own workspace, in reading order.
-_DOCS = {"readme and cookbook": (_README, _COOKBOOK), "ai skill": tuple(_SKILL)}
+_DOCS = {"readme": (_README,), "cookbook": (_COOKBOOK,), "ai skill": tuple(_SKILL)}
 
 
 def _commands_in(docs: tuple[Path, ...]) -> list[str]:
@@ -55,7 +55,7 @@ def _commands_in(docs: tuple[Path, ...]) -> list[str]:
 
 
 def _documented_commands() -> list[str]:
-    """Commands from the README first, then the cookbook, then the AI skill."""
+    """Commands from every document, in the order of ``_DOCS``."""
     return [command for docs in _DOCS.values() for command in _commands_in(docs)]
 
 
@@ -364,7 +364,9 @@ def _pregenerate(runner: CliRunner) -> None:
         assert result.exit_code == 0, f"fixture setup failed: {argv}\n{result.output}"
 
 
-@pytest.mark.parametrize(("group", "at_least"), [("readme and cookbook", 40), ("ai skill", 20)])
+@pytest.mark.parametrize(
+    ("group", "at_least"), [("readme", 15), ("cookbook", 60), ("ai skill", 20)]
+)
 def test_readme_commands_run(workspace: Path, group: str, at_least: int) -> None:
     """Every non-skipped ``penpath`` command in the docs and the AI skill must exit 0.
 

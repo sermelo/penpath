@@ -310,7 +310,10 @@ class TestSketchLinesAlgorithm:
     def test_erase_disabled(self):
         """Test algorithm with erase disabled."""
         img = self._create_test_image()
-        settings = SketchLinesSettings(seed=42, erase_enabled=False, line_density=1.0)
+        # Without erasing each stroke takes ~0.3 s and only max_strokes stops it (tested below).
+        settings = SketchLinesSettings(
+            seed=42, erase_enabled=False, line_density=1.0, max_strokes=10
+        )
         lines = sketch_lines(img, settings)
 
         assert len(lines) > 0

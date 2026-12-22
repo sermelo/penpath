@@ -150,9 +150,13 @@ class PlotNumbersLabel(QLabel):
         self.computed.emit(value)
 
     def close_pool(self) -> None:
-        """Stop the worker thread (pending results are dropped, later SVGs ignored)."""
+        """Stop the worker thread (pending results are dropped, later SVGs ignored).
+
+        Waits for a measurement that is running: it reads an SVG in the cache,
+        and Windows can't delete or move a file that is open.
+        """
         self._closed = True
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        self._pool.shutdown(wait=True, cancel_futures=True)
 
 
 def exportable_nodes(window: MainWindow) -> list[Node]:

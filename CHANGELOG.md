@@ -14,7 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Decorative frames (#319): `penpath convert --frame STYLE[:key=value,...]` (project `frame:`) draws a frame round the picture: `plain`, `rounded`, `cut`, `notched`, `oval`, `arch`, `band`, `corners` or `sketch`, with any number of lines, `gap`, `size`, `margin`, `padding` and `around=picture|page`; `--frame-pen` gives it its own pen and layer. The picture is made smaller to fit inside, `oval` and `arch` clip it, and a caption with `--text-knockout` can sit in the frame's line. Without `--frame` nothing changes.
 - CI on ARM and Intel Macs (#405): the tests, the smoke test (same output bytes as on x86-64), the installed wheel with the GUI walkthrough and the ML models also run on Linux arm64 and Windows on ARM; a new `Intel Mac` job runs them on `macos-15-intel` after each merge. The README lists the supported processors.
 
+### Changed
+- Faster pull request checks (#430): tests run on every core (`pytest-xdist`, new in the `dev` extra), macOS and ARM run after the merge instead of on the pull request, a new push cancels the outdated run, and documentation-only changes run just the required checks. A failure after the merge opens a "CI fails on main" issue. `docs/TESTING.md` lists what runs when.
+
 ### Fixed
+- Closing the window waits for the plot numbers and likeness scores being measured. They could still have a cached drawing open, and Windows can't delete or move an open file (also the cause of a test that failed at random on Windows).
+- A step that is run again because its photo changed could finish without its drawing ever being queued, and a very quick image step could lose its result.
 - The docs said the `ml` extra can't be installed on Intel Macs. It can: pip picks onnxruntime 1.23.2, the last version with Intel wheels.
 
 ## [0.4.0] - 2026-12-21

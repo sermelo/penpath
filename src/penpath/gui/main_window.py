@@ -845,10 +845,7 @@ class MainWindow(QMainWindow):
             control.progress(f"{name}...")
             return compute(current_image(base), params, download=False)
 
-        task = self._run_task(work, name)
-        if task is not None:
-            task.finished.connect(lambda done: self._image_step_done(base.id, done))
-        return task
+        return self._run_task(work, name, lambda done: self._image_step_done(base.id, done))
 
     def _image_step_done(self, base_id: str, result: ImageResult) -> None:
         """Add a finished image step under the node it was started on, and show it."""
@@ -870,14 +867,23 @@ class MainWindow(QMainWindow):
         self._tree_changed()
 
     def _run_task(
-        self, function: Callable[[TaskControl], object], name: str
+        self,
+        function: Callable[[TaskControl], object],
+        name: str,
+        done: Callable[[ImageResult], None],
     ) -> BackgroundTask | None:
-        """Start a background task (one at a time) shown in the status bar."""
+        """Start a background task (one at a time) shown in the status bar.
+
+        ``done`` gets its result. It is connected before the task starts, so a
+        quick one can't finish unheard, and before :meth:`_task_ended`, which
+        looks at what ``done`` stored.
+        """
         if self.task is not None and self.task.running:
             self.statusBar().showMessage(f"wait: {self.task.name} is still running")
             return None
         task = BackgroundTask(function, name, self)
         self.task = task
+        task.finished.connect(done)
         task.failed.connect(self._task_failed)
         task.cancelled.connect(lambda: self.statusBar().showMessage(f"{name}: cancelled", 5000))
         for signal in (task.finished, task.failed, task.cancelled):
@@ -927,10 +933,7 @@ class MainWindow(QMainWindow):
             control.progress(f"running {label} again...")
             return compute(image, params, download=False)
 
-        task = self._run_task(work, f"rerun {label}")
-        if task is not None:
-            task.finished.connect(lambda done: self._rerun_done(node.id, done))
-        return task
+        return self._run_task(work, f"rerun {label}", lambda done: self._rerun_done(node.id, done))
 
     def _rerun_done(self, node_id: str, result: ImageResult) -> None:
         session = self.session
@@ -943,6 +946,8 @@ class MainWindow(QMainWindow):
             return
         self.history.refresh()
         self.autosave()
+        if session.active_id in session.delete_plan(node_id):  # it waited for this picture
+            QTimer.singleShot(0, self._show_active)
         dialog = self.export_dialog
         if dialog is not None and dialog.isVisible() and dialog.node_id is not None:
             self.want_full_result(dialog.node_id)  # the next stale step, or the drawing
@@ -1811,11 +1816,14 @@ class MainWindow(QMainWindow):
             self.export_dialog.close()
         if self.gallery is not None:
             self.gallery.close()
+        if (compare := self.compare) is not None:
+            compare.close()
+            compare.wait_stopped()
+        self.plot_numbers.close_pool()  # before the cache is cleaned: it reads from it
         if self.session_folder is not None:
             self._wait_cleaning()
             self.clean_cache(wait=True)
         self._stop_queue()
-        self.plot_numbers.close_pool()
         self._closed = True
         event.accept()
 

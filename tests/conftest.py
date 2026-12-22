@@ -7,6 +7,10 @@ from pathlib import Path
 
 import pytest
 
+# xdist workers start with stdout on NUL, which Windows calls a terminal: Rich
+# would colour the output of every command (Rich reads this variable).
+os.environ.setdefault("TTY_COMPATIBLE", "0")
+
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 

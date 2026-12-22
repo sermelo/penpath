@@ -935,6 +935,10 @@ class CompareView(QDialog):
         self.status.setText(f"contact sheet saved: {path}")
         return path
 
+    def wait_stopped(self) -> None:
+        """Stop the background work and wait for what is running (it reads cached files)."""
+        self._executor.shutdown(wait=True, cancel_futures=True)
+
     def done(self, result: int) -> None:
         """Stop the background work when closed."""
         self._executor.shutdown(wait=False, cancel_futures=True)
