@@ -69,6 +69,7 @@
 | 27 | SVG export (layers per pen) | Standard vector format for plotters | Paper size, DPI, layer naming, inkscape:groupmode, background layer | S | svgwrite / lxml | **MVP** |
 | 28 | GCode export | Direct machine control | Pen up/down commands, feed rates, units, header/footer | M | — | **done** — `penpath gcode --profile` with built-in profiles (`generic`, `marlin_pen`, `servo`, `aquila`, `laser_grbl`) and user profiles; see [MACHINES](MACHINES.md) and [LASER](LASER.md) |
 | 58 | Single-stroke text | A caption or a name plotted cleanly with the drawing | Text, Hershey font (19), size (mm), anchor or position, pen; per-line styles in a project file | S | — (fonts bundled) | **done** — `penpath text`, `convert --text`, project `text:` (#307) |
+| 61 | Decorative frames | Finish a drawing like a card or a framed print | Style (9), lines, gap, size, margin, padding, round the picture or the page, pen | S | — | **done** — `convert --frame`, project `frame:` (#319); GUI step #332 |
 | 29 | HPGL / DXF export | Legacy cutter support | — | M | — | **out** |
 | 30 | PNG/PDF preview | Quick visual check | DPI, antialiasing, show pen-up moves | S | Cairo / reportlab | **later** |
 | **Presets & Config** ||||||
@@ -76,6 +77,7 @@
 | 32 | Preset system (filters, PFM, pens, paper) | Reuse/share configurations | Name, description, tags | M | — | **later** |
 | 33 | CLI config file (TOML) | Persistent defaults | Default paper, pen, PFM, vpype path | XS | toml | **MVP** |
 | 59 | Desktop app | Go from photo to plot without the command line: try styles and settings side by side, go back to any step, export the one you like | Session tree (steps, branches, undo, replay), Inspector over every setting, style gallery, variants, compare, image editors (crop, cut out, erase), export SVG / G-code / project | L | PySide6 (optional `gui` extra) | **done** (preview in 0.4.0) — `penpath gui`, `penpath session` (#237); guide: [GUI.md](GUI.md); hands-on Windows/macOS check #353, downloadable apps #354 |
+| 60 | AI skill | An AI agent goes from a photo to a checked drawing without rediscovering penpath | Agent Skills folder: workflow, style and fix tables, photo preparation, colour, machine safety; its commands run in the tests | S | — | **done** — [`skills/penpath/`](../skills/penpath/SKILL.md) (#403); MCP server decision #404 |
 
 ---
 

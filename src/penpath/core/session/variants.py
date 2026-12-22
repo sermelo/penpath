@@ -509,11 +509,11 @@ def _apply_changes(project: Project, values: Mapping[str, object]) -> Project:
 
 
 def step_kind(keys: Iterable[str]) -> StepKind:
-    """Return the kind of step an edit makes: ``image``, ``finish`` (text only) or ``draw``."""
+    """Return the kind of step an edit makes: ``image``, ``finish`` (text, frame) or ``draw``."""
     keys = list(keys)
     if keys and all(k.split(".", 1)[0] == "image" for k in keys):
         return "image"
-    if keys and all(k.split(".", 1)[0] == "text" for k in keys):
+    if keys and all(k.split(".", 1)[0] in ("text", "frame") for k in keys):
         return "finish"
     return "draw"
 

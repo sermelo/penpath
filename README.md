@@ -207,6 +207,20 @@ bounding box of each line is reported in millimetres. Use a project file
 `text:` list for lines with different fonts or sizes. `penpath text` makes a
 text-only SVG.
 
+## Put a frame round it
+
+Finish a drawing like a card or a framed print:
+
+```bash
+penpath convert photo.jpg -o framed.svg --frame rounded:lines=2
+```
+
+There are nine styles (`plain`, `rounded`, `cut`, `notched`, `oval`, `arch`,
+`band`, `corners`, `sketch`), with as many lines as you like and their own pen
+if you want (`--frame-pen`). See them in the [gallery](docs/GALLERY.md#frames).
+
+![The owl in ten different frames](docs/images/gallery/frames_owl.png)
+
 ## Small photos: upscale first
 
 A thumbnail or a photo saved from a chat draws blurred, with stray marks from
@@ -483,6 +497,22 @@ except penpath.Cancelled:
     print("stopped, plot.svg not written")
 ```
 
+## Use it from an AI agent
+
+An AI agent that can run commands and look at images (Claude Code, opencode and
+others) can do the whole job: "turn this photo into a drawing for my plotter".
+The [penpath skill](skills/penpath/SKILL.md) teaches it which style suits which
+photo, how to prepare the photo, to look at the preview before it answers, and
+what to ask before writing G-code. It follows the open
+[Agent Skills](https://agentskills.io) format; copy the folder to where your
+agent looks for skills, for example for Claude Code:
+
+```bash
+git clone https://github.com/sermelo/penpath.git
+mkdir -p ~/.claude/skills
+cp -r penpath/skills/penpath ~/.claude/skills/
+```
+
 ## Installation
 
 penpath runs on Linux, Windows and macOS:
@@ -580,6 +610,7 @@ photo ─▶ filters ─▶ drawing style (PFM) ─▶ line optimisation ─▶ 
 | [Desktop app](docs/GUI.md) | `penpath gui`: steps, branches, variants, compare, export |
 | [CLI reference](docs/CLI.md) | Every command, flag, filter, paper, pen and file format |
 | [Machines](docs/MACHINES.md) | Setting up a plotter or 3D printer with a pen holder |
+| [AI skill](skills/penpath/SKILL.md) | Teaches an AI agent to use penpath ([install](#use-it-from-an-ai-agent)) |
 | [Laser](docs/LASER.md) | Engraving penpath drawings with a diode laser, and laser safety |
 | [Testing](docs/TESTING.md) | Test suite and quality gates |
 | [Changelog](CHANGELOG.md) | What changed in each release |

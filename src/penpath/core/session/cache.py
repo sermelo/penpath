@@ -202,6 +202,8 @@ def stage_keys(
             "version": version,
             "image": _by_content(prep_image),
             "paper": data["paper"],
+            # A frame makes the photo smaller; its pen matters to the drawing only.
+            "frame": data["frame"] and {k: v for k, v in data["frame"].items() if k != "pen"},
             # One pen: only its width sizes the working image; a palette splits by colour.
             "pens": pens if palette else [_pen_shape(pen) for pen in pens],
             "run": {"max_resolution_px": max_resolution_px, "no_downscale": no_downscale},
@@ -216,6 +218,7 @@ def stage_keys(
         "background_pen": data["background_pen"],
         "colour_pens": data["colour_pens"],
         "text": data["text"],
+        "frame": data["frame"],
     }
     drawing = _hash(
         "drawing",

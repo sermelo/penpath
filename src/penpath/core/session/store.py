@@ -528,7 +528,7 @@ def import_project(project_file: str | Path, folder: str | Path) -> Session:
 
     The chain is: open the photo (``penpath convert``'s defaults), the image
     settings (filters, cut-out, tone...), the drawing (paper, pens, style),
-    and the text, each only when it changes something. The last node's
+    and the text and frame, each only when it changes something. The last node's
     project is the file's project, with the photo copied into the session.
 
     Raises
@@ -545,7 +545,11 @@ def import_project(project_file: str | Path, folder: str | Path) -> Session:
     steps: list[tuple[StepKind, str, dict[str, object]]] = [
         ("image", "image settings", {"image": image}),
         ("draw", "drawing", {name: getattr(loaded, name) for name in _DRAW_FIELDS}),
-        ("finish", "text", {"text": loaded.text}),
+        (
+            "finish",
+            "text and frame" if loaded.frame else "text",
+            {"text": loaded.text, "frame": loaded.frame},
+        ),
     ]
     for kind, label, update in steps:
         draft = session.active.draft()
