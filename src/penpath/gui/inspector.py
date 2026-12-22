@@ -59,7 +59,7 @@ from penpath.gui.fields import (
 )
 from penpath.gui.form import ChoiceEditor, ColourEditor, FieldEditor, Form, set_error
 from penpath.gui.help_panel import HelpButton, HelpPanel
-from penpath.gui.help_text import term
+from penpath.gui.help_text import filter_help, term
 from penpath.gui.theme import LIGHT, SPACING_MD, SPACING_SM, SPACING_XS, Palette, icon
 from penpath.presets.palettes import get_palette, list_palettes
 from penpath.presets.papers import get_paper, list_papers
@@ -254,11 +254,15 @@ class FilterChain(QWidget):
         self.list.itemChanged.connect(self._toggled)
         self.list.currentRowChanged.connect(self._selected)
         self.args = QLineEdit()
-        self.args.setPlaceholderText("arguments: key=value, key=value")
+        self.args.setPlaceholderText("values, for example strength=0.5 (see ?)")
         self.args.editingFinished.connect(self._args_edited)
+        self.panel = HelpPanel("")
+        self.help = HelpButton("filter", self.panel, self, palette)
         self.add_menu = QMenu(self)
+        self.add_menu.setToolTipsVisible(True)
         for name in list_filters():
-            self.add_menu.addAction(name, partial(self.add, name))
+            action = self.add_menu.addAction(name, partial(self.add, name))
+            action.setToolTip(filter_help(name).short)
         self.add_button = _icon_button("add", "Add a filter at the end", palette)
         self.add_button.setText("Add")
         self.add_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -280,9 +284,14 @@ class FilterChain(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACING_SM)
         layout.addWidget(self.list)
-        layout.addWidget(self.args)
+        values = QHBoxLayout()
+        values.addWidget(self.args, 1)
+        values.addWidget(self.help)
+        layout.addLayout(values)
+        layout.addWidget(self.panel)
         layout.addLayout(buttons)
         self.steps: list[dict[str, Any]] = []
+        self._explain("")
         self._update_buttons()
 
     def set_steps(self, steps: Sequence[Mapping[str, Any]]) -> None:
@@ -357,7 +366,21 @@ class FilterChain(QWidget):
         self.args.setEnabled(valid)
         self.args.setText(format_kwargs(self.steps[row].get("kwargs", {})) if valid else "")
         set_error(self.args, False)
+        self._explain(self.steps[row]["name"] if valid else "")
         self._update_buttons()
+
+    def _explain(self, name: str) -> None:
+        """Show what the selected filter does and the values it takes."""
+        if not name:
+            self.panel.say(
+                "Filters change the photo before it is drawn, in the order of the list.",
+                "Add one, then select it to read what it does.",
+            )
+            return
+        text = filter_help(name)
+        values = [f"{key} = {what}" for key, what in text.args.items()]
+        note = "\n".join(["Values you can type, separated by commas:", *values]) if values else ""
+        self.panel.say(text.short, text.more, note=note)
 
     def _args_edited(self) -> None:
         row = self.list.currentRow()

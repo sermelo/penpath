@@ -2,22 +2,23 @@
 
 from __future__ import annotations
 
+import inspect
 import re
-from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel
 from pytestqt.qtbot import QtBot
 
 from penpath.core.drawing.registry import get_pfm, list_pfms
+from penpath.core.image.pipeline import get_filter, list_filters
 from penpath.core.models import Frame, ImageRef, Paper, Pen, TextItem
 from penpath.gui.fields import FieldSpec, model_specs
 from penpath.gui.form import Form
 from penpath.gui.help_panel import WordsDialog
-from penpath.gui.help_text import COMMON, TERMS, all_help, help_for, plain
-from penpath.gui.inspector import FRAME_BASIC, IMAGE_BASIC, STYLE_BASIC, TEXT_BASIC
+from penpath.gui.help_text import COMMON, FILTERS, TERMS, all_help, help_for, plain
+from penpath.gui.inspector import FRAME_BASIC, IMAGE_BASIC, STYLE_BASIC, TEXT_BASIC, FilterChain
 
-WAITING_FILE = Path(__file__).with_name("help_waiting.txt")
 IMAGE_SKIPPED = ("path", "filters", "points", "dpi")
 PAPER_BASIC = ("name", "width_mm", "height_mm", "margin_mm", "fit")
 MARKUP = re.compile(r"`|:\w+:|\bNone\b|\bTrue\b|\bFalse\b|\w_\w|\bluminance\b|\bPFM\b")
@@ -39,26 +40,32 @@ def _groups() -> dict[str, list[FieldSpec]]:
     return groups
 
 
-def test_every_setting_outside_advanced_has_a_plain_explanation() -> None:
-    """Add a text to help_text.yaml when a setting is added (or shown by default)."""
+def test_every_setting_has_a_plain_explanation() -> None:
+    """Add a text to help_text.yaml when a setting is added."""
     missing = [
-        f"{group}.{spec.name}"
-        for group, specs in _groups().items()
-        for spec in specs
-        if not spec.advanced and help_for(group, spec.name) is None
-    ]
-    assert missing == []
-
-
-def test_settings_still_waiting_for_a_plain_explanation_are_listed() -> None:
-    """Advanced settings showing their docstring: write a text, then take them off the list."""
-    waiting = [
         f"{group}.{spec.name}"
         for group, specs in _groups().items()
         for spec in specs
         if help_for(group, spec.name) is None
     ]
-    assert waiting == WAITING_FILE.read_text(encoding="utf-8").split()
+    assert missing == []
+
+
+def test_every_filter_and_its_values_are_explained() -> None:
+    texts = all_help()[FILTERS]
+    assert sorted(texts) == list_filters()
+    hidden = {
+        "pixels_per_mm",
+        "skin_mask",
+        "aliases",
+        "image",
+        "palette_mode",
+    }  # not typed by the user
+    renamed = {"from_hue": "from", "to_hue": "to"}
+    advanced = {"protect_mm", "smooth_mm", "protect_px", "smooth_px"}  # in docs/CLI.md only
+    for name, text in texts.items():
+        parameters = {renamed.get(p, p) for p in inspect.signature(get_filter(name)).parameters}
+        assert parameters - hidden - advanced == set(text.args), name
 
 
 def test_every_text_belongs_to_a_setting() -> None:
@@ -66,7 +73,7 @@ def test_every_text_belongs_to_a_setting() -> None:
     stale = [
         f"{group}.{name}"
         for group, entries in all_help().items()
-        if group not in {COMMON, TERMS}
+        if group not in {COMMON, TERMS, FILTERS}
         for name in entries
         if name not in {spec.name for spec in groups.get(group, [])}
     ]
@@ -122,11 +129,31 @@ def test_question_mark_and_f1_open_and_close_the_panel(qtbot: QtBot) -> None:
 
 
 def test_words_dialog_explains_every_term(qtbot: QtBot) -> None:
-    from PySide6.QtWidgets import QLabel
-
     dialog = WordsDialog()
     qtbot.addWidget(dialog)
     shown = "\n".join(label.text() for label in dialog.findChildren(QLabel))
     for word in ("Style", "Seed", "Draft", "Variation", "Pen lift"):
         assert word in all_help()[TERMS]
         assert all_help()[TERMS][word].short in shown
+
+
+def test_a_filter_is_explained_with_its_values(qtbot: QtBot) -> None:
+    chain = FilterChain()
+    qtbot.addWidget(chain)
+    chain.show()
+    chain.help.click()
+    assert "before it is drawn" in chain.panel.text()  # nothing selected yet
+    chain.add("denoise")
+    assert chain.panel.isVisible()
+    assert "grain" in chain.panel.text() and "strength = 0 to 3" in chain.panel.text()
+    chain.add("invert")
+    assert "negative" in chain.panel.text() and "grain" not in chain.panel.text()
+    assert "Values you can type" not in chain.panel.text()
+
+    def shown() -> list[str]:
+        return [label.text() for label in chain.panel.findChildren(QLabel) if label.isVisible()]
+
+    # Nothing left of the filter before (Qt shows new labels from the event loop).
+    qtbot.waitUntil(lambda: shown() == chain.panel.text().split("\n"))
+    chain.help.click()
+    assert chain.panel.isHidden()

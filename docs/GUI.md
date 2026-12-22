@@ -135,7 +135,9 @@ button, and its tab gets a dot. Rarely used settings are folded under
 field. An explanation opens below: what the setting changes, when to raise or
 lower it, and what it costs. It stays open while you try values; click the **?**
 again to close it. Hovering shows the short version. The last line is the
-setting's name in project files, which the search box also finds. *Help > Words
+setting's name in project files, which the search box also finds. Under the
+filter list on the *Image* tab, the **?** explains the selected filter and the
+values you can type; hover a name in its *Add* menu for a short version. *Help > Words
 used here* explains the app's own words, such as style, draft, seed and
 variation.
 

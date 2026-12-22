@@ -41,16 +41,25 @@ class HelpPanel(QFrame):
     def __init__(self, short: str, more: str = "", key: str = "") -> None:
         super().__init__()
         self.setProperty("class", "help")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(SPACING_SM, SPACING_SM, SPACING_SM, SPACING_SM)
-        layout.setSpacing(SPACING_XS)
+        self._rows = QVBoxLayout(self)
+        self._rows.setContentsMargins(SPACING_SM, SPACING_SM, SPACING_SM, SPACING_SM)
+        self._rows.setSpacing(SPACING_XS)
+        self.texts: list[QLabel] = []
+        self.say(short, more, note=f"In project files: {key}" if key else "")
+        self.setVisible(False)
+
+    def say(self, short: str, more: str = "", *, note: str = "") -> None:
+        """Replace the explanation; ``note`` is small print that can be copied."""
+        for label in self.texts:
+            self._rows.removeWidget(label)
+            label.hide()  # deleted later: until then it would show through
+            label.deleteLater()
         self.texts = [_text(text) for text in (short, more) if text]
-        if key:
-            self.texts.append(_text(f"In project files: {key}", muted=True))
+        if note:
+            self.texts.append(_text(note, muted=True))
             self.texts[-1].setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         for label in self.texts:
-            layout.addWidget(label)
-        self.setVisible(False)
+            self._rows.addWidget(label)
 
     def text(self) -> str:
         """Return everything the panel says."""
