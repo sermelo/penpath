@@ -9,12 +9,14 @@ thread.
 
 from __future__ import annotations
 
+import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QSettings, Signal
+from PySide6.QtCore import QObject, QSettings, QStorageInfo, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -46,6 +49,7 @@ from penpath.core.session.export import (
     format_length,
     plot_numbers,
 )
+from penpath.core.session.sd_card import card_name, is_card, save_to_card
 from penpath.gui.history import status_word
 from penpath.gui.language import mark, say, tr, trn
 from penpath.gui.theme import SPACING_SM
@@ -183,6 +187,28 @@ class PlotNumbersLabel(QLabel):
         self._pool.shutdown(wait=True, cancel_futures=True)
 
 
+def find_cards() -> list[Path]:
+    """Return the memory cards and USB sticks mounted now that can be written."""
+    found = []
+    for volume in QStorageInfo.mountedVolumes():
+        if not volume.isValid() or not volume.isReady() or volume.isReadOnly():
+            continue
+        file_system = bytes(volume.fileSystemType().data()).decode(errors="replace")
+        root = volume.rootPath()
+        if is_card(root, file_system, removable=_removable(root)):
+            found.append(Path(root))
+    return found
+
+
+def _removable(root: str) -> bool | None:
+    """Return what Windows says about a drive; ``None`` on other systems."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    return int(ctypes.windll.kernel32.GetDriveTypeW(str(Path(root)))) == 2
+
+
 def exportable_nodes(window: MainWindow) -> list[Node]:
     """Drawn nodes to export from: the active one first, then pinned and variant nodes."""
     session = window.session
@@ -215,6 +241,9 @@ class ExportDialog(QDialog):
         self.window_ = window
         self.ask_overwrite: Callable[[Sequence[Path]], bool] = self._ask_overwrite
         """Asks whether existing files may be replaced."""
+        self.find_cards: Callable[[], list[Path]] = find_cards
+        self.ask_card: Callable[[list[Path]], Path | None] = self._ask_card
+        self.ask_card_name: Callable[[Path, str], str | None] = self._ask_card_name
         self._numbers: dict[tuple[str, str | None], PlotNumbers | str] = {}
         settings = QSettings()
 
@@ -284,6 +313,13 @@ class ExportDialog(QDialog):
             tr("Export"), QDialogButtonBox.ButtonRole.AcceptRole
         )
         self.export_button.setProperty("class", "primary")
+        self.card_button = self.buttons.addButton(
+            tr("Save to SD card..."), QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.card_button.setToolTip(
+            tr("Write the G-code for the chosen machine to a memory card, with a short name")
+        )
+        self.card_button.clicked.connect(self.save_to_card)
         self.buttons.accepted.connect(self.export)
         self.buttons.rejected.connect(self.reject)
 
@@ -337,7 +373,6 @@ class ExportDialog(QDialog):
 
     def _update(self) -> None:
         """Enable Export when it can run; show the numbers for the chosen profile."""
-        self.profile_box.setEnabled(self.format_boxes["gcode"].isChecked())
         node_id = self.node_id
         svg = self.window_.full_svg(node_id) if node_id is not None else None
         ready = svg is not None
@@ -357,6 +392,7 @@ class ExportDialog(QDialog):
         else:
             self.status_label.setText("")
         self.export_button.setEnabled(ready and bool(self.formats()))
+        self.card_button.setEnabled(ready)
         if svg is None:
             self.numbers_label.setText("")
             return
@@ -406,6 +442,66 @@ class ExportDialog(QDialog):
         )
         return result
 
+    def save_to_card(self) -> Path | None:
+        """Write the G-code to a memory card (``None``: not done); the card is only added to."""
+        node_id = self.node_id
+        if node_id is None:
+            return None
+        cards = self.find_cards()
+        if not cards:
+            self.status_label.setText(
+                tr("No memory card found. Put it in, wait until the computer shows it, and retry.")
+            )
+            return None
+        card = cards[0] if len(cards) == 1 else self.ask_card(cards)
+        if card is None:
+            return None
+        try:
+            typed = self.ask_card_name(card, card_name(self.name_edit.text() or node_id, card))
+            if typed is None:
+                return None
+            name = file_stem(typed.strip().removesuffix(".gcode"))
+            target = card / f"{name}.gcode"
+            if target.exists() and not self.ask_overwrite([target]):
+                return None
+            with tempfile.TemporaryDirectory(prefix="penpath-card-") as folder:
+                made = self.window_.export_node(
+                    node_id,
+                    folder,
+                    name=name,
+                    formats=["gcode"],
+                    profile=self.profile_box.currentText() or None,
+                    overwrite=True,
+                )
+                saved = save_to_card(made.files[0], card, name, overwrite=True)
+        except (ExportError, OSError) as error:
+            self.status_label.setText(str(error))
+            return None
+        self.status_label.setText(
+            tr(
+                "{file} is on the card ({card}) and was checked. Eject the card before you "
+                "take it out.",
+                file=saved.name,
+                card=card,
+            )
+        )
+        return saved
+
+    def _ask_card(self, cards: list[Path]) -> Path | None:
+        text, ok = QInputDialog.getItem(
+            self, tr("Save to SD card"), tr("Card:"), [str(c) for c in cards], 0, False
+        )
+        return Path(text) if ok else None
+
+    def _ask_card_name(self, card: Path, suggested: str) -> str | None:
+        text, ok = QInputDialog.getText(
+            self,
+            tr("Save to SD card"),
+            tr("File name on {card} (short names fit the printer's screen):", card=card),
+            text=suggested,
+        )
+        return text if ok and text.strip() else None
+
     def _browse(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, tr("Export to"), self.folder_edit.text())
         if folder:
@@ -425,6 +521,7 @@ __all__ = [
     "ExportDialog",
     "PlotNumbersLabel",
     "exportable_nodes",
+    "find_cards",
     "profiles",
     "saved_profile",
 ]

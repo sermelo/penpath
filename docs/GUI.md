@@ -236,8 +236,14 @@ drawing had to be moved or shrunk to fit the bed. Files go into the session's
 `exports/` folder by default, named after the step. Existing files are only
 replaced after asking.
 
-The GUI stops at files. Copy the G-code to the SD card or send it with your
-usual tool. Sending to the plotter from the GUI is planned
+**Save to SD card...** writes the G-code for the chosen machine straight to a
+memory card (or USB stick) in the computer. It suggests a short name the
+printer's screen shows whole, such as `OWL`, with a number if that name is
+taken. The file is read back to check it, other files on the card are left
+alone, and one of the same name is only replaced after asking. Eject the card
+before you take it out.
+
+The GUI doesn't talk to the plotter over the network or USB
 ([#330](https://github.com/sermelo/penpath/issues/330)).
 
 ## Going back and branching
@@ -358,7 +364,7 @@ in the [README](../README.md#installation).
 
 - **No editing strokes by hand.** Texts and frames are settings, so they
   survive replays.
-- **No sending to the plotter** ([#330](https://github.com/sermelo/penpath/issues/330)).
+- **No sending to the plotter over the network or USB** ([#330](https://github.com/sermelo/penpath/issues/330)).
 - **macOS menu bar says "Python"** when penpath is installed with pip: macOS
   takes the application menu's name from the app bundle, which is the Python
   program here. The Dock and the windows show penpath's icon. The downloadable
