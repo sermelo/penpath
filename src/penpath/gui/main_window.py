@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal, TypeVar, cast
 
 import yaml
-from PySide6.QtCore import QObject, QPoint, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QLocale, QObject, QPoint, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -96,6 +96,7 @@ from penpath.gui.gallery import GALLERY_PREFIX, StyleGallery
 from penpath.gui.help_panel import WordsDialog
 from penpath.gui.history import HistoryPanel
 from penpath.gui.inspector import PALETTE_KEY, Inspector
+from penpath.gui.language import LANGUAGE_KEY, LANGUAGES, SYSTEM, current, resolve, tr
 from penpath.gui.mask_editor import MaskEditor, Mode
 from penpath.gui.recovery import UpgradeReport, version_note
 from penpath.gui.tasks import BackgroundTask, TaskBar, TaskControl, download_question
@@ -1457,6 +1458,8 @@ class MainWindow(QMainWindow):
         if self.theme is not None:
             self.theme_actions[self.theme.name].setChecked(True)
 
+        self._language_menu(view)
+
         help_menu = self.menuBar().addMenu("&Help")
         self._action(help_menu, "&Words used here...", self.show_words)
 
@@ -1474,6 +1477,32 @@ class MainWindow(QMainWindow):
         toolbar.addWidget(self.jobs_button)
         self.addToolBar(toolbar)
         self._fill_layers()
+
+    def _language_menu(self, view: QMenu) -> None:
+        """Add View > Language, with the saved choice ticked."""
+        menu = view.addMenu(tr("&Language"))
+        saved = str(QSettings().value(LANGUAGE_KEY, SYSTEM))
+        self.language_actions: dict[str, QAction] = {}
+        group = QActionGroup(self)
+        for code, name in {SYSTEM: tr("Same as the computer"), **LANGUAGES}.items():
+            action = QAction(name, self, checkable=True)
+            action.setChecked(code == (saved if saved in LANGUAGES else SYSTEM))
+            action.triggered.connect(partial(self.set_language, code))
+            group.addAction(action)
+            menu.addAction(action)
+            self.language_actions[code] = action
+
+    def set_language(self, choice: str) -> None:
+        """Remember the app's language: a code, or ``system``. It changes at the next start."""
+        QSettings().setValue(LANGUAGE_KEY, choice)
+        self.language_actions[choice].setChecked(True)
+        code = resolve(choice, QLocale.system().name())
+        if code != current():
+            self.statusBar().showMessage(
+                tr("Restart penpath to see it in {language}.", language=LANGUAGES[code])
+            )
+        else:
+            self.statusBar().clearMessage()
 
     def show_words(self) -> WordsDialog:
         """Explain the app's words (style, draft, seed...) in a window that can stay open."""

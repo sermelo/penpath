@@ -7,10 +7,12 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from PySide6.QtCore import QLibraryInfo, QLocale, QSettings, QTranslator
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from penpath import __version__
+from penpath.gui.language import ENGLISH, LANGUAGE_KEY, SYSTEM, resolve, use
 from penpath.gui.main_window import SESSION_SUFFIX, MainWindow
 
 ICON_FILE = Path(__file__).parent / "assets" / "icons" / "penpath.svg"
@@ -71,6 +73,23 @@ def brand(app: QApplication) -> None:
     app.setWindowIcon(app_icon())
 
 
+def set_language(app: QApplication) -> list[QTranslator]:
+    """Use the saved language, or the computer's, for the windows made from now on.
+
+    Qt's own texts (OK, Cancel, the file dialogs) come from the translations that
+    PySide6 brings; the installed ones are returned.
+    """
+    code = resolve(str(QSettings().value(LANGUAGE_KEY, SYSTEM)), QLocale.system().name())
+    use(code)
+    if code != ENGLISH:
+        translator = QTranslator(app)
+        folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if translator.load(f"qtbase_{code}", folder):
+            app.installTranslator(translator)
+            return [translator]
+    return []
+
+
 def run(path: Path | None = None) -> int:
     """Open the main window (and ``path``, if given) and run until it is closed.
 
@@ -82,6 +101,7 @@ def run(path: Path | None = None) -> int:
         The application's exit code.
     """
     app = application()
+    set_language(app)
     window = MainWindow()
     window.show()
     if path is not None:
@@ -91,4 +111,13 @@ def run(path: Path | None = None) -> int:
     return app.exec()
 
 
-__all__ = ["APP_USER_MODEL_ID", "ICON_FILE", "app_icon", "application", "brand", "open_path", "run"]
+__all__ = [
+    "APP_USER_MODEL_ID",
+    "ICON_FILE",
+    "app_icon",
+    "application",
+    "brand",
+    "open_path",
+    "run",
+    "set_language",
+]
