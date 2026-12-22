@@ -185,6 +185,7 @@ ignore_names = [
     "mousePressEvent",
     "mouseMoveEvent",
     "mouseReleaseEvent",
+    "keyPressEvent",
     "paint",
     "boundingRect",
     "image_size",
