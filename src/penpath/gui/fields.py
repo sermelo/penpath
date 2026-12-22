@@ -20,7 +20,8 @@ import annotated_types
 from pydantic import BaseModel
 
 from penpath.core.drawing.settings_help import field_help
-from penpath.core.session.variants import short_value, step_kind, step_label
+from penpath.core.frame import frame_styles
+from penpath.core.session.variants import FRAME_KEY, PFM_KEY, short_value, step_kind, step_label
 
 FieldKind = Literal["float", "int", "bool", "choice", "colour", "seed", "text", "floats"]
 
@@ -103,6 +104,18 @@ def style_spec() -> FieldSpec:
         "choice",
         help="Drawing style (PFM); a preset is written as pfm:preset, e.g. flow_hatch:single.",
         choices=tuple(list_pfms()),
+    )
+
+
+def frame_spec() -> FieldSpec:
+    """Return the drop-down of frame styles, ``None`` (no frame) first."""
+    return FieldSpec(
+        FRAME_KEY,
+        "Frame",
+        "choice",
+        "Decorative frame round the picture.",
+        choices=(None, *frame_styles()),
+        none_label="no frame",
     )
 
 
@@ -246,6 +259,11 @@ def model_specs(
 
 
 # -- values -------------------------------------------------------------------------------
+
+
+def current_value(data: Mapping[str, Any], key: str) -> object:
+    """Return a setting's value in a dump as its form takes it (``pfm`` and ``frame``: the id)."""
+    return get_key(data, {PFM_KEY: "pfm.pfm_type", FRAME_KEY: "frame.style"}.get(key, key))
 
 
 def get_key(data: Mapping[str, Any], key: str, default: object = None) -> object:

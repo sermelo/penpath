@@ -51,7 +51,7 @@ from penpath.core.session import (
     variant_count,
     vary_range,
 )
-from penpath.gui.fields import FieldSpec, get_key
+from penpath.gui.fields import FieldSpec, current_value
 from penpath.gui.theme import LIGHT, SPACING_SM, Palette, icon
 
 Mode = Literal["values", "range", "choices"]
@@ -399,9 +399,7 @@ class VariationsDialog(QDialog):
         spec = self.specs.get(key)
         if spec is None:
             raise KeyError(f"{key} cannot be varied here")
-        current = (
-            get_key(self._dump, "pfm.pfm_type") if key == PFM_KEY else get_key(self._dump, key)
-        )
+        current = current_value(self._dump, key)
         row = AxisRow(spec, current, self._palette)
         row.changed.connect(self.update_summary)
         row.removeRequested.connect(lambda: self.remove_axis(row))

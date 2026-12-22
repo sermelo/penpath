@@ -144,6 +144,14 @@ shows on the drawing in a dashed box:
 This only changes the text's position, size and rotation settings, so
 `penpath convert --project` draws the same.
 
+A **frame** finishes the drawing like a card or a framed print. Choose one
+under *Page > Frame*; each style shows a small picture of itself. The number of
+lines, their gap, the corner size and the pen are below it, and the rest is
+under *Advanced*. The *Vary...* button beside the list draws several frames at
+once. The styles are described in [CLI.md](CLI.md#frames).
+
+![A notched frame of three lines chosen on the Page tab](images/gui/frame.png)
+
 Edits are a **draft**. After a short pause a low-resolution preview is drawn.
 **Apply** (Ctrl+Return) records all the changes as one new step, and
 **Discard** drops them. If you leave the step with a draft open, the window
@@ -326,9 +334,8 @@ in the [README](../README.md#installation).
 
 ## Not in this version
 
-- **No editing strokes by hand.** Texts are settings, so they survive replays.
-  Decorative frames are planned
-  ([#332](https://github.com/sermelo/penpath/issues/332)).
+- **No editing strokes by hand.** Texts and frames are settings, so they
+  survive replays.
 - **No sending to the plotter** ([#330](https://github.com/sermelo/penpath/issues/330)).
 - **macOS menu bar says "Python"** when penpath is installed with pip: macOS
   takes the application menu's name from the app bundle, which is the Python

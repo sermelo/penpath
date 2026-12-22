@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping, Sequence
 from functools import cache, partial
+from itertools import starmap
 from pathlib import Path
 from typing import Any
 
@@ -38,14 +39,17 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shapely import LineString
 
 from penpath.core.drawing.registry import get_pfm, list_pfms
+from penpath.core.frame import frame_styles, place_frame
 from penpath.core.image.pipeline import list_filters
-from penpath.core.models import ImageRef, Paper, Pen, Project, TextItem
-from penpath.core.session import PFM_KEY, Node, VariantError, with_values
+from penpath.core.models import Frame, ImageRef, Paper, Pen, Project, TextItem
+from penpath.core.session import FRAME_KEY, PFM_KEY, Node, VariantError, with_values
 from penpath.core.text import text_strokes
 from penpath.gui.fields import (
     FieldSpec,
+    frame_spec,
     get_key,
     model_specs,
     same_value,
@@ -77,6 +81,9 @@ TEXT_BASIC = ("text", "font", "size_mm", "at")
 ANCHORS = tuple(
     f"{h},{v}" for v in ("top", "middle", "bottom") for h in ("left", "center", "right")
 )
+FRAME_BASIC = ("lines", "gap_mm", "size_mm", "pen")
+FRAME_SAMPLE_PX = (30, 38)
+"""Size of a frame style's sample in the drop-down."""
 FONT_SAMPLE_PX = (52, 22)
 """Size of a font's sample in the drop-down."""
 FONTS_DIR = Path(__file__).resolve().parent.parent / "presets" / "fonts"
@@ -93,24 +100,43 @@ def hershey_fonts() -> tuple[str, ...]:
 
 
 @cache
-def font_sample(font: str, colour: str) -> QIcon:
-    """Return a picture of ``Abc`` in a text font."""
-    width, height = FONT_SAMPLE_PX
-    strokes = text_strokes("Abc", font=font, size_mm=height * 0.95)
-    reach = max((abs(x) for line in strokes for x, _ in line.coords), default=1.0)
-    scale = min(1.0, (width / 2 - 1) / reach)
-    pixmap = QPixmap(width * 2, height * 2)  # twice the size, for HiDPI screens
+def frame_sample(style: str, colour: str) -> QIcon:
+    """Return a picture of a frame style on a small page."""
+    width, height = FRAME_SAMPLE_PX
+    page = Paper(name="sample", width_mm=width, height_mm=height, margin_mm=1.5)
+    size = {"band": 4.0, "corners": 5.0, "sketch": 2.5}.get(style, 6.0)
+    frame = Frame.model_validate(
+        {"style": style, "size_mm": size, "gap_mm": 2.0, "padding_mm": 0.0, "around": "page"}
+    )
+    return _line_icon(FRAME_SAMPLE_PX, colour, place_frame(frame, page).strokes_mm)
+
+
+def _line_icon(size: tuple[int, int], colour: str, strokes: Sequence[LineString]) -> QIcon:
+    """Return a small line drawing as an icon."""
+    pixmap = QPixmap(size[0] * 2, size[1] * 2)  # twice the size, for HiDPI screens
     pixmap.setDevicePixelRatio(2)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(QPen(QColor(colour), 1))
     for line in strokes:
-        painter.drawPolyline(
-            [QPointF(width / 2 + x * scale, height / 2 + y * scale) for x, y in line.coords]
-        )
+        painter.drawPolyline(list(starmap(QPointF, line.coords)))
     painter.end()
     return QIcon(pixmap)
+
+
+@cache
+def font_sample(font: str, colour: str) -> QIcon:
+    """Return a picture of ``Abc`` in a text font."""
+    width, height = FONT_SAMPLE_PX
+    strokes = text_strokes("Abc", font=font, size_mm=height * 0.95)
+    reach = max((abs(x) for line in strokes for x, _ in line.coords), default=1.0)
+    scale = min(1.0, (width / 2 - 1) / reach)
+    placed = [
+        LineString([(width / 2 + x * scale, height / 2 + y * scale) for x, y in line.coords])
+        for line in strokes
+    ]
+    return _line_icon(FONT_SAMPLE_PX, colour, placed)
 
 
 def _section(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -668,7 +694,7 @@ class Inspector(QWidget):
         """Set several values at once (one refresh; e.g. a palette sets ``pen`` and ``pens``)."""
         for key, value in values.items():
             self._store(key, value)
-        self._refresh(rebuild_style="pfm" in values)
+        self._refresh(rebuild_style=PFM_KEY in values or FRAME_KEY in values)
 
     def _store(self, key: str, value: object) -> None:
         """Keep a value in the draft, or drop it when it equals the base step's."""
@@ -686,6 +712,18 @@ class Inspector(QWidget):
             self.values = {
                 k: v for k, v in self.values.items() if not k.startswith("pfm.") and k != "style"
             }
+        if key == FRAME_KEY:
+            keep = value is not None
+            self.values = {
+                k: v
+                for k, v in self.values.items()
+                if not k.startswith("frame.") or (keep and k != "frame.size_mm")
+            }
+            if value == get_key(self._base_dump, "frame.style"):
+                self.values.pop(key, None)
+            else:
+                self.values[key] = value
+            return
         base = get_key(self._base_dump, key, _MISSING)
         if key == "pfm" and value == get_key(self._base_dump, "pfm.pfm_type"):
             self.values.pop("pfm", None)
@@ -898,12 +936,14 @@ class Inspector(QWidget):
         return _page(card, settings_card)
 
     def field_specs(self) -> dict[str, FieldSpec]:
-        """Return the specs of every setting shown (by key), with the style type as ``pfm``.
+        """Return the specs of every setting shown, by key.
+
+        The style type is ``pfm`` and the frame style ``frame``.
 
         The variations dialog builds its axes from these: limits, choices and
         kinds come from the project's models.
         """
-        specs = {PFM_KEY: style_spec()}
+        specs = {PFM_KEY: style_spec(), FRAME_KEY: frame_spec()}
         for form in self.forms.values():
             specs.update({key: row.spec for key, row in form.rows.items()})
         return specs
@@ -977,7 +1017,38 @@ class Inspector(QWidget):
                 ),
             )
         )
-        return _page(card)
+        return _page(card, self._frame_card())
+
+    def _frame_card(self) -> QFrame:
+        """Return the frame's settings: its style, and the rest while there is one."""
+        card, layout = _section("Frame")
+        self.frame_combo = QComboBox()
+        self.frame_combo.setIconSize(QSize(*FRAME_SAMPLE_PX))
+        # Room for the sample; the theme's style sheet overrides setMinimumHeight.
+        self.frame_combo.setStyleSheet(f"QComboBox {{ min-height: {FRAME_SAMPLE_PX[1]}px; }}")
+        self.frame_combo.addItem("no frame", None)
+        for name in frame_styles():
+            self.frame_combo.addItem(frame_sample(name, self._palette.on_surface), name, name)
+        style = get_key(self._dump, "frame.style")
+        self.frame_combo.setCurrentIndex(max(0, self.frame_combo.findData(style)))
+        self.frame_combo.currentIndexChanged.connect(
+            lambda _index: self.edit(FRAME_KEY, self.frame_combo.currentData())
+        )
+        self.vary_frame = QToolButton()
+        self.vary_frame.setIcon(icon("vary", self._palette))
+        self.vary_frame.setToolTip("Vary...: try several frames at once")
+        self.vary_frame.clicked.connect(lambda: self.varyRequested.emit(FRAME_KEY))
+        row = QHBoxLayout()
+        row.setSpacing(SPACING_SM)
+        row.addWidget(self.frame_combo, 1)
+        row.addWidget(self.vary_frame)
+        layout.addLayout(row)
+        if style is not None:
+            specs = model_specs(Frame, "frame", skip=("style",), basic=FRAME_BASIC)
+            if style != "sketch":
+                specs = [spec for spec in specs if spec.name != "seed"]
+            layout.addWidget(self._form("frame", specs))
+        return card
 
     def _paper_chosen(self, _index: int) -> None:
         name = self.paper_combo.currentData()
@@ -1039,7 +1110,13 @@ class Inspector(QWidget):
 
 _MISSING = object()
 
-_FORM_TAB = {"image": "Image", "style": "Style", "pen": "Pens", "page": "Page"}
+_FORM_TAB = {
+    "image": "Image",
+    "style": "Style",
+    "pen": "Pens",
+    "page": "Page",
+    "frame": "Page",
+}
 
 
 def _tab_of(key: str) -> str:
@@ -1053,6 +1130,7 @@ def _tab_of(key: str) -> str:
         "pens": "Pens",
         PALETTE_KEY: "Pens",
         "paper": "Page",
+        "frame": "Page",
         "text": "Text",
     }.get(top, "Style")
 
