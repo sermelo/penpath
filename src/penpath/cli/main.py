@@ -14,6 +14,7 @@ from penpath.cli.commands.gcode import gcode_cmd
 from penpath.cli.commands.gui import gui_cmd
 from penpath.cli.commands.info import info_group
 from penpath.cli.commands.machine import machine_group
+from penpath.cli.commands.parts import parts_cmd
 from penpath.cli.commands.preview import preview_cmd
 from penpath.cli.commands.session import session_group
 from penpath.cli.commands.suggest import suggest_cmd
@@ -37,6 +38,7 @@ main.add_command(compare_cmd)
 main.add_command(config_group)
 main.add_command(convert_cmd)
 main.add_command(cutout_cmd)
+main.add_command(parts_cmd)
 main.add_command(upscale_cmd)
 main.add_command(depth_cmd)
 main.add_command(erase_cmd)
