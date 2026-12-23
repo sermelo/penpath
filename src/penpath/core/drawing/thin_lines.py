@@ -27,6 +27,10 @@ wall's own stone (an arch ring, a sill) is taken out of a group, and a window
 found grows over neighbouring pixels of its glass's chroma that segmentation
 gave to the wall. The window's area is its frame (drawn by ``regions``).
 
+A grid whose panes are as busy as its bars is brick or stone, not a window.
+Windows with too few bars for a grid come from
+:mod:`penpath.core.drawing.sash_windows` (#317).
+
 Everything here works on the regions grid; widths and lengths are in grid
 pixels after the caller's millimetre conversion.
 """
@@ -36,11 +40,14 @@ from __future__ import annotations
 import math
 import operator
 from dataclasses import dataclass
+from itertools import starmap
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy import ndimage, signal, spatial  # type: ignore[import-untyped]
 from skimage import draw, morphology, segmentation
+
+from penpath.core.drawing.sash_windows import find_sash_windows
 
 _ANGLES = 12
 """Directions tried for the long straight runs (every 15 degrees)."""
@@ -127,6 +134,16 @@ _RUN_WALL_GREY = 0.25
 """Largest median grey difference between a run candidate and its surroundings."""
 _FLAT_CHROMA = 2.0
 """Lab chroma under which, at the 99th percentile, a colour photo is taken as grey."""
+_PANE_BAR_MM = 0.8
+"""Distance from a bar, and from the window's edge, at which its panes start (#317)."""
+_PANE_BUSY = 0.035
+"""Largest median top-hat response in calm panes: brick and stone are busier than glass."""
+_DENSE_PANES = 0.4
+"""Largest share of a window its panes may take for its grid to count as dense."""
+_DENSE_PIECES = 11
+"""Bar pieces a dense grid has at least; a panel of brick has 7 - 10."""
+_SASH_CLAIMED = 0.2
+"""Sash windows with more than this share already in a window are skipped."""
 
 
 @dataclass(frozen=True)
@@ -668,7 +685,7 @@ def find_thin_lines(
         ):
             continue  # mostly a window found already, or no glass merged into its wall
         grid_found = _grid_in(box, mask, maps, strict=strict)
-        if grid_found is None:
+        if grid_found is None or not _calm_panes(box, mask, grid_found[1], response, grid):
             continue
         area = box
         if strict:
@@ -681,7 +698,56 @@ def find_thin_lines(
         window = np.zeros(elements.shape, dtype=bool)
         window[area] = _without_spurs(mask, grid)
         windows.append(Window(window, pane_angle(bar_angles)))
+    for sash in find_sash_windows(grey, grid):
+        if (sash.mask & claimed).sum() > _SASH_CLAIMED * sash.mask.sum():
+            continue
+        rails = list(starmap(ThinLine, sash.rails))
+        found += rails
+        claimed |= sash.mask
+        windows.append(Window(sash.mask, _sash_angle(rails)))
     return found, windows
+
+
+def _sash_angle(rails: list[ThinLine]) -> float:
+    """Pane hatch angle for a sash window: across its longest rail and any crossing it."""
+    if not rails:  # pragma: no cover - joined panes have a rail between them
+        return 45.0
+    rails = sorted(rails, key=lambda rail: -math.dist(rail.start, rail.end))
+    first = _bar_angle(rails[0])
+    crossing = [
+        angle for rail in rails[1:] if _angle_gap(angle := _bar_angle(rail), first) >= _MIN_TURN_DEG
+    ]
+    return pane_angle([first, *crossing[:1]])
+
+
+def _calm_panes(
+    box: _Box,
+    mask: NDArray[np.bool_],
+    bars: list[ThinLine],
+    response: NDArray[np.float64],
+    grid: float,
+) -> bool:
+    """Whether the panes between the bars are glass rather than brick or stone (#317).
+
+    Courses and joints make a grid too, but what lies between the few lines
+    found is as busy as the lines. Only a dense grid of many bars, whose small
+    panes are full of reflections and lead, passes with busy panes.
+    """
+    offset_x, offset_y = float(box[1].start or 0), float(box[0].start or 0)
+    local = [
+        ThinLine(
+            (bar.start[0] - offset_x, bar.start[1] - offset_y),
+            (bar.end[0] - offset_x, bar.end[1] - offset_y),
+            bar.light,
+        )
+        for bar in bars
+    ]
+    height, width = mask.shape
+    inner = ndimage.binary_erosion(mask, iterations=max(1, round(_PANE_BAR_MM * grid)))
+    panes = inner & ~carve_mask(local, (height, width), _PANE_BAR_MM * grid)
+    if not panes.any() or float(np.median(response[box][panes])) <= _PANE_BUSY:
+        return True
+    return len(bars) >= _DENSE_PIECES and bool(panes.sum() <= _DENSE_PANES * mask.sum())
 
 
 def _grid_in(

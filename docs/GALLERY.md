@@ -457,6 +457,14 @@ About 2 s more on a grey A4 page; colour photos are unchanged.
 
 ![Grey cathedral in regions: before, the upper windows are scribbled patches; after, four of them are framed grids of panes](images/gallery/regions_thin_cathedral_grey.png)
 
+Sash windows (#317) have only one or two bars, too few for a grid. They are
+found by their panes: two or more calm areas in line with a rail between
+them, clearly lighter or darker than the frame or wall on every side. Stone
+blocks line up too, but look like the wall they are part of. A grid of
+lines with busy "panes" is brick or timber framing, not a window, and is
+drawn as wall. Small prints (A5) miss more windows than A4, and panes full of
+reflections or diamond leading are still missed.
+
 - `-s merge=20`: bigger elements, so more parts share a direction.
 - `-s part_size=15`: fewer, larger parts; `-s part_size=3` keeps small ones.
 - `-s smooth=0`: turn the calm-area sharing off (the old per-part directions).
