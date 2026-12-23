@@ -173,6 +173,8 @@ penpath convert face.jpg --pfm regions -s depth=face_depth.png -s seed=42 -o reg
 
 # Squiggle: one wavy line per row, taller and tighter waves in dark areas
 penpath convert photo.jpg --pfm squiggle -o squiggle.svg
+# Wavefront: lines that sweep from an edge, crowd together in the dark and bend round shapes
+penpath convert photo.jpg --pfm wavefront -o wavefront.svg
 # Pen and ink: engraving-style cross-hatching made from the photo itself
 penpath convert photo.jpg --pfm pen_and_ink -s skin=auto -o ink.svg
 

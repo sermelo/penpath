@@ -23,6 +23,7 @@ BUILTIN_PFMS = (
     "pen_and_ink",
     "relief",
     "regions",
+    "wavefront",
 )
 
 

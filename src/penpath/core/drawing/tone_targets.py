@@ -10,7 +10,7 @@ Algorithms with discrete steps report them: Hatch its band thresholds, Patch
 Hatch its layer thresholds (from pen width and spacing), Contour its shape
 levels, Regions its hatch levels.
 Continuous algorithms (Sketch Lines, Sketch Squares, Stipple, Spiral, TSP, Triangles,
-Edge Sketch, Squiggle, and Flow Hatch, whose spacing follows tone smoothly) get
+Edge Sketch, Squiggle, Wavefront, and Flow Hatch, whose spacing follows tone smoothly) get
 ``CONTINUOUS_LEVELS`` even steps, i.e. plain histogram equalisation.
 """
 

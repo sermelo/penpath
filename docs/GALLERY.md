@@ -254,6 +254,29 @@ penpath convert santa.jpg -o santa.svg --pfm squiggle
 - `-s angle=45`: diagonal rows.
 - `-s line_spacing=1.5`: closer rows for more detail.
 
+### `wavefront`: lines that bend round the subject
+
+| Photo | From the left edge | From a point |
+|:-----:|:------------------:|:------------:|
+| ![Santa photo](../tests/fixtures/images/reference/santa.jpg) | ![Santa drawn with lines that start at the left edge](images/gallery/wavefront_santa.png) | ![A cat drawn with rings that spread from its nose](images/gallery/wavefront_cat_point.png) |
+
+The lines start at one edge and travel over the page. Dark areas slow them
+down, so they crowd together there, and open up again in the light. They never
+cross and most run from one side of the page to the other, so there are few pen
+lifts.
+
+```bash
+penpath convert santa.jpg -o santa.svg --pfm wavefront
+penpath convert cat.jpg -o cat.svg --pfm wavefront -s start=point -s centre_x=0.5 -s centre_y=0.6
+```
+
+- `-s start=right` (or `top`, `bottom`): another direction. The side of a face
+  that looks towards the start comes out clearest.
+- `-s line_spacing=3`: more contrast. `-s tone_gamma=1`: darker middle tones.
+- `-s smooth=1`: calmer lines with less detail.
+- `-s skip_white=true`: leaves white paper empty, for a cut-out subject.
+- With `--palette`, each pen starts at the next edge, so the colours cross.
+
 ### `tsp`: one single line
 
 | Photo | Drawing |

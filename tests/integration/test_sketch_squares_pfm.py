@@ -252,6 +252,7 @@ class TestInfoPFMs:
             "pen_and_ink",
             "relief",
             "regions",
+            "wavefront",
         }
         assert rows["sketch_lines"]["settings_model"] == "SketchLinesSettings"
         assert rows["sketch_lines"]["presets"] == ["sketch_lines:default"]
