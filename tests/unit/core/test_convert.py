@@ -180,7 +180,10 @@ def test_convert_functions_stay_small() -> None:
     source = Path(__file__).resolve().parents[3] / "src" / "penpath" / "core" / "convert.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
     functions = [
-        node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and "__mutmut_" not in node.name  # the nightly mutation job's altered copies
     ]
     assert functions
     oversized = {node.name: points for node in functions if (points := _decision_points(node)) > 15}
