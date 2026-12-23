@@ -45,6 +45,7 @@ from itertools import starmap
 import numpy as np
 from numpy.typing import NDArray
 from scipy import ndimage, signal, spatial  # type: ignore[import-untyped]
+from shapely import MultiPoint
 from skimage import draw, morphology, segmentation
 
 from penpath.core.drawing.sash_windows import find_sash_windows
@@ -142,6 +143,14 @@ _DENSE_PANES = 0.4
 """Largest share of a window its panes may take for its grid to count as dense."""
 _DENSE_PIECES = 11
 """Bar pieces a dense grid has at least; a panel of brick has 7 - 10."""
+_PLAIN_LEVELS = (0.2, 0.3, 0.4)
+"""Brightness limits tried for a window that is one dark patch without its bars."""
+_PLAIN_RECT = 0.85
+"""Share of its smallest rectangle such a patch fills."""
+_PLAIN_SHARE = 0.25
+"""Largest share of the picture it covers."""
+_PLAIN_OPEN_MM = 1.5
+"""Patches joined by a neck narrower than twice this are cut apart."""
 _SASH_CLAIMED = 0.2
 """Sash windows with more than this share already in a window are skipped."""
 
@@ -487,6 +496,36 @@ def _run_candidates(maps: _Maps) -> list[tuple[_Box, NDArray[np.bool_]]]:
     return sorted(found, key=lambda candidate: int(candidate[1].sum()))
 
 
+def _plain_candidates(maps: _Maps) -> list[tuple[_Box, NDArray[np.bool_]]]:
+    """Dark rectangles left once the light bars are taken out (#317).
+
+    Segmentation can merge a barred window with the door, shadow or sign
+    beside it, or cut it into its panes. Without its bars it is one dark
+    patch in its wall. Patches that only touch at a corner are cut apart, and
+    a light pane at the edge is taken in again by the convex hull.
+    """
+    grid = maps.grid
+    plain = maps.grey - maps.light
+    smallest, largest = _MIN_ELEMENT_MM2 * grid * grid, _PLAIN_SHARE * plain.size
+    radius = max(1, round(_PLAIN_OPEN_MM * grid))
+    found: list[tuple[_Box, NDArray[np.bool_]]] = []
+    for level in _PLAIN_LEVELS:
+        core = ndimage.distance_transform_edt(np.pad(plain < level, 1))[1:-1, 1:-1] > radius
+        labels, _ = ndimage.label(ndimage.distance_transform_edt(~core) <= radius)
+        sizes = np.bincount(labels.ravel())
+        for label, box in enumerate(ndimage.find_objects(labels), start=1):
+            if box is None or not smallest <= sizes[label] <= largest:
+                continue
+            patch = labels[box] == label
+            rows, cols = np.nonzero(patch & ~ndimage.binary_erosion(patch))
+            points = MultiPoint(np.stack([cols, rows], axis=1))
+            if patch.sum() < _PLAIN_RECT * max(points.minimum_rotated_rectangle.area, 1.0):
+                continue
+            mask = morphology.convex_hull_image(patch)  # type: ignore[no-untyped-call]
+            found.append((box, np.asarray(mask, dtype=bool)))
+    return sorted(found, key=lambda candidate: int(candidate[1].sum()))
+
+
 def _run_window(
     grid_found: tuple[list[float], list[ThinLine]],
     claimed: NDArray[np.bool_],
@@ -698,6 +737,17 @@ def find_thin_lines(
         window = np.zeros(elements.shape, dtype=bool)
         window[area] = _without_spurs(mask, grid)
         windows.append(Window(window, pane_angle(bar_angles)))
+    for box, mask in _plain_candidates(maps):
+        if (mask & claimed[box]).sum() > _SASH_CLAIMED * mask.sum():
+            continue
+        grid_found = _grid_in(box, mask, maps, strict=True)
+        if grid_found is None or not _calm_panes(box, mask, grid_found[1], response, grid):
+            continue
+        found += grid_found[1]
+        claimed[box] |= mask
+        window = np.zeros(elements.shape, dtype=bool)
+        window[box] = mask
+        windows.append(Window(window, pane_angle(grid_found[0])))
     for sash in find_sash_windows(grey, grid):
         if (sash.mask & claimed).sum() > _SASH_CLAIMED * sash.mask.sum():
             continue

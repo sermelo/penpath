@@ -118,6 +118,69 @@ def test_single_pane_and_blank_or_tiny_pictures() -> None:
     assert find_sash_windows(np.ones((1, 40)), GRID) == []
 
 
+def _mixed_frame(grey: NDArray[np.float64], left: int) -> None:
+    """Paint a sash whose frame is light above and left, and in shadow below and right."""
+    top, bottom, right, edge = _mm(20), _mm(50), left + _mm(14), _mm(3)
+    grey[top - edge : bottom + edge, left - edge : right + edge] = 0.75
+    grey[bottom : bottom + edge, left - edge : right + edge] = 0.25
+    grey[top - edge : bottom + edge, right : right + edge] = 0.25
+    grey[top:bottom, left:right] = 0.5
+    grey[_mm(34) : _mm(36), left:right] = 0.25
+
+
+def test_a_mixed_frame_counts_only_when_the_window_repeats() -> None:
+    one = _wall(0.5)
+    _mixed_frame(one, _mm(10))
+    assert find_sash_windows(one, GRID) == []
+    two = one.copy()
+    _mixed_frame(two, _mm(45))
+    assert len(find_sash_windows(two, GRID)) == 2
+
+
+def test_the_wall_past_a_wide_frame_sets_a_large_window_off() -> None:
+    grey = _wall(0.6)
+    grey[_mm(12) : _mm(78), _mm(12) : _mm(68)] = 0.26  # a frame about as dark as the glass
+    grey[_mm(19) : _mm(71), _mm(19) : _mm(61)] = 0.2
+    grey[_mm(44) : _mm(46), _mm(19) : _mm(61)] = 0.35
+    assert len(find_sash_windows(grey, GRID)) == 1
+
+
+def _barred(grey: NDArray[np.float64], bars: int) -> tuple[slice, slice]:
+    """Paint a dark window with ``bars`` thin light bars upright and four across."""
+    where = slice(_mm(20), _mm(60)), slice(_mm(20), _mm(62))
+    grey[where] = 0.1
+    for k in range(1, bars + 1):
+        x = _mm(20) + k * _mm(42) // (bars + 1)
+        grey[where[0], x - 1 : x + 2] = 0.6
+    for k in range(1, 5):
+        y = _mm(20) + k * _mm(8)
+        grey[y - 1 : y + 2, where[1]] = 0.6
+    return where
+
+
+def test_a_barred_window_merged_into_its_wall_is_found_by_its_dark_patch() -> None:
+    grey = np.pad(_wall(), _mm(60), constant_values=0.6)  # the bars span little of the wall
+    inner = grey[_mm(60) : -_mm(60), _mm(60) : -_mm(60)]
+    where = _barred(inner, 6)
+    # One element for the whole picture, and colour, so no run candidates are tried.
+    ab = np.zeros((*grey.shape, 2))
+    ab[..., 0] = 10.0
+    _, windows = find_thin_lines(grey, np.zeros(grey.shape, dtype=np.intp), 6.0, 0.04, GRID, ab)
+    assert len(windows) == 1
+    truth = np.zeros(grey.shape, dtype=bool)
+    truth[_mm(60) : -_mm(60), _mm(60) : -_mm(60)][where] = True
+    mask = windows[0].mask
+    assert (mask & truth).sum() / (mask | truth).sum() > 0.9
+
+
+def test_a_plain_dark_patch_is_no_window() -> None:
+    grey = _wall()
+    grey[_mm(20) : _mm(60), _mm(20) : _mm(62)] = 0.1
+    ab = np.full((*grey.shape, 2), 10.0)
+    _, windows = find_thin_lines(grey, np.zeros(grey.shape, dtype=np.intp), 6.0, 0.04, GRID, ab)
+    assert windows == []
+
+
 def test_regions_bar_search_reports_the_sash_window() -> None:
     grey = _wall()
     _sash(grey, 0.2)
