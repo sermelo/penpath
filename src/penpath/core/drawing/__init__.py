@@ -26,6 +26,7 @@ from penpath.core.drawing.pfm_squiggle import SquiggleSettings, squiggle_strokes
 from penpath.core.drawing.pfm_stipple import StippleSettings, stipple
 from penpath.core.drawing.pfm_triangles import TrianglesSettings, triangles_strokes
 from penpath.core.drawing.pfm_tsp import TSPSettings, tsp_strokes
+from penpath.core.drawing.pfm_wavefront import WavefrontSettings, wavefront_strokes
 from penpath.core.drawing.registry import (
     PFMRegistry,
     get_pfm,
@@ -56,6 +57,7 @@ __all__ = [
     "StippleSettings",
     "TSPSettings",
     "TrianglesSettings",
+    "WavefrontSettings",
     "contour_strokes",
     "edge_sketch_strokes",
     "field_help",
@@ -80,6 +82,7 @@ __all__ = [
     "stipple",
     "triangles_strokes",
     "tsp_strokes",
+    "wavefront_strokes",
     "with_angle_offset",
     "with_layer_angle_offset",
 ]

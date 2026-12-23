@@ -22,6 +22,7 @@ from penpath.core.drawing.pfm_relief import ReliefSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
 from penpath.core.drawing.pfm_triangles import TrianglesSettings
 from penpath.core.drawing.pfm_tsp import TSPSettings
+from penpath.core.drawing.pfm_wavefront import WavefrontSettings
 from penpath.core.drawing.registry import get_pfm
 from penpath.core.image.filters import auto_equalize, grayscale
 from penpath.core.simulation import PenStroke, simulate_plot
@@ -334,6 +335,7 @@ def render_contact_sheet(
                     ReliefSettings,
                     RegionsSettings,
                     ContourSettings,
+                    WavefrontSettings,
                 ),
             ):
                 pfm_kwargs = {

@@ -25,6 +25,7 @@ from penpath.core.drawing.pfm_squiggle import SquiggleSettings, squiggle_strokes
 from penpath.core.drawing.pfm_stipple import StippleSettings, stipple
 from penpath.core.drawing.pfm_triangles import TrianglesSettings, triangles_strokes
 from penpath.core.drawing.pfm_tsp import TSPSettings, tsp_strokes
+from penpath.core.drawing.pfm_wavefront import WavefrontSettings, wavefront_strokes
 
 if TYPE_CHECKING:
     from shapely import LineString
@@ -263,6 +264,12 @@ register_pfm(
     regions_strokes,
     RegionsSettings,
     "Each part of the picture hatched in its own direction, dark details solid, texture scribbled",
+)
+register_pfm(
+    "wavefront",
+    wavefront_strokes,
+    WavefrontSettings,
+    "Lines that sweep over the page, crowd together in the dark and bend round shapes",
 )
 
 __all__ = [

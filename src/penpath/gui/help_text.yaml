@@ -1197,6 +1197,44 @@ tsp:
     short: Brings the line back to where it started.
     more: Turn it on for one endless loop. A long straight line may then cross the picture.
 
+wavefront:
+  start:
+    label: Where the lines start
+    short: The edge of the page the lines start from, or a point with rings round it.
+    more: Try another edge when the lines hide a face. The side facing the start comes out clearest.
+  centre_x:
+    label: Starting point, across
+    short: Where the rings start, from 0 (left) to 1 (right). Only used with a point.
+    more: Put it on the main subject, or outside it for calmer lines there.
+  centre_y:
+    label: Starting point, down
+    short: Where the rings start, from 0 (top) to 1 (bottom). Only used with a point.
+    more: Put it on the main subject, or outside it for calmer lines there.
+  line_spacing:
+    label: Space between lines in light areas
+    short: The distance between lines on white paper, in millimetres.
+    more: Raise it for stronger contrast and a faster plot. Lower it for more detail in light areas.
+  min_spacing:
+    label: Space between lines in dark areas
+    short: The distance between lines in black areas, in millimetres. Automatic follows the pen width.
+    more: Raise it if dark areas fill up with ink. Lower it for darker shadows and a longer plot.
+  tone_gamma:
+    label: Middle tones
+    short: Makes the middle greys lighter or darker.
+    more: Raise it for lighter faces. Lower it if light areas lose their detail.
+  smooth:
+    label: Smoothness
+    short: Blurs the photo before drawing, in millimetres.
+    more: Raise it for calmer lines. Lower it for more detail, with more wobble in the lines.
+  min_length:
+    label: Shortest line
+    short: Lines shorter than this are left out, in millimetres.
+    more: Raise it for fewer pen lifts. Lower it to keep small rings.
+  skip_white:
+    label: Skip white areas
+    short: Lifts the pen over white paper instead of drawing lines there.
+    more: Turn it on for a cut-out subject or several colours. It adds pen lifts.
+
 filter:
   bilateral:
     short: Smooths texture and grain but keeps the edges sharp.
