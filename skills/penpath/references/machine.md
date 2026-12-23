@@ -17,6 +17,7 @@ penpath info profiles
 | `generic` | Plain plotter that lifts the pen with Z, and time estimates. **Not for a 3D printer**: it homes and draws at Z0 with no pause to fit the first pen |
 | `aquila` | One measured Voxelab Aquila; an example, not a general profile |
 | `laser_grbl` | GRBL diode laser, untested on hardware. Read penpath's `docs/LASER.md` with the user first |
+| `vplotter` | V-plotter (polargraph) on X/Y firmware, untested on hardware. Read "V-plotters" in penpath's `docs/MACHINES.md` with the user first |
 
 "A Marlin plotter" can mean either of the first two: ask whether Z or a servo
 lifts the pen.

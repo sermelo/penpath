@@ -1,0 +1,60 @@
+# A V-plotter (polargraph): a pen gondola hung from two cords, each wound by a
+# motor at a top corner of the board. For firmware that takes ordinary X/Y
+# G-code and works out the cord lengths itself: Marlin built with POLARGRAPH, or
+# FluidNC with the WallPlotter kinematics. Untested on hardware. Copy it with
+#   penpath info profile vplotter --as my_vplotter --save
+# then measure your own machine. See docs/MACHINES.md, "V-plotters".
+version: 1
+name: vplotter
+description: V-plotter with cords, X/Y firmware and a servo pen lift (template, untested on hardware)
+
+bed:
+  size_mm: [600.0, 600.0]        # the area to draw in, not the whole board
+  # Where the pen hangs when you switch the machine on, measured from the bottom
+  # left corner of that area. It becomes X0 Y0 in the G-code. Here: top centre.
+  pen_offset_mm: [300.0, 600.0]
+  margin_mm: 10.0
+  page:
+    placement: fixed
+    origin_mm: [10.0, 10.0]
+  invert_y: true                 # machine Y grows upwards; SVG Y grows down
+
+vplotter:
+  # Where each cord leaves its motor, from the same bottom left corner. Here the
+  # motors are 1000 mm apart, 200 mm above the top of the drawing area.
+  left_motor_mm: [-200.0, 800.0]
+  right_motor_mm: [800.0, 800.0]
+  segment_mm: 5.0                # lines are cut into pieces this long, so they stay straight
+  cord_tension: [0.2, 1.5]       # least and most pull on a cord, in gondola weights
+
+feed:
+  travel_mm_s: 40.0              # slow: the gondola swings
+  draw_mm_s: 25.0
+
+pen:
+  # For Marlin, where G4 P300 waits 300 ms. FluidNC counts G4 P in seconds: use
+  # e.g. M3 S30 with G4 P0.3 there, or it waits five minutes at every lift.
+  up_code: |
+    M280 P0 S30
+    G4 P300
+  down_code: |
+    M280 P0 S90
+    G4 P300
+
+gcode:
+  comment_prefix: ";"
+  start: |
+    G21
+    G90
+    G92 X0 Y0
+  end: |
+    G0 X0 Y0 F{feed_travel}
+  layer_start: ""
+  layer_end: ""
+
+pen_change:
+  mode: between
+  steps:
+    - {z: up}
+    - {raw: "G0 X0 Y0 F{feed_travel}"}
+    - {pause: "Change the pen: {pen}"}

@@ -6,7 +6,8 @@ This is a test helper, written apart from the G-code writer
 hide itself. It runs every ``G0``/``G1`` move, follows the pen height and
 reports:
 
-- a move outside the machine's travel (``bed.nozzle_range_mm``, else the bed);
+- a move outside the machine's travel (``bed.nozzle_range_mm``, else the bed,
+  counted from the hanging point on a V-plotter);
 - the pen pushed below ``pen.z_down`` (Z-lift profiles);
 - inches (``G20``) or arcs, which penpath never writes (``G91`` relative moves in
   a profile's own blocks are followed);
@@ -98,7 +99,9 @@ class _Machine:
             self.range = profile.bed.nozzle_range_mm
         else:
             width, height = profile.bed.size_mm
-            self.range = ((0.0, width), (0.0, height))
+            # A V-plotter counts from where its pen hangs at the start, not the bed's corner.
+            home_x, home_y = (0.0, 0.0) if profile.vplotter is None else profile.bed.pen_offset_mm
+            self.range = ((-home_x, width - home_x), (-home_y, height - home_y))
         self.x: float | None = None
         self.y: float | None = None
         self.z: float | None = None

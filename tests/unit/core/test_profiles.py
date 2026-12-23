@@ -92,7 +92,14 @@ def test_load_profile_user_file_overrides_builtin(tmp_path: Path) -> None:
     assert profile.bed.size_mm == (300.0, 200.0)
     assert profile.feed.travel_mm_s == 120.0
     assert profile.pen.z_up == 7.0
-    assert list_profiles(path) == ["aquila", "generic", "laser_grbl", "marlin_pen", "servo"]
+    assert list_profiles(path) == [
+        "aquila",
+        "generic",
+        "laser_grbl",
+        "marlin_pen",
+        "servo",
+        "vplotter",
+    ]
 
 
 def test_load_profile_user_file_can_hold_several_machines(tmp_path: Path) -> None:
@@ -110,6 +117,7 @@ def test_load_profile_user_file_can_hold_several_machines(tmp_path: Path) -> Non
         "marlin_pen",
         "servo",
         "shop_plotter",
+        "vplotter",
     ]
 
 
@@ -125,7 +133,10 @@ def test_load_profile_unknown_name_lists_available(tmp_path: Path) -> None:
 
     message = str(info.value)
     assert "Unknown profile 'aqula'" in message
-    assert "Available: aquila, generic, laser_grbl, marlin_pen, servo, shop_plotter" in message
+    assert (
+        "Available: aquila, generic, laser_grbl, marlin_pen, servo, shop_plotter, vplotter"
+        in message
+    )
 
 
 def test_load_profile_broken_yaml_names_file_line_and_reason(tmp_path: Path) -> None:
@@ -227,6 +238,7 @@ def test_list_profiles_defaults_to_user_file(
         "marlin_pen",
         "servo",
         "shop_plotter",
+        "vplotter",
     ]
 
 
@@ -260,6 +272,7 @@ def test_list_profile_sources_marks_builtin_and_user_names(tmp_path: Path) -> No
         "marlin_pen": "built-in",
         "servo": "built-in",
         "shop_plotter": "user",
+        "vplotter": "built-in",
     }
 
 
@@ -271,4 +284,5 @@ def test_list_profile_sources_without_user_file_marks_builtin(tmp_path: Path) ->
         "laser_grbl": "built-in",
         "marlin_pen": "built-in",
         "servo": "built-in",
+        "vplotter": "built-in",
     }

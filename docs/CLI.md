@@ -1902,9 +1902,10 @@ pen colours and pen widths stay in the reviewed SVG.
   the profile name is the file name. `marlin_pen` (a 3D printer with a pen
   holder: Z lift, landing ramp, a pause to set each pen), `servo` (servo or
   solenoid lift with `up_code`/`down_code`), `generic` (plain Z-lift plotter),
-  `aquila` (a tested `marlin_pen` with measured numbers) and `laser_grbl` (a
+  `aquila` (a tested `marlin_pen` with measured numbers), `laser_grbl` (a
   GRBL diode laser, one beam power per pen; untested on hardware, see
-  [LASER.md](LASER.md)) ship today. Set up your own machine with
+  [LASER.md](LASER.md)) and `vplotter` (a pen hung from two cords; untested on
+  hardware) ship today. Set up your own machine with
   [MACHINES.md](MACHINES.md).
 - **User**: `profiles.yaml` in penpath's config folder:
   `$XDG_CONFIG_HOME/penpath/profiles.yaml` or
@@ -2010,6 +2011,9 @@ optional. `generic.yaml` is a smaller, complete profile.
 | `laser.s_max` | Laser profiles only: the `S` value for full power (GRBL `$30`), a positive integer; default `1000`. |
 | `laser.power_pct` | Laser profiles only: `[lightest, darkest]` beam power in percent of `s_max` (each above 0 and at most 100). Each layer burns between the two by its pen colour's lightness: black at `darkest`, white at `lightest`, an unknown colour at `darkest`. A power that rounds to `S0` is rejected. |
 | `laser.pens` | Laser profiles only: optional entries by layer (pen) name with `power_pct` and/or `draw_mm_s`, replacing the colour rule and `feed.draw_mm_s` for that layer. A laser profile needs `pen.up_code` (beam off) and a `pen.down_code` with `{power}`, and must not have Z heights or `z` pen-change steps. See [LASER.md](LASER.md). |
+| `vplotter.left_motor_mm`, `vplotter.right_motor_mm` | V-plotter profiles only: `[x, y]` where each cord leaves its motor, in bed coordinates (may lie outside the bed). |
+| `vplotter.segment_mm` | V-plotter profiles only: longest straight piece written, in mm; default `5`. |
+| `vplotter.cord_tension` | V-plotter profiles only: `[least, most]` pull on each cord over the whole usable area, in gondola weights; default `[0.2, 1.5]`. A profile outside it is refused. Needs `pen.up_code`/`pen.down_code`. See [MACHINES.md](MACHINES.md#v-plotters). |
 | `pen_change.steps` | Ordered steps of one pen change. Each step has exactly one action: `z` (`up`, `down`, `touch`, `hover` or a number), `xy` (`touch` or `[x, y]`), `raw` (one verbatim G-code line), `message` (`M117`) or `pause` (`M0`, optionally with text). An optional `feed: travel\|draw\|z` selects the feed for `z` and `xy` moves: without it the move is `G0`, with it the move is `G1` at the profile's feed in mm/min. `z: touch\|hover` and `xy: touch` need the matching `pen` fields in the profile. |
 
 ### Placeholders

@@ -9,6 +9,7 @@ maps names to profiles and overrides a built-in of the same name.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterator, Sequence
 from importlib import resources
@@ -21,6 +22,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from penpath.core.paths import config_dir
 
+_TENSION_STEPS: Final = 20
+"""Points checked along each side of a V-plotter's drawing area."""
 PROFILE_FILE_VERSION: Final[Literal[1]] = 1
 BUILTIN_PROFILES_PACKAGE = "penpath.presets.profiles"
 USER_PROFILES_FILENAME = "profiles.yaml"
@@ -90,6 +93,26 @@ class BedProfile(_ProfileModel):
         if isinstance(self.margin_mm, tuple):
             return self.margin_mm
         return (self.margin_mm, self.margin_mm, self.margin_mm, self.margin_mm)
+
+    @property
+    def drawable_mm(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        """The pen-space rectangle the pen can reach, clipped to the bed."""
+        bed_width, bed_height = self.size_mm
+        offset_x, offset_y = self.pen_offset_mm
+        if self.nozzle_range_mm is None:
+            return (0.0, 0.0), (bed_width, bed_height)
+        (xmin, xmax), (ymin, ymax) = self.nozzle_range_mm
+        return (
+            (max(0.0, xmin + offset_x), max(0.0, ymin + offset_y)),
+            (min(bed_width, xmax + offset_x), min(bed_height, ymax + offset_y)),
+        )
+
+    @property
+    def usable_mm(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        """``drawable_mm`` inset by the four margins."""
+        (xmin, ymin), (xmax, ymax) = self.drawable_mm
+        top, right, bottom, left = self.margins_mm
+        return (xmin + left, ymin + bottom), (xmax - right, ymax - top)
 
     @model_validator(mode="after")
     def _check_nozzle_range(self) -> Self:
@@ -290,6 +313,52 @@ LASER_PLACEHOLDERS: Final = ("power", "power_pct", "s_max")
 _LASER_PLACEHOLDER_RE: Final = re.compile(r"\{(" + "|".join(LASER_PLACEHOLDERS) + r")\}")
 
 
+class VPlotterProfile(_ProfileModel):
+    """Geometry of a V-plotter: a gondola hung from two motor-driven cords (#271).
+
+    The firmware turns X/Y into cord lengths (Marlin's ``POLARGRAPH``, FluidNC's
+    ``WallPlotter``). It moves in straight lines between cord lengths, not
+    between points, so a long line on the paper would bow: ``segment_mm`` is
+    the longest piece penpath writes. The motors are in the bed's coordinates and may lie
+    outside it.
+
+    ``cord_tension`` is the least and most each cord may pull, in weights of the
+    gondola. High up the cords are nearly flat and pull hard; far to one side
+    the other cord hangs almost loose and the pen swings.
+    """
+
+    left_motor_mm: tuple[float, float]
+    right_motor_mm: tuple[float, float]
+    segment_mm: _MmPositive = 5.0
+    cord_tension: tuple[_MmNonNegative, _MmPositive] = (0.2, 1.5)
+
+    @model_validator(mode="after")
+    def _check_geometry(self) -> Self:
+        if self.left_motor_mm[0] >= self.right_motor_mm[0]:
+            raise ValueError("vplotter.left_motor_mm must be left of vplotter.right_motor_mm")
+        if self.cord_tension[0] >= self.cord_tension[1]:
+            raise ValueError("vplotter.cord_tension is [least, most]; the values must increase")
+        return self
+
+    def tensions(self, point: tuple[float, float]) -> tuple[float, float] | None:
+        """Return the left and right cords' pull at a point, in gondola weights.
+
+        ``None`` where the gondola cannot hang still: level with or above a
+        motor, or not between the two.
+        """
+        x, y = point
+        left = (x - self.left_motor_mm[0], self.left_motor_mm[1] - y)
+        right = (self.right_motor_mm[0] - x, self.right_motor_mm[1] - y)
+        if min(*left, *right) <= 0.0:
+            return None
+        # The sideways pulls cancel and the upward ones carry the weight.
+        across = left[0] * right[1] + right[0] * left[1]
+        return (
+            right[0] * math.hypot(*left) / across,
+            left[0] * math.hypot(*right) / across,
+        )
+
+
 class PenChangeProfile(_ProfileModel):
     """When to change pens and the ordered steps of one change."""
 
@@ -322,6 +391,10 @@ class MachineProfile(_ProfileModel):
         Per-layer beam power and speed for a laser; ``None`` for a pen machine.
         A laser profile switches the beam with ``pen.up_code`` (off) and
         ``pen.down_code`` (on, with ``{power}``) and never moves Z.
+    vplotter : VPlotterProfile | None
+        Motor positions of a V-plotter, whose lines are cut into short pieces;
+        ``None`` for any other machine. The whole usable area must keep both
+        cords within ``cord_tension``.
     """
 
     version: Literal[1] = PROFILE_FILE_VERSION
@@ -333,6 +406,7 @@ class MachineProfile(_ProfileModel):
     gcode: GcodeProfile = Field(default_factory=GcodeProfile)
     pen_change: PenChangeProfile = Field(default_factory=PenChangeProfile)
     laser: LaserProfile | None = None
+    vplotter: VPlotterProfile | None = None
 
     def _code_texts(self) -> Iterator[tuple[str, str]]:
         """Yield ``(key, text)`` for every text that placeholders are filled in."""
@@ -347,6 +421,42 @@ class MachineProfile(_ProfileModel):
                 text = getattr(step, key)
                 if text is not None:
                     yield f"pen_change.steps[{number}].{key}", text
+
+    @model_validator(mode="after")
+    def _check_vplotter(self) -> Self:
+        machine = self.vplotter
+        if machine is None:
+            return self
+        if not self.pen.uses_commands:
+            raise ValueError(
+                "a vplotter has no Z axis: lift the pen with pen.up_code and pen.down_code"
+            )
+        (xmin, ymin), (xmax, ymax) = self.bed.usable_mm
+        least, most = machine.cord_tension
+        # The pull changes smoothly, and is worst on the outline of the area.
+        steps = [index / _TENSION_STEPS for index in range(_TENSION_STEPS + 1)]
+        outline = [(xmin + t * (xmax - xmin), y) for y in (ymax, ymin) for t in steps]
+        outline += [(x, ymin + t * (ymax - ymin)) for x in (xmin, xmax) for t in steps]
+        for x, y in outline:
+            pulls = machine.tensions((x, y))
+            where = f"the drawing area reaches X {x:g}, Y {y:g} mm, where"
+            if pulls is None:
+                raise ValueError(
+                    f"{where} the gondola cannot hang: keep the area below both "
+                    "vplotter motors and between them"
+                )
+            if max(pulls) > most:
+                raise ValueError(
+                    f"{where} a cord pulls {max(pulls):.2f} times the gondola's weight (most: "
+                    f"{most:g}, vplotter.cord_tension); lower the area's top edge"
+                )
+            if min(pulls) < least:
+                raise ValueError(
+                    f"{where} a cord pulls only {min(pulls):.2f} times the gondola's weight "
+                    f"(least: {least:g}, vplotter.cord_tension); make the area narrower or "
+                    "less tall"
+                )
+        return self
 
     @model_validator(mode="after")
     def _check_laser(self) -> Self:
