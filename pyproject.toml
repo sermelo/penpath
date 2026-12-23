@@ -208,6 +208,8 @@ ignore_names = [
     "reorder",
     "up_code",
     "validate_*",
+    # penpath.core.machine: read by the front ends to come (#451).
+    "required",
     # penpath.core.session: public API for the GUI and `penpath session` (#237),
     # not called inside src until those land.
     "add_to_group",

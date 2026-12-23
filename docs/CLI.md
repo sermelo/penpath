@@ -2005,6 +2005,7 @@ optional. `generic.yaml` is a smaller, complete profile.
 | `pen.touch_xy_mm` | Optional pen-space point where the pen is set during a pen change. |
 | `pen.up_code` / `pen.down_code` | Commands that raise and lower the pen on machines with a servo or solenoid lift (for example `M3 S30` / `M3 S90` on a GRBL plotter, or `M280 P0 S90` on Marlin), set together instead of the Z heights. Add a dwell such as `G4 P0.15` so the servo settles. Placeholders work. Every pen up and down, taps and pen-change steps `z: up` / `z: down` use them; the G-code writes a `; penpath pen up` / `down` comment before each so `penpath preview` can follow the pen. `ramp_mm` needs a Z lift. |
 | `gcode.comment_prefix` | Comment prefix, `";"` by default. |
+| `gcode.pause_code` | Command that stops the job until you resume it, for `pause` steps and `--frame-pause`. `{message}` becomes the text to show. Default `M0 {message}` (Marlin). GRBL and FluidNC reject text after `M0`: use `M0`. Klipper has no `M0`: use `PAUSE`, or `PAUSE_BASE` when your `PAUSE` macro parks the head (Mainsail's and Fluidd's do). |
 | `gcode.start` / `gcode.end` | Verbatim G-code written once at the top / bottom of the file. |
 | `gcode.layer_start` / `gcode.layer_end` | Verbatim G-code written before / after each layer's strokes. |
 | `pen_change.mode` | `each` changes before every used layer including the first; `between` skips the first; `none` never changes. Layers with no strokes are not used layers. |
@@ -2014,7 +2015,7 @@ optional. `generic.yaml` is a smaller, complete profile.
 | `vplotter.left_motor_mm`, `vplotter.right_motor_mm` | V-plotter profiles only: `[x, y]` where each cord leaves its motor, in bed coordinates (may lie outside the bed). |
 | `vplotter.segment_mm` | V-plotter profiles only: longest straight piece written, in mm; default `5`. |
 | `vplotter.cord_tension` | V-plotter profiles only: `[least, most]` pull on each cord over the whole usable area, in gondola weights; default `[0.2, 1.5]`. A profile outside it is refused. Needs `pen.up_code`/`pen.down_code`. See [MACHINES.md](MACHINES.md#v-plotters). |
-| `pen_change.steps` | Ordered steps of one pen change. Each step has exactly one action: `z` (`up`, `down`, `touch`, `hover` or a number), `xy` (`touch` or `[x, y]`), `raw` (one verbatim G-code line), `message` (`M117`) or `pause` (`M0`, optionally with text). An optional `feed: travel\|draw\|z` selects the feed for `z` and `xy` moves: without it the move is `G0`, with it the move is `G1` at the profile's feed in mm/min. `z: touch\|hover` and `xy: touch` need the matching `pen` fields in the profile. |
+| `pen_change.steps` | Ordered steps of one pen change. Each step has exactly one action: `z` (`up`, `down`, `touch`, `hover` or a number), `xy` (`touch` or `[x, y]`), `raw` (one verbatim G-code line), `message` (`M117`) or `pause` (`gcode.pause_code`, optionally with text). An optional `feed: travel\|draw\|z` selects the feed for `z` and `xy` moves: without it the move is `G0`, with it the move is `G1` at the profile's feed in mm/min. `z: touch\|hover` and `xy: touch` need the matching `pen` fields in the profile. |
 
 ### Placeholders
 

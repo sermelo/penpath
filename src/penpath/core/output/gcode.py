@@ -137,7 +137,7 @@ class FrameSpec:
     pen : str | None
         Pen name for the frame. ``None`` means the first used layer's pen.
     pause : bool
-        Whether to pause with an ``M0`` after the frame is drawn.
+        Whether to pause (``gcode.pause_code``) after the frame is drawn.
     polyline : Polyline | None
         Explicit frame points in SVG page millimetres. Set by the fit step when
         the frame had to move or scale with the drawing; when omitted, the points
@@ -523,6 +523,12 @@ def _feed_clause(feed: str | None, values: dict[str, str]) -> str:
     return "" if feed is None else f" F{values[f'feed_{feed}']}"
 
 
+def _pause_lines(profile: MachineProfile, message: str) -> list[str]:
+    """Return the profile's pause command, with the message where it takes one."""
+    text = profile.gcode.pause_code.format(message=message)
+    return [line.rstrip() for line in text.splitlines() if line.strip()]
+
+
 def _pen_change_lines(profile: MachineProfile, values: dict[str, str]) -> list[str]:
     """Render the ordered pen-change steps for one layer."""
     prefix = profile.gcode.comment_prefix
@@ -554,8 +560,7 @@ def _pen_change_lines(profile: MachineProfile, values: dict[str, str]) -> list[s
         elif step.message is not None:
             lines.append(f"M117 {step.message.format_map(values)}".rstrip())
         elif step.pause is not None:
-            text = step.pause.format_map(values)
-            lines.append(f"M0 {text}".rstrip() if text else "M0")
+            lines.extend(_pause_lines(profile, step.pause.format_map(values)))
     return lines
 
 
@@ -1153,20 +1158,24 @@ def build_gcode(
             (layer for layer in used_layers if layer.pen == frame_pen),
             used_layers[0] if used_layers else None,
         )
+        frame_values = line_values | _laser_values(profile, frame_layer)
         frame_lines, pen_is_down = _emit_stroke(
             frame.points(page_size_mm),
             profile,
             page_size_mm[1],
             origin,
             usable,
-            line_values | _laser_values(profile, frame_layer),
+            frame_values,
             feed_travel,
             feed_z,
             pen_is_down,
         )
         lines.extend(frame_lines)
         if frame.pause:
-            lines.append(f"M0 {FRAME_PAUSE_MESSAGE}")
+            if pen_is_down:  # waiting on the paper leaves a blot, or a burn with a laser
+                lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=frame_values))
+                pen_is_down = False
+            lines.extend(_pause_lines(profile, FRAME_PAUSE_MESSAGE))
     for index, layer in enumerate(used_layers, start=1):
         layer_line_values = line_values | _laser_values(profile, layer)
         values = (

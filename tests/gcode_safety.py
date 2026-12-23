@@ -302,7 +302,7 @@ def _command(machine: _Machine, code: str, raw: str, *, marlin: bool) -> None:
         problems.append(f"arc moves are not written by penpath: {raw}")
     elif command == "G28":
         _home(machine, code)
-    elif command in ("M0", "M1"):
+    elif command in ("M0", "M1", "PAUSE", "PAUSE_BASE"):  # the last two are Klipper's
         _pause(machine, raw)
     elif command == "M25" and marlin:
         problems.append(f"M25 pauses Marlin but the job never resumes (use M0): {raw}")

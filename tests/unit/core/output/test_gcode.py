@@ -8,7 +8,9 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
+from gcode_safety import check_plot
 from penpath.core import (
     DEFAULT_FRAME_MARGIN_MM,
     FIT_TOLERANCE_MM,
@@ -16,6 +18,7 @@ from penpath.core import (
     FrameSpec,
     GcodeError,
     GcodeLayer,
+    GcodeProfile,
     MachineProfile,
     PagePlacement,
     PlacementName,
@@ -1083,9 +1086,9 @@ def test_build_gcode_frame_pins_geometry_order_and_pause() -> None:
         "G1 X50.000 Y0.000\n"
         "G1 X0.000 Y0.000\n"
         "G1 X0.000 Y50.000\n"
+        "G0 Z4.000 F3600\n"
         f"M0 {FRAME_PAUSE_MESSAGE}\n"
         "; layer 1/1 pen=ink\n"
-        "G0 Z4.000 F3600\n"
         "G0 X10.000 Y40.000 F3600\n"
         "G0 Z1.000 F3600\n"
         "G1 X20.000 Y40.000 F1800\n"
@@ -1093,6 +1096,36 @@ def test_build_gcode_frame_pins_geometry_order_and_pause() -> None:
         "M2\n"
     )
     assert "M25" not in produced
+
+
+@pytest.mark.parametrize("name", ["generic", "servo", "vplotter", "laser_grbl", "marlin_pen"])
+def test_the_frame_pause_waits_with_the_pen_up(name: str) -> None:
+    """On the paper it would leave a blot, and a laser would keep its beam on."""
+    profile = load_profile(name)
+    page = (60.0, 40.0)
+    layers = [GcodeLayer("black", [[(10.0, 10.0), (30.0, 10.0)]])]
+    frame = FrameSpec(pause=True)
+    text = build_gcode(
+        layers, profile, page, frame=frame, placement=place_page(profile, page, place="center")
+    )
+    assert check_plot(text, profile, layers, page, frame=frame.points(page)) == []
+
+
+@pytest.mark.parametrize("name", ["servo", "laser_grbl"])
+def test_grbl_templates_pause_without_text(name: str) -> None:
+    """GRBL answers text after M0 with an error."""
+    layers = _one_layer(((10.0, 10.0), (20.0, 10.0)))
+    profile = load_profile(name)
+    placement = place_page(profile, (50.0, 50.0), place="center")
+    frame = FrameSpec(0.0, pause=True)
+    text = build_gcode(layers, profile, (50.0, 50.0), placement=placement, frame=frame)
+    assert [line for line in text.splitlines() if line.startswith("M0")] == ["M0"]
+
+
+@pytest.mark.parametrize("code", ["", "{message}", "PAUSE {pen}", "M0 {"])
+def test_a_useless_pause_command_is_refused(code: str) -> None:
+    with pytest.raises(ValidationError, match="pause_code"):
+        GcodeProfile(pause_code=code)
 
 
 def _stroke_block(text: str, marker: str) -> list[str]:
