@@ -177,4 +177,4 @@ def test_info_profile_unknown_name_fails_with_the_list(tmp_path: Path) -> None:
         main, ["info", "profile", "nope"], env={"XDG_CONFIG_HOME": str(tmp_path)}
     )
     assert result.exit_code != 0
-    assert "Available: aquila, generic, laser_grbl, marlin_pen, servo" in result.output
+    assert "Available: aquila, generic, laser_grbl, marlin_pen, servo, vplotter" in result.output

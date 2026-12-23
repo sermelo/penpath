@@ -219,31 +219,15 @@ def lead_in_mm(profile: MachineProfile) -> float | None:
     return pen.ramp_mm * (pen.z_hover - pen.z_touch) / (pen.z_touch - pen.z_down)
 
 
-def _drawable_area(profile: MachineProfile) -> Bounds:
-    """Return the pen-space rectangle the pen can reach, clipped to the bed."""
-    bed_width, bed_height = profile.bed.size_mm
-    offset_x, offset_y = profile.bed.pen_offset_mm
-    nozzle_range = profile.bed.nozzle_range_mm
-    if nozzle_range is None:
-        return (0.0, 0.0), (bed_width, bed_height)
-    (xmin, xmax), (ymin, ymax) = nozzle_range
-    return (
-        (max(0.0, xmin + offset_x), max(0.0, ymin + offset_y)),
-        (min(bed_width, xmax + offset_x), min(bed_height, ymax + offset_y)),
-    )
-
-
 def usable_area(profile: MachineProfile) -> Bounds:
     """Return the drawable rectangle inset by the four bed margins.
 
     The bounds are in pen space, with ``bed.margins_mm`` in
     ``(top, right, bottom, left)`` order: top reduces maximum Y, right reduces
     maximum X, bottom increases minimum Y and left increases minimum X. The
-    unreduced rectangle stays available from :func:`_drawable_area`.
+    unreduced rectangle stays available from ``profile.bed.drawable_mm``.
     """
-    (xmin, ymin), (xmax, ymax) = _drawable_area(profile)
-    top, right, bottom, left = profile.bed.margins_mm
-    return ((xmin + left, ymin + bottom), (xmax - right, ymax - top))
+    return profile.bed.usable_mm
 
 
 def place_page(
@@ -654,6 +638,22 @@ def _nozzle(point: Coordinate, profile: MachineProfile) -> Coordinate:
     return (point[0] - offset_x, point[1] - offset_y)
 
 
+def _split_segments(points: list[Coordinate], longest_mm: float) -> list[Coordinate]:
+    """Add points so no segment is longer than ``longest_mm``; the path stays the same."""
+    result = points[:1]
+    for start, end in pairwise(points):
+        pieces = max(1, math.ceil(math.dist(start, end) / longest_mm - 1e-9))
+        result.extend(
+            (
+                start[0] + (end[0] - start[0]) * step / pieces,
+                start[1] + (end[1] - start[1]) * step / pieces,
+            )
+            for step in range(1, pieces)
+        )
+        result.append(end)
+    return result
+
+
 def _is_tap(points: list[Coordinate]) -> bool:
     """Return whether a polyline stays at one point, so the pen only taps it."""
     return bool(points) and all(math.dist(point, points[0]) <= 1e-6 for point in points[1:])
@@ -790,6 +790,8 @@ def _emit_stroke(
             lines.append(f"G1 X{_format_mm(x)} Y{_format_mm(y)} Z{_format_mm(z)}{suffix}")
         lines.extend(_lift_lines(profile, down=False, feed_z=feed_z, values=line_values))
     else:
+        if profile.vplotter is not None:
+            pen_points = _split_segments(pen_points, profile.vplotter.segment_mm)
         points = [_nozzle(point, profile) for point in pen_points]
         first_x, first_y = points[0]
         lines.append(f"G0 X{_format_mm(first_x)} Y{_format_mm(first_y)}{feed_travel}")

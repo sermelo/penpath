@@ -67,6 +67,7 @@ generic:
         "marlin_pen",
         "servo",
         "shop_plotter",
+        "vplotter",
     ]
 
     shop = load_profile("shop_plotter")
@@ -82,7 +83,7 @@ generic:
 
     with pytest.raises(
         UnknownProfileError,
-        match="Available: aquila, generic, laser_grbl, marlin_pen, servo, shop_plotter",
+        match="Available: aquila, generic, laser_grbl, marlin_pen, servo, shop_plotter, vplotter",
     ):
         load_profile("missing_machine")
 

@@ -27,7 +27,7 @@ from penpath.core.output.gcode import (  # ruff: ignore[module-import-not-at-top
     usable_area,
 )
 
-PROFILES = ("generic", "aquila", "marlin_pen", "servo", "laser_grbl")
+PROFILES = ("generic", "aquila", "marlin_pen", "servo", "laser_grbl", "vplotter")
 PENS = ("black", "red", "blue")
 PLACES = ("center", "front-right", "front-left", "back-right", "back-left")
 

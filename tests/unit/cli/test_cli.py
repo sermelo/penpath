@@ -746,6 +746,7 @@ class TestInfoCommand:
             "marlin_pen",
             "servo",
             "shop_plotter",
+            "vplotter",
         ]
         assert "margin_mm" in rows["aquila"]
         assert rows["generic"]["source"] == "user"

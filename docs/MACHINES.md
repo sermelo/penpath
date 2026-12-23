@@ -12,6 +12,7 @@ YAML file. penpath ships a few to start from:
 | `generic` | A plain Z-lift plotter with no offset; also handy for tests | Z axis |
 | `aquila` | The Voxelab Aquila the project was tested on: a worked example of `marlin_pen` with measured numbers | Z axis |
 | `laser_grbl` | A GRBL diode laser engraver: every pen is a beam power, all in one job (untested on hardware; see [LASER.md](LASER.md)) | Beam off (`M5`) / on (`M4 S{power}`) |
+| `vplotter` | A V-plotter (polargraph): a pen hung from two cords (untested on hardware; see [V-plotters](#v-plotters)) | `up_code` / `down_code` commands |
 
 `penpath info profiles` lists them, with any of your own.
 
@@ -113,6 +114,56 @@ The preview shows the bed, the page and the ink as the G-code would draw them.
 you can check the paper's position before the drawing starts. Start with one
 pen, a small page and the pen barely touching the paper; then tune `z_down`,
 the speeds and the margins.
+
+## V-plotters
+
+A V-plotter (polargraph) hangs the pen from two cords, each wound by a motor at
+a top corner of the board. Start from the `vplotter` template. **It has not been
+tried on a real machine yet**; the numbers in it are for an imaginary board with
+the motors 1 m apart.
+
+It is for firmware that takes ordinary X/Y G-code and works out the cord lengths
+itself:
+
+- **Marlin** built with `POLARGRAPH`. `M665 L R T B` tells it the left, right,
+  top and bottom of its work area. Marlin takes the motors to be at the top left
+  and top right corners of that area, so give their positions seen from the
+  pen's start: for the template, `M665 L-500 R500 T200 B-600`.
+- **FluidNC** with the `WallPlotter` kinematics: `left_anchor_x`,
+  `left_anchor_y`, `right_anchor_x` and `right_anchor_y` are the motors, again
+  seen from the start (`-500`, `200`, `500`, `200` for the template). Change the
+  template's Marlin pen commands too: FluidNC counts `G4 P` in seconds, so
+  `G4 P300` would wait five minutes at every pen lift. Use for example `M3 S30`
+  and `G4 P0.3`.
+
+Firmware that wants cord lengths or steps (the Polargraph server, many Arduino
+sketches) is not supported.
+
+All positions in the profile are measured from the **bottom left corner of the
+drawing area**, X to the right and Y up:
+
+- `bed.size_mm`: the area to draw in, not the whole board.
+- `bed.pen_offset_mm`: where the pen hangs when you start. These machines
+  have no end stops, so hang the pen on a mark at that spot before switching on; it
+  becomes `X0 Y0`, and the plot ends there.
+- `vplotter.left_motor_mm`, `vplotter.right_motor_mm`: where each cord leaves its
+  motor, usually outside the area (`[-200, 800]` is 200 mm to its left and
+  800 mm above its bottom edge).
+- `vplotter.segment_mm`: the firmware moves in straight lines of *cord length*,
+  which bow on the paper. penpath cuts every line into pieces this long. On the
+  template's board a 200 mm line written as one move could be 12 mm off in the middle;
+  5 mm pieces are 0.01 mm off.
+- `vplotter.cord_tension`: the least and most each cord may pull, in weights of
+  the gondola. Near the top the cords are almost flat and pull hard; low down at
+  one side the far cord hangs nearly loose and the pen swings. penpath refuses a
+  profile whose area breaks these limits and says where. Lower the area's top
+  edge, or make it narrower. The defaults (`[0.2, 1.5]`) are a cautious guess, not a
+  measured limit.
+
+Keep the speeds low, because the gondola swings, and prefer styles that
+hardly lift the pen: `spiral_sawtooth`, `tsp` or `squiggle`. For the first plot, draw a large square
+with both diagonals: bent sides or unequal diagonals mean the motor
+positions are off.
 
 For a complete, tested example on one printer, including its measured offset,
 heights and the operator checklist, see [AQUILA.md](AQUILA.md).
