@@ -11,6 +11,7 @@ from numpy.typing import NDArray
 from PIL import Image
 from scipy import ndimage  # type: ignore[import-untyped]
 
+from penpath.core.drawing import thin_lines
 from penpath.core.drawing.pfm_regions import (
     RegionsSettings,
     _frame,
@@ -318,8 +319,13 @@ def test_run_window_leaves_out_a_pipe_beside_it() -> None:
     assert not mask[:, : max(0, round(80 * GRID) - box[1].start)].any()
 
 
-def test_a_few_crossing_strokes_are_no_window() -> None:
-    """Three bars each way (a badge, a sign) is too few: a window has a longer run of panes."""
+def test_a_few_crossing_strokes_are_no_grid(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three bars each way (a badge, a sign) is too few for the grid search alone.
+
+    Few bars take the clean outline and contrast of ``find_sash_windows`` (#317),
+    which this neat square would pass.
+    """
+    monkeypatch.setattr(thin_lines, "find_sash_windows", lambda *_: [])
     grey = np.full((round(60 * GRID), round(60 * GRID)), 0.75)
     elements = np.zeros(grey.shape, dtype=np.intp)
     inside = (slice(round(10 * GRID), round(50 * GRID)),) * 2

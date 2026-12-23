@@ -254,7 +254,8 @@ class RegionsSettings(BaseModel):
         segmentation merges into the panes (#278). Dark bars are drawn as a
         line, light ones are left as paper, and the parts around them are
         hatched up to a small gap, so the panes read apart from the bars.
-        0 turns this off (and the frames). Default 1.2.
+        Windows with only one or two bars are found by their calm panes
+        instead (#317). 0 turns all of this off (and the frames). Default 1.2.
     thin_contrast : float
         How much lighter or darker than its surroundings a bar is on average
         along its length (0 - 1, grey top-hat); smaller finds fainter bars and
