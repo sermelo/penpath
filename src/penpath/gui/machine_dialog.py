@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QComboBox,
@@ -134,10 +134,6 @@ class MachinePicture(QWidget):
         self.profile: MachineProfile | None = None
         self.printer = False
         self.setMinimumSize(260, 280)
-
-    def sizeHint(self) -> QSize:  # ruff: ignore[non-lowercase-function-name] (Qt override)
-        """Room for a square machine."""
-        return QSize(300, 320)
 
     def show_machine(self, profile: MachineProfile | None, *, printer: bool) -> None:
         """Draw this machine."""
