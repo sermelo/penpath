@@ -1834,6 +1834,18 @@ pen:
 #       color: "#E4002B"
 #     min_chroma: 25   # also: hue, width, min_saturation, min_area, protect_skin, mask
 
+# Optional, with `pen` only: parts of the photo drawn their own way. The first layer that
+# covers a point draws it; what no layer covers uses `pfm` below. Not with `background_pen`,
+# the `image.background_*` region options, `image.subject_outline` or `image.skin`.
+# layers:
+#   - name: sky
+#     masks: [sky.png, clouds.png]   # white = in the layer; or people / any (cut-out model)
+#     blank: true                    # leave it as paper
+#   - name: tree
+#     masks: [tree.png]
+#     pfm: flow_hatch:single         # PFM[:PRESET], or pfm_type and settings as in `pfm`
+#     density: 0.6                   # [0.2, 1]: fewer lines (hatch styles)
+
 # Instead of `pen`, use a built-in palette:
 # palette: stabilo_88
 # Or an explicit ordered list of pens (colour assignment; drawing is light → dark):

@@ -217,6 +217,7 @@ def stage_keys(
         "image": {k: v for k, v in image.items() if k in DRAWING_ONLY_IMAGE_FIELDS},
         "background_pen": data["background_pen"],
         "colour_pens": data["colour_pens"],
+        "layers": data["layers"],
         "text": data["text"],
         "frame": data["frame"],
     }

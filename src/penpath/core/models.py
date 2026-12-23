@@ -654,6 +654,55 @@ class Frame(BaseModel):
     seed: int = Field(default=0, ge=0)
 
 
+class StyleLayer(BaseModel):
+    """A part of the photo drawn its own way (``layers``, #469).
+
+    Attributes
+    ----------
+    name : str
+        What the part is, e.g. ``sky``; used in messages.
+    masks : list[str]
+        Mask files (white = in the layer, or a cut-out's opaque pixels), or
+        ``people`` / ``any`` to find the subject with the cut-out model. The
+        layer covers all of them together.
+    blank : bool
+        Leave the part as paper.
+    pfm : PFMSettingsUnion | None
+        Style of the part. A project file may also give a name, with a preset
+        if wanted: ``pfm: flow_hatch:single``. ``None`` uses the main style.
+    density : float
+        Share of the usual lines, in ``[0.2, 1]``; below 1 needs a hatch style.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=1)
+    masks: list[str] = Field(..., min_length=1)
+    blank: bool = False
+    pfm: PFMSettingsUnion | None = None
+    density: float = Field(default=1.0, ge=0.2, le=1.0, allow_inf_nan=False)
+
+    @field_validator("pfm", mode="before")
+    @classmethod
+    def validate_pfm_name(cls, value: object) -> object:
+        """Accept a style's name in place of its settings."""
+        if not isinstance(value, str):
+            return value
+        from penpath.core.resolve import ResolutionError, resolve_pfm
+
+        try:
+            return resolve_pfm(value, {})
+        except ResolutionError as e:
+            raise ValueError(str(e)) from e
+
+    @model_validator(mode="after")
+    def validate_blank(self) -> StyleLayer:
+        """Refuse a style or a density on a blank layer: they would do nothing."""
+        if self.blank and (self.pfm is not None or self.density < 1.0):
+            raise ValueError(f"layer '{self.name}' is blank: remove its 'pfm' and 'density'")
+        return self
+
+
 class Project(BaseModel):
     """Complete project configuration for penpath.
 
@@ -674,6 +723,10 @@ class Project(BaseModel):
     colour_pens : list[ColourPen]
         Pens for parts of the photo by colour (e.g. red hats in a red pen),
         each its own layer, matched in order. Needs a single ``pen``.
+    layers : list[StyleLayer]
+        Parts of the photo drawn in their own style or left blank, by mask.
+        The first layer that covers a point draws it; the rest of the photo
+        uses ``pfm``. Needs a single ``pen``.
     palette_name : str | None
         Name of the built-in palette ``pens`` came from, when there is one.
         Excluded from dumps; the project file writes it as ``palette:``.
@@ -699,6 +752,7 @@ class Project(BaseModel):
     pens: list[Pen] = Field(default_factory=list)
     background_pen: Pen | None = None
     colour_pens: list[ColourPen] = Field(default_factory=list)
+    layers: list[StyleLayer] = Field(default_factory=list)
     palette_name: str | None = Field(default=None, exclude=True)
     pfm: PFMSettingsUnion
     style: StyleName | None = None
@@ -725,7 +779,26 @@ class Project(BaseModel):
             raise ValueError("'background_pen' works with a single 'pen', not with 'pens'")
         if self.colour_pens and self.pens:
             raise ValueError("'colour_pens' work with a single 'pen', not with 'pens'")
+        self.check_layers()
         return self
+
+    def check_layers(self) -> None:
+        """Raise ``ValueError`` if ``layers`` meet an option they don't work with yet."""
+        if not self.layers:
+            return
+        image = self.image
+        clashes = {
+            "several pens (use a single 'pen')": bool(self.pens),
+            "'background_pen'": self.background_pen is not None,
+            "'background_density'": image.background_density < 1.0,
+            "'background_pfm'": image.background_pfm is not None,
+            "'background_gap'": image.background_gap > 0.0,
+            "'subject_outline'": image.subject_outline,
+            "'image.skin' (set 'skin' in a layer's own style instead)": bool(image.skin),
+        }
+        found = [name for name, clash in clashes.items() if clash]
+        if found:
+            raise ValueError(f"'layers' don't work with {', '.join(found)}")
 
     @property
     def palette(self) -> list[Pen]:
@@ -764,6 +837,7 @@ __all__ = [
     "SketchLinesPFM",
     "SketchSquaresPFM",
     "SpiralPFM",
+    "StyleLayer",
     "TextItem",
     "make_pfm_settings",
 ]

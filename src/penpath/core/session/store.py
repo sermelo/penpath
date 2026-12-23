@@ -516,6 +516,7 @@ _DRAW_FIELDS = (
     "pens",
     "background_pen",
     "colour_pens",
+    "layers",
     "palette_name",
     "pfm",
     "style",

@@ -106,8 +106,11 @@ def big_models(project: Project) -> frozenset[str]:
     )
     if uses_subject and image.background_subject in ("people", "any"):
         models.add("cutout")
-    settings = project.pfm.model_dump()
-    values: list[object] = [settings.get("depth"), settings.get("mask")]
+    values: list[object] = []
+    for pfm in (project.pfm, *(layer.pfm for layer in project.layers)):
+        settings = pfm.model_dump() if pfm is not None else {}
+        values += [settings.get("depth"), settings.get("mask")]
+    values += [mask for layer in project.layers for mask in layer.masks]
     for step in image.filters.steps:
         if step.enabled:
             values += [step.kwargs.get("depth"), step.kwargs.get("mask")]

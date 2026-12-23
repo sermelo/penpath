@@ -889,6 +889,7 @@ def _resolve_auto_mask(project: Project, report: Reporter) -> Project:
     density_subject = project.image.background_subject
     if _uses_regions(project) and density_subject in MODELS:
         subjects.add(density_subject)
+    subjects |= {mask for layer in project.layers for mask in layer.masks if mask in MODELS}
     if not subjects:
         return project
     from penpath.core.image.cutout import auto_mask_path
@@ -905,6 +906,8 @@ def _resolve_auto_mask(project: Project, report: Reporter) -> Project:
             step.kwargs["mask"] = paths[step.kwargs["mask"]]
     if resolved.image.background_subject in paths and _uses_regions(project):
         resolved.image.background_subject = paths[resolved.image.background_subject]
+    for layer in resolved.layers:
+        layer.masks = [paths.get(mask, mask) for mask in layer.masks]
     return resolved
 
 
@@ -1064,7 +1067,9 @@ def _generate_lines(
             )
             for img in filtered_by_pen
         ]
-    if not _uses_regions(project) or not filtered_by_pen:
+    if project.layers and filtered_by_pen:
+        lines_by_pen = [_draw_layers(filtered_by_pen[0], project, pixels_per_mm, report)]
+    elif not _uses_regions(project) or not filtered_by_pen:
         lines_by_pen = [
             _draw_pen(img, index, pens, plan, project, flags.use_palette, pixels_per_mm)
             for index, img in enumerate(filtered_by_pen)
@@ -1104,6 +1109,73 @@ def _background_plan(plan: _PFMPlan, project: Project) -> tuple[_PFMPlan, Projec
     return _PFMPlan(draw=draw, settings=settings), background
 
 
+def _check_density(density: float, plan: _PFMPlan, project: Project, option: str) -> None:
+    """Refuse a density below 1 for a style whose spacing ignores the pen width."""
+    if density < 1.0 and not isinstance(plan.settings, _DENSITY_SETTINGS):
+        raise ValueError(
+            f"{option} works with the hatch, patch_hatch and flow_hatch styles, "
+            f"not {project.pfm.pfm_type}"
+        )
+
+
+def _draw_layers(
+    image: Image.Image, project: Project, pixels_per_mm: float, report: Reporter
+) -> list[LineString]:
+    """Draw each of ``project.layers`` in its own style, and the rest in the main one (#469).
+
+    Every style draws the whole picture and keeps only its own area, so a
+    layer looks the same whatever its neighbours are.
+    """
+    from penpath.core.drawing.regions import split_by_mask
+    from penpath.core.layers import layer_areas
+
+    areas, rest = layer_areas(project.layers, image.size)
+    main = project.model_copy(update={"layers": []})
+    parts = [("the rest", main, 1.0, rest)]
+    for layer, area in zip(project.layers, areas, strict=True):
+        share = 100.0 * area.mean()
+        how = "blank" if layer.blank else (layer.pfm or project.pfm).pfm_type
+        report.message(f"Layer '{layer.name}': {share:.1f} % of the picture, {how}", markup=False)
+        if layer.blank:
+            continue
+        own = main
+        if layer.pfm is not None:
+            own = main.model_copy(update={"pfm": layer.pfm, "style": None})
+            own = _resolve_auto_depth(own, report)
+            own = _resolve_auto_skin(own, report)
+            own = _resolve_auto_colour(own, report)
+        parts.append((layer.name, own, layer.density, area))
+    lines: list[LineString] = []
+    for name, own, density, area in parts:
+        plan = _pfm_plan(own, use_palette=False)
+        _check_density(density, plan, own, f"layer '{name}': density")
+        if not area.any():
+            continue
+        check_cancelled()
+        pen = own.palette[0]
+        pens = [pen.model_copy(update={"width_mm": pen.width_mm / density})]
+        drawn = _draw_pen(image, 0, pens, plan, own, False, pixels_per_mm)
+        lines += split_by_mask(drawn, area, keep_subject=True)
+    return lines
+
+
+def _outside_blank_layers(
+    lines: list[LineString], project: Project, size: tuple[int, int]
+) -> list[LineString]:
+    """Keep the parts of ``lines`` that no blank layer covers."""
+    if not lines or not any(layer.blank for layer in project.layers):
+        return lines
+    from penpath.core.drawing.regions import split_by_mask
+    from penpath.core.layers import layer_areas
+
+    areas, _ = layer_areas(project.layers, size)
+    blank = np.zeros((size[1], size[0]), dtype=bool)
+    for layer, area in zip(project.layers, areas, strict=True):
+        if layer.blank:
+            blank |= area
+    return split_by_mask(lines, blank, keep_subject=False)
+
+
 def _draw_regions(
     filtered_by_pen: list[Image.Image],
     pens: list[Pen],
@@ -1129,12 +1201,7 @@ def _draw_regions(
 
     back_plan, back_project = _background_plan(plan, project)
     density = project.image.background_density
-    if density < 1.0 and not isinstance(back_plan.settings, _DENSITY_SETTINGS):
-        style = back_project.pfm.pfm_type
-        raise ValueError(
-            "background_density works with the hatch, patch_hatch and flow_hatch styles, "
-            f"not {style}"
-        )
+    _check_density(density, back_plan, back_project, "background_density")
     source = project.image.background_subject
     if source in MODELS:  # pragma: no cover - convert resolves it first
         raise ValueError(f"background_subject={source} was not resolved to a mask")
@@ -1512,6 +1579,7 @@ def _draw_project(
     project: Project, report: Reporter, max_resolution_px: int | None, no_downscale: bool
 ) -> Drawing:
     """Run the pipeline; :func:`draw_project` sets up cancellation around it."""
+    project.check_layers()  # options set after the project was made skip its validation
     requested = project
     prepared = _prepare(project, report, max_resolution_px, no_downscale)
     project, setup, flags = prepared.project, prepared.setup, prepared.flags
@@ -1519,7 +1587,7 @@ def _draw_project(
     drawing_pens = _region_pens(project)
     setup_pixels_per_mm = prepared.images.pixels_per_mm
     working_image = prepared.images.image
-    key_lines = prepared.key_lines
+    key_lines = _outside_blank_layers(prepared.key_lines, project, working_image.size)
     filtered_by_pen = prepared.images.filtered
     lines_by_pen = _generate_lines(project, filtered_by_pen, pens, setup, flags, report)
     if (
@@ -1570,7 +1638,8 @@ def _draw_project(
         return _finish_drawing(requested, setup, pens, [[] for _ in pens], report)
 
     fine_scale = None
-    if project.pfm.pfm_type in _FINE_LINE_PFMS:
+    styles = {project.pfm.pfm_type, *(layer.pfm.pfm_type for layer in project.layers if layer.pfm)}
+    if styles & _FINE_LINE_PFMS:
         fine_scale = setup.resolution.target_size_px[0] / setup.image_placement.width
     strokes_by_pen = _optimize_lines(lines_by_pen, project.paper, report, fine_scale)
     return _finish_drawing(requested, setup, pens, strokes_by_pen, report)
