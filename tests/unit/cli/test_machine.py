@@ -438,3 +438,61 @@ def test_offset_for_a_profile_without_answers_says_what_to_write(run: Run, teste
     _ok(run("test", "marlin_pen", "-o", str(tested)))
     shown = _ok(run("offset", "marlin_pen", str(tested), "--nozzle", "139,83"))
     assert "pen_offset_mm: [0, -10]" in shown
+
+
+# -- the machine's own report --------------------------------------------------------
+
+M115 = "FIRMWARE_NAME:Marlin 2.1.2\narea:{full:{},work:{min:{x:0,y:0},max:{x:220,y:200}}}\nok\n"
+GRBL = "\nGrbl 1.1h ['$' for help]\n\n$20=0\n$22=1\n$130=300.000\n$131=200.000\nok\n"
+
+
+def test_a_report_answers_questions(run: Run, tmp_path: Path) -> None:
+    file = tmp_path / "m115.txt"
+    file.write_text(M115, encoding="utf-8")
+    out = _ok(run("new", "--set", "type=printer", "--as", "mine", "--report", str(file)))
+    assert "firmware = marlin" in out
+    assert "bed = 220x200 mm" in out
+    assert (
+        load_profile("mine")
+        == build_machine(
+            {"type": "printer", "name": "mine", "firmware": "marlin", "bed": "220x200"}
+        ).profile
+    )
+
+
+def test_a_report_from_a_pipe_and_an_answer_that_wins(run: Run) -> None:
+    given = ("--set", "type=printer", "--set", "bed=200x200", "--as", "mine", "--report", "-")
+    out = _ok(run("new", *given, typed=M115))
+    assert "bed = 220" not in out
+    assert open_machine("mine").answers["bed"] == [200.0, 200.0]
+
+
+@pytest.mark.usefixtures("at_terminal")
+def test_a_pasted_report_then_only_the_open_questions(run: Run) -> None:
+    # The kind, the report and its empty lines, then the name and the area.
+    typed = f"plotter\n{GRBL}\n\nmine\n300x210\n" + "\n" * 2 + "servo\n30\n90\n" + "\n" * 8
+    out = _ok(run("new", "--report", "-", typed=typed))
+    assert "homes = yes" in out
+    assert "soft limits" in out
+    assert "Which firmware" not in out
+    assert "find X0 Y0 by itself" not in out
+    answers = open_machine("mine").answers
+    assert (answers["firmware"], answers["homes"]) == ("grbl", True)
+    assert answers["area"] == [300.0, 210.0]
+
+
+def test_a_report_changes_a_machine(run: Run, tmp_path: Path) -> None:
+    _ok(run("new", *PRINTER, "--as", "mine"))
+    file = tmp_path / "m115.txt"
+    file.write_text(M115.replace("x:220", "x:235"), encoding="utf-8")
+    _ok(run("edit", "mine", "--report", str(file)))
+    assert open_machine("mine").answers["bed"] == [235.0, 200.0]
+
+
+def test_a_report_needs_the_kind_and_something_to_read(run: Run) -> None:
+    result = run("new", "--as", "mine", "--report", "-", typed=M115)
+    assert result.exit_code == 2
+    assert "type=TYPE" in result.output
+    result = run("new", "--set", "type=printer", "--as", "mine", "--report", "-", typed="hello")
+    assert result.exit_code == 2
+    assert "M115" in result.output

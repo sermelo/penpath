@@ -618,3 +618,17 @@
 "{file} was changed by hand, and saving undoes those changes. Save anyway?": "{file} se cambió a mano, y al guardar se deshacen esos cambios. ¿Guardar de todos modos?"
 "{name} is ready to save.": "{name} está lista para guardar."
 "{name} is saved, and chosen in File > Export.": "{name} está guardada y elegida en Archivo > Exportar."
+
+# Informe de la máquina (#451): las notas están en core/machine_report.py.
+"Paste a report...": "Pegar un informe..."
+"Paste a report": "Pegar un informe"
+"Fill in answers from what the machine says about itself (M115 or $$)": "Rellena respuestas con lo que la máquina dice de sí misma (M115 o $$)"
+"With the program you use to talk to the machine, send M115 (Marlin, Klipper) or $$ (GRBL, FluidNC). Paste everything it answers here.": "Con el programa que usas para hablar con la máquina, envía M115 (Marlin, Klipper) o $$ (GRBL, FluidNC). Pega aquí todo lo que responda."
+"Fill in": "Rellenar"
+"There is no machine report in this text. Paste everything the machine answers to M115 or $$.": "En este texto no hay ningún informe de una máquina. Pega todo lo que la máquina responda a M115 o $$."
+"From the report:": "Según el informe:"
+"The report answers no question here.": "El informe no responde a ninguna de estas preguntas."
+"The firmware calls itself {name}, which penpath doesn't know.": "El firmware dice llamarse {name}, y penpath no lo conoce."
+"Its travel ({x} x {y} mm) is not used: soft limits ($20) are off, so nothing checks that number. Measure it.": "El recorrido que indica ({x} x {y} mm) no se usa: los límites por software ($20) están desactivados, así que nada comprueba ese número. Mídelo."
+"GRBL and FluidNC print the same settings, so the report doesn't say which one it is. The line the machine sends when it starts does.": "GRBL y FluidNC muestran los mismos ajustes, así que el informe no dice cuál de los dos es. Sí lo dice la línea que la máquina envía al arrancar."
+"This Marlin doesn't report the size of its bed.": "Este Marlin no indica el tamaño de su cama."

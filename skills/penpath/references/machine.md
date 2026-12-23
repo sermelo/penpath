@@ -58,6 +58,12 @@ the servo's positions, the pen's offset), ask; if the user doesn't know, leave
 it out. **Don't fill in a guess or a number from the web**: what you leave out
 is listed as a default, what you make up is saved as the user's own answer.
 
+If the user can talk to the machine from a computer, it answers some questions
+itself. They send `M115` (Marlin, Klipper) or `$$` (GRBL, FluidNC, with the line
+it sends when it starts) and give you the text. Save it to a file and add
+`--report FILE` to the command in step 3, without `--set` for what it settles.
+It prints what it used and what it left out.
+
 ### 3. Save it
 
 ```bash

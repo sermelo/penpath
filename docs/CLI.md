@@ -1426,8 +1426,8 @@ questions, for a 3D printer with a pen holder, a pen plotter or a V-plotter.
 [MACHINES.md](MACHINES.md) is the guide.
 
 ```bash
-penpath machine new [--set KEY=VALUE]... [--as NAME]
-penpath machine edit NAME [--set KEY=VALUE]... [--force]
+penpath machine new [--set KEY=VALUE]... [--as NAME] [--report FILE]
+penpath machine edit NAME [--set KEY=VALUE]... [--force] [--report FILE]
 penpath machine questions [--type TYPE] [--set KEY=VALUE]... [--json]
 penpath machine test NAME [--lifted] [--size WIDTHxHEIGHT] [-o FILE]
 penpath machine offset NAME TEST.gcode [--nozzle X,Y] [--force]
@@ -1441,6 +1441,11 @@ penpath machine offset NAME TEST.gcode [--nozzle X,Y] [--force]
   those answers are dropped and asked again. The profile is made again from the
   answers: if you changed the file by hand, it asks first, or needs `--force`
   without a terminal. The type and the name can't be changed.
+- **`--report FILE`** (`new`, `edit`) takes answers from what the machine says
+  about itself: its answer to `M115` (Marlin, Klipper) or `$$` (GRBL, FluidNC).
+  `-` lets you paste it, or reads a pipe. It prints what it took and what it left
+  out, and `--set` wins over it. See
+  [Set up your machine](MACHINES.md#set-up-your-machine).
 - **`questions`** lists the questions that apply to the answers so far, with
   their keys, defaults and how to find the answer. Answers decide which
   questions and defaults follow (`type`, `firmware`, `origin`, `homes`, `lift`,

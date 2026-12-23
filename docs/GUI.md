@@ -300,6 +300,10 @@ drawing area, the part the pen can reach, and where the pen is.
 
 ![Setting up a machine: questions about the pen, and a picture of the bed with the area the pen can reach](images/gui/machine.png)
 
+**Paste a report...** on the first page fills in what the machine says about
+itself: its answer to `M115` (Marlin, Klipper) or `$$` (GRBL, FluidNC). It lists
+what it found and what it left out.
+
 Leave a field empty when you don't know the answer: penpath uses the value shown
 in grey, and the last page lists those values with what to do before the first
 plot. The machine is saved in a file of its own and chosen for export; it also

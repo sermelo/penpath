@@ -228,3 +228,32 @@ def test_in_spanish(dialog: MachineDialog, qtbot: QtBot) -> None:
     text = shown(spanish)
     assert "El WallPlotter de FluidNC necesita left_anchor_x: -500" in text
     assert "¿A qué velocidad quieres que dibuje? 25 mm/s" in text
+
+
+def test_a_pasted_report_fills_in_answers(dialog: MachineDialog) -> None:
+    assert dialog.report_button.isHidden()  # the kind says what a report can answer
+    put(dialog, "type", "plotter")
+    assert not dialog.report_button.isHidden()
+    dialog.ask_report = lambda: "hello"
+    dialog.report_button.click()
+    assert "no machine report" in dialog.banner.text()
+    dialog.ask_report = lambda: None  # cancelled
+    dialog.report_button.click()
+    assert dialog.answers == {"type": "plotter"}
+    dialog.ask_report = lambda: "Grbl 1.1h ['$' for help]\n$20=0\n$22=1\n$130=300\n$131=200\n"
+    dialog.report_button.click()
+    assert dialog.answers == {"type": "plotter", "firmware": "grbl", "homes": True}
+    assert dialog.banner.isHidden()
+    assert "Which firmware does it run? GRBL" in dialog.found.text()
+    assert "soft limits" in dialog.found.text()
+    field = dialog.rows["firmware"].field
+    assert isinstance(field, QComboBox)
+    assert field.currentData() == "grbl"
+    put(dialog, "name", "mine")
+    dialog.next()
+    assert dialog.found.isHidden()
+    assert dialog.report_button.isHidden()
+    dialog.back()
+    dialog.report_button.click()
+    put(dialog, "type", "printer")  # what was found was about a plotter
+    assert dialog.found.isHidden()

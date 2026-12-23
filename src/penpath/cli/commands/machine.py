@@ -33,6 +33,7 @@ from penpath.core.machine_files import (
     open_machine,
     replace_machine,
 )
+from penpath.core.machine_report import read_report
 from penpath.core.output.gcode import GcodeError
 from penpath.core.profiles import (
     MachineProfile,
@@ -79,6 +80,49 @@ _set_option = click.option(
     callback=_parse_set,
     help="Answer a question; repeat for more. 'penpath machine questions' lists the keys.",
 )
+
+
+_report_option = click.option(
+    "--report",
+    metavar="FILE",
+    type=click.Path(exists=True, dir_okay=False, allow_dash=True),
+    help="Take answers from what the machine says about itself: a text file with its answer "
+    "to M115 (Marlin, Klipper) or $$ (GRBL, FluidNC). '-' lets you paste it.",
+)
+
+
+def _report_text(source: str) -> str:
+    """Return a machine's report from a file, a pipe or what the user pastes."""
+    if source != "-":
+        return Path(source).read_text(encoding="utf-8", errors="replace")
+    if not _can_ask():
+        return sys.stdin.read()
+    click.echo("Paste what the machine answered, then press Enter until the questions go on:")
+    lines: list[str] = []
+    while True:
+        line = sys.stdin.readline()
+        # One empty line can be part of what the machine sent.
+        if not line or (any(lines) and not line.strip() and not lines[-1]):
+            return "\n".join(lines)
+        lines.append(line.strip())
+
+
+def _from_report(source: str | None, kind: object, given: dict[str, object]) -> dict[str, object]:
+    """Add the answers a report settles; what the user gave with ``--set`` wins."""
+    if source is None:
+        return given
+    report = read_report(_report_text(source))
+    asked = questions({"type": kind})  # refuses a wrong kind
+    assert asked
+    found = {key: v for key, v in report.answers(str(kind)).items() if key not in given}
+    answers = found | given
+    by_key = {question.key: question for question in questions(answers | {"type": kind})}
+    click.echo("From the report:" if found else "The report answers none of the questions.")
+    for key, value in found.items():
+        click.echo(f"  {key} = {_with_unit(by_key[key], answer_text(by_key[key], value))}")
+    for note in report.notes:
+        click.echo(f"  - {note}")
+    return answers
 
 
 def _with_unit(question: Question, text: str) -> str:
@@ -214,7 +258,8 @@ def machine_group() -> None:
 @machine_group.command(name="new")
 @_set_option
 @click.option("--as", "name", metavar="NAME", help="Name of the machine; same as --set name=NAME.")
-def machine_new(given: dict[str, object], name: str | None) -> None:
+@_report_option
+def machine_new(given: dict[str, object], name: str | None, report: str | None) -> None:
     """Make a machine profile for a 3D printer, a pen plotter or a V-plotter.
 
     Asks step by step and saves the machine in a file of its own:
@@ -227,6 +272,11 @@ def machine_new(given: dict[str, object], name: str | None) -> None:
         penpath machine new --set type=printer --set firmware=marlin
         --set bed=220x220 --as my_printer
 
+    The machine can answer some questions itself. Send it M115 (Marlin,
+    Klipper) or $$ (GRBL, FluidNC), and paste or save what it answers:
+
+        penpath machine new --report -
+
     It never replaces a profile you already have.
     """
     if name is not None:
@@ -236,6 +286,12 @@ def machine_new(given: dict[str, object], name: str | None) -> None:
     try:
         if "name" in given:
             check_new_name(str(given["name"]).strip())
+        if report is not None:
+            if "type" not in given:  # it decides what a report can answer
+                if not _can_ask():
+                    raise click.UsageError("Say what the machine is: add --set type=TYPE.")
+                given = given | {"type": _ask(questions()[0], None)}
+            given = _from_report(report, given["type"], given)
         missing = any(_needs(question, given) for question in questions(given))
         if missing and _can_ask():
             click.echo("Press Enter to keep the value in brackets, Ctrl+C to stop without saving.")
@@ -254,7 +310,8 @@ def machine_new(given: dict[str, object], name: str | None) -> None:
 @click.argument("name")
 @_set_option
 @click.option("--force", is_flag=True, help="Replace changes made to the file by hand.")
-def machine_edit(name: str, given: dict[str, object], force: bool) -> None:
+@_report_option
+def machine_edit(name: str, given: dict[str, object], force: bool, report: str | None) -> None:
     """Change answers of machine NAME.
 
     Asks the same questions, with your answers in brackets. Or change only
@@ -270,6 +327,7 @@ def machine_edit(name: str, given: dict[str, object], force: bool) -> None:
         if "name" in given:
             raise click.UsageError("A machine can't be renamed here; make a new one.")
         _keep_hand_edits(saved, force)
+        given = _from_report(report, saved.answers["type"], given)
         answers, dropped = change_answers(saved.answers, given)
         if dropped:
             click.echo(f"No longer valid, so dropped: {', '.join(dropped)}")
