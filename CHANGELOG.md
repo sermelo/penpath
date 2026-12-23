@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Faster pull request checks (#430): tests run on every core (`pytest-xdist`, new in the `dev` extra), macOS and ARM run after the merge instead of on the pull request, a new push cancels the outdated run, and documentation-only changes run just the required checks. A failure after the merge opens a "CI fails on main" issue. `docs/TESTING.md` lists what runs when.
 
 ### Fixed
+- `regions` finds sash windows with one or two bars, by their calm panes in line and their contrast with the wall, and takes brick panels, a brick wall with its pavement or a whole storey for a window far less often (#317).
 - Closing the window waits for the plot numbers and likeness scores being measured. They could still have a cached drawing open, and Windows can't delete or move an open file (also the cause of a test that failed at random on Windows).
 - A step that is run again because its photo changed could finish without its drawing ever being queued, and a very quick image step could lose its result.
 - The docs said the `ml` extra can't be installed on Intel Macs. It can: pip picks onnxruntime 1.23.2, the last version with Intel wheels.
