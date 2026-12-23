@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
+from penpath.core import machine
 from penpath.core.drawing.registry import get_pfm, get_pfm_description, list_pfms
 from penpath.core.suggest import RULES, PhotoFacts, advise
 from penpath.gui import language
@@ -36,6 +37,7 @@ from penpath.gui.fields import model_specs
 from penpath.gui.gallery import StyleGallery
 from penpath.gui.help_panel import WordsDialog
 from penpath.gui.help_text import HELP_FILE, all_help, load_help
+from penpath.gui.machine_dialog import PAGES, MachineDialog
 from penpath.gui.main_window import MainWindow
 from penpath.gui.mask_editor import MaskEditor
 from penpath.gui.suggestions import SuggestDialog
@@ -95,6 +97,22 @@ def test_translated_help_gives_the_same_values(code: str) -> None:
                 assert NUMBER.findall(what) == NUMBER.findall(other.args[value]), f"{name}.{value}"
 
 
+def machine_texts() -> set[str]:
+    """Collect the questions about a machine, their choices and the notes on the answers."""
+    texts = {firmware.label for firmware in machine._FIRMWARE.values()}
+    for ask in machine._ASKS:
+        texts |= {
+            ask.question.text,
+            ask.question.help,
+            *(label for _, label in ask.question.choices),
+        }
+    for node in ast.walk(ast.parse(Path(machine.__file__).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Note":
+            assert isinstance(node.args[0], ast.Constant), f"machine.py:{node.lineno}: write it out"
+            texts.add(str(node.args[0].value))
+    return texts - {""}
+
+
 def _translatable() -> set[str]:
     """Collect the English texts passed to ``tr``, ``trn`` and ``mark`` in the app's code."""
     texts = {get_pfm_description(name) for name in list_pfms()}
@@ -102,6 +120,7 @@ def _translatable() -> set[str]:
         texts |= {
             s.reason for rule in RULES.values() for s in rule(replace(FACTS, background_ink=ink))
         }
+    texts |= machine_texts()
     for path in sorted(Path(GUI).glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             name = getattr(node.func, "id", "") if isinstance(node, ast.Call) else ""
@@ -242,6 +261,17 @@ def test_no_english_left_in_the_windows(
         advice = advise(facts, models=not facts.person)
         suggestions.show_advice(advice, ["failed"] * len(advice.suggestions))
         windows.append(suggestions)
+    for answers in (
+        {},
+        {"type": "printer", "name": "m", "firmware": "klipper", "bed": "220x220"},
+        {"type": "plotter", "name": "m", "firmware": "grbl", "origin": "back-left"},
+        {"type": "vplotter", "name": "m", "firmware": "marlin", "motor_distance": "900"},
+    ):
+        for page in range(len(PAGES)):
+            questions = MachineDialog(window)
+            questions.answers, questions.page = dict(answers), page
+            questions._show_page()
+            windows.append(questions)
     dialog = VariationsDialog(
         window.inspector.field_specs(), node, keys=["pfm.settings.spacing"], parent=window
     )

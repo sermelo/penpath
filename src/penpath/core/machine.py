@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
-from typing import Final, Literal, TypeAlias
+from typing import Final, Literal, Self, TypeAlias
 
 from pydantic import ValidationError
 
@@ -92,6 +92,22 @@ class Question:
         return self.default is None
 
 
+class Note(str):  # ruff: ignore[subclass-builtin]  # it is a text wherever one is wanted
+    """Something to check before the first plot: a text, also kept in parts to translate it.
+
+    ``template`` is the text with ``{name}`` fields and ``values`` what goes in them.
+    """
+
+    template: str
+    values: dict[str, str]
+
+    def __new__(cls, template: str, **values: str) -> Self:
+        """Fill in the text."""
+        note = super().__new__(cls, template.format(**values))
+        note.template, note.values = template, values
+        return note
+
+
 @dataclass(frozen=True, slots=True)
 class MachineSetup:
     """What the answers describe.
@@ -104,14 +120,14 @@ class MachineSetup:
         Every answer used, defaults included.
     assumed : tuple[str, ...]
         Questions nobody answered, whose default was used.
-    notes : tuple[str, ...]
+    notes : tuple[Note, ...]
         What to check or do before the first plot.
     """
 
     profile: MachineProfile
     answers: dict[str, Answer]
     assumed: tuple[str, ...]
-    notes: tuple[str, ...]
+    notes: tuple[Note, ...]
 
 
 # -- firmware ------------------------------------------------------------------------
@@ -985,71 +1001,97 @@ def _label(answers: Answers) -> str:
     return "other firmware" if firmware == "other" else _FIRMWARE[firmware].label
 
 
-def _notes(answers: Answers, assumed: tuple[str, ...], profile: MachineProfile) -> tuple[str, ...]:
+def _notes(answers: Answers, assumed: tuple[str, ...], profile: MachineProfile) -> tuple[Note, ...]:
     notes = []
     firmware = answers["firmware"]
     if answers["type"] == "printer":
-        notes.append("Home with no pen in the holder: the nozzle or probe goes down to the bed.")
+        notes.append(
+            Note("Home with no pen in the holder: the nozzle or probe goes down to the bed.")
+        )
         if "pen_offset" in assumed:
             notes.append(
-                "The pen's offset from the nozzle is not measured, so the drawing lands beside "
-                "where you expect and may miss the paper. Measure it with 'penpath machine test'."
+                Note(
+                    "The pen's offset from the nozzle is not measured, so the drawing lands "
+                    "beside where you expect and may miss the paper. Measure it with 'penpath "
+                    "machine test'."
+                )
             )
     elif answers["type"] == "vplotter":
-        notes.append("Hang the pen on its starting point before switching on: it becomes X0 Y0.")
+        notes.append(
+            Note("Hang the pen on its starting point before switching on: it becomes X0 Y0.")
+        )
         notes += _vplotter_notes(answers, profile)
     else:
         notes += _plotter_notes(answers)
     if firmware == "klipper":
         notes.append(
-            f"Check that {answers['pause_code']} pauses without moving the head, and that you can "
-            "resume."
+            Note(
+                "Check that {code} pauses without moving the head, and that you can resume.",
+                code=str(answers["pause_code"]).replace("\n", " "),
+            )
         )
     if _by_commands(answers):
-        notes.append("Try the pen up and pen down commands by hand before the first plot.")
+        notes.append(Note("Try the pen up and pen down commands by hand before the first plot."))
     return tuple(notes)
 
 
-def _plotter_notes(answers: Answers) -> list[str]:
+def _plotter_notes(answers: Answers) -> list[Note]:
     notes = []
     if answers["homes"] is not True:
-        notes.append("Put the pen over X0 Y0 by hand before each plot.")
+        notes.append(Note("Put the pen over X0 Y0 by hand before each plot."))
         if answers["firmware"] == "klipper":
             notes.append(
-                "Klipper needs enable_force_move: True in the [force_move] section of printer.cfg "
-                "to plot without homing."
+                Note(
+                    "Klipper needs enable_force_move: True in the [force_move] section of "
+                    "printer.cfg to plot without homing."
+                )
             )
     elif answers["firmware"] in ("grbl", "fluidnc"):
         notes.append(
-            "Homing doesn't set the work zero. Once, after homing, move the pen to the X0 Y0 "
-            "corner and send G10 L20 P1 X0 Y0."
+            Note(
+                "Homing doesn't set the work zero. Once, after homing, move the pen to the X0 Y0 "
+                "corner and send G10 L20 P1 X0 Y0."
+            )
         )
         if answers["lift"] != "z":
-            notes.append("Homing comes before the first pen-up command: start with the pen up.")
+            notes.append(
+                Note("Homing comes before the first pen-up command: start with the pen up.")
+            )
     if answers["lift"] == "z":
-        notes.append("penpath uses the machine's own Z zero: set it before the first plot.")
+        notes.append(Note("penpath uses the machine's own Z zero: set it before the first plot."))
     return notes
 
 
-def _vplotter_notes(answers: Answers, profile: MachineProfile) -> list[str]:
+def _vplotter_notes(answers: Answers, profile: MachineProfile) -> list[Note]:
     notes = []
     half, above = _number(answers, "motor_distance") / 2, _number(answers, "motor_height")
     top, *_, margin = profile.bed.margins_mm
     if top > margin:
         notes.append(
-            f"The top {top:g} mm of the area stays empty: up there the cords are nearly flat and "
-            "pull too hard."
+            Note(
+                "The top {top} mm of the area stays empty: up there the cords are nearly flat and "
+                "pull too hard.",
+                top=f"{top:g}",
+            )
         )
     if answers["firmware"] == "marlin":
         bottom = _pair(answers, "area")[1]
         notes.append(
-            "Marlin needs these motor positions: "
-            f"M665 L-{half:g} R{half:g} T{above:g} B-{bottom:g}."
+            Note(
+                "Marlin needs these motor positions: M665 L-{half} R{half} T{above} B-{bottom}.",
+                half=f"{half:g}",
+                above=f"{above:g}",
+                bottom=f"{bottom:g}",
+            )
         )
     elif answers["firmware"] == "fluidnc":
         notes.append(
-            f"FluidNC's WallPlotter needs left_anchor_x: -{half:g}, left_anchor_y: {above:g}, "
-            f"right_anchor_x: {half:g}, right_anchor_y: {above:g}."
+            Note(
+                "FluidNC's WallPlotter needs left_anchor_x: -{half}, left_anchor_y: {above}, "
+                "right_anchor_x: {half}, right_anchor_y: {above}.",
+                half=f"{half:g}",
+                above=f"{above:g}",
+            )
         )
     return notes
 
@@ -1113,6 +1155,7 @@ __all__ = [
     "Answer",
     "MachineAnswerError",
     "MachineSetup",
+    "Note",
     "Question",
     "QuestionKind",
     "answer_text",

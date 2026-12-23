@@ -25,6 +25,9 @@ V-plotter:
 penpath machine new
 ```
 
+In the desktop app, choose *File > Set up a machine...* for
+[the same questions with a picture](GUI.md#set-up-your-machine).
+
 It asks a few questions, says how to find each answer and writes the profile
 with the right commands for your firmware. At the end it lists the values you
 didn't give, which are penpath's defaults, and what to do before the first
