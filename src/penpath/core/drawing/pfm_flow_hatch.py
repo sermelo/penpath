@@ -362,10 +362,8 @@ def trace_families(
         if active.size == 0:
             continue
         # Fallback seeds: densest areas first, ties in a seeded random order.
-        keys = [(float(family_px.flat[i]), rng.random()) for i in active.tolist()]
-        order = np.asarray(
-            [i for _, i in sorted(zip(keys, active.tolist(), strict=True))], dtype=np.int64
-        )
+        ties = np.array([rng.random() for _ in range(active.size)])
+        order = active[np.lexsort((ties, family_px.ravel()[active]))]
         lines = trace_streamlines(
             field,
             family_px,
