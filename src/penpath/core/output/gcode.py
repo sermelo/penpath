@@ -219,18 +219,13 @@ def lead_in_mm(profile: MachineProfile) -> float | None:
     return pen.ramp_mm * (pen.z_hover - pen.z_touch) / (pen.z_touch - pen.z_down)
 
 
-def _drawable_area(profile: MachineProfile) -> Bounds:
-    """Return the pen-space rectangle the pen can reach, clipped to the bed."""
-    return profile.bed.drawable_mm
-
-
 def usable_area(profile: MachineProfile) -> Bounds:
     """Return the drawable rectangle inset by the four bed margins.
 
     The bounds are in pen space, with ``bed.margins_mm`` in
     ``(top, right, bottom, left)`` order: top reduces maximum Y, right reduces
     maximum X, bottom increases minimum Y and left increases minimum X. The
-    unreduced rectangle stays available from :func:`_drawable_area`.
+    unreduced rectangle stays available from ``profile.bed.drawable_mm``.
     """
     return profile.bed.usable_mm
 
