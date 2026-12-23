@@ -127,16 +127,17 @@ Read `machine_cost.total`: `drawing_length_mm`, `num_lifts` and
 **Don't rank styles by the likeness scores**: a good outline drawing scores
 low because most of its page is blank.
 
-`evaluate` gives no plot time. For that, write G-code to a scratch file with a
-profile for the user's kind of machine and read the summary. The machine matters
+`evaluate` gives no plot time. For that, write G-code to a scratch file with the
+user's profile, or a built-in one for that kind of machine, and read the summary. The machine matters
 a lot: one drawing with 6300 lifts took 14 minutes on `servo`, 24 on `generic`
 and 100 on `marlin_pen`, because a 3D printer lifts slowly.
 
 ### 7. G-code to hand over, only when asked
 
 It needs a machine profile. See [references/machine.md](references/machine.md)
-first: wrong bed or pen heights can damage a pen or a bed. For a 3D printer use
-`marlin_pen`, not `generic`.
+first: wrong bed or pen heights can damage a pen or a bed. If the user's machine
+has no profile yet, make one from their answers with `penpath machine new` and
+test it, as described there.
 
 ```bash
 penpath gcode drawing.svg --profile generic -o drawing.gcode
