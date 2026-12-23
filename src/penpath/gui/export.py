@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from penpath.core.profiles import ProfileError, list_profiles
+from penpath.core.profiles import ProfileError, list_profiles, machine_files
 from penpath.core.session import Node
 from penpath.core.session.export import (
     EXPORT_FORMATS,
@@ -177,6 +177,10 @@ class PlotNumbersLabel(QLabel):
         self.setToolTip("\n".join(tip))
         self.computed.emit(value)
 
+    def forget(self, profile: str) -> None:
+        """Measure again for a machine profile that has changed."""
+        self._cache = {key: value for key, value in self._cache.items() if key[2] != profile}
+
     def close_pool(self) -> None:
         """Stop the worker thread (pending results are dropped, later SVGs ignored).
 
@@ -272,6 +276,18 @@ class ExportDialog(QDialog):
         self.profile_box.addItems(profiles())
         if (profile := saved_profile(settings)) is not None and profile in profiles():
             self.profile_box.setCurrentText(profile)
+        self.new_machine_button = QPushButton(tr("New machine..."))
+        self.new_machine_button.setProperty("class", "ghost")
+        self.new_machine_button.setToolTip(tr("Set up your own machine by answering questions"))
+        self.new_machine_button.clicked.connect(self._new_machine)
+        self.edit_machine_button = QPushButton(tr("Change..."))
+        self.edit_machine_button.setProperty("class", "ghost")
+        self.edit_machine_button.setToolTip(
+            tr("Change your answers about this machine (only for machines you set up here)")
+        )
+        self.edit_machine_button.clicked.connect(
+            lambda: window.ask_machine(self.profile_box.currentText())
+        )
         for fmt in EXPORT_FORMATS:
             box = QCheckBox(say(FORMAT_LABELS[fmt]))
             box.setChecked(fmt in chosen)
@@ -281,6 +297,8 @@ class ExportDialog(QDialog):
                 row = QHBoxLayout()
                 row.addWidget(box)
                 row.addWidget(self.profile_box, 1)
+                row.addWidget(self.new_machine_button)
+                row.addWidget(self.edit_machine_button)
                 formats.addLayout(row)
             else:
                 formats.addWidget(box)
@@ -371,6 +389,20 @@ class ExportDialog(QDialog):
         """Re-check whether the chosen node's drawing is ready (call on job events)."""
         self._update()
 
+    def _new_machine(self) -> None:
+        self.window_.ask_machine()
+
+    def use_machine(self, name: str) -> None:
+        """Choose a machine that was just set up or changed."""
+        self._numbers.clear()
+        self.profile_box.blockSignals(True)
+        self.profile_box.clear()
+        self.profile_box.addItems(profiles())
+        self.profile_box.setCurrentText(name)
+        self.profile_box.blockSignals(False)
+        self.format_boxes["gcode"].setChecked(True)
+        self._update()
+
     def _update(self) -> None:
         """Enable Export when it can run; show the numbers for the chosen profile."""
         node_id = self.node_id
@@ -393,6 +425,7 @@ class ExportDialog(QDialog):
             self.status_label.setText("")
         self.export_button.setEnabled(ready and bool(self.formats()))
         self.card_button.setEnabled(ready)
+        self.edit_machine_button.setEnabled(self.profile_box.currentText() in machine_files())
         if svg is None:
             self.numbers_label.setText("")
             return
