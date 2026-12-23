@@ -75,6 +75,7 @@ testing:
 **Servo or solenoid lift**: set `up_code` and `down_code` instead, for example
 GRBL's spindle PWM (`M3 S30` / `M3 S90`) or Marlin's `M280 P0 S30` /
 `M280 P0 S90`, each followed by a short dwell (`G4 P0.2`) so the pen settles.
+Marlin's `M280` doesn't wait for the moves before it, so put `M400` on the line above.
 Try both commands by hand before the first plot. The G-code marks each lift
 with a `; penpath pen up` / `down` comment, which `penpath preview` follows.
 
@@ -89,9 +90,14 @@ and on, and adds a `laser` section with the power of each pen. Start from
   off, homes and lifts; its end lifts 30 mm and moves the head aside so the
   paper comes out clean. Add your bed-levelling command (for example
   `M420 S1`) if your printer has a saved mesh.
+- `gcode.pause_code` is the command that stops the job until you resume it:
+  `M0 {message}` on Marlin (the default), a plain `M0` on GRBL and FluidNC, which
+  reject text after it. Klipper has no `M0` and would draw on without stopping:
+  use `PAUSE_BASE` with Mainsail's or Fluidd's macros, whose `PAUSE` parks the head,
+  or `PAUSE` without them.
 - `pen_change.steps` run before each pen (`mode: each`) or only between pens
   (`mode: between`). Steps move (`z`, `xy`), write a raw line, show a message
-  (`M117`) or pause (`M0`). Check that your firmware resumes from the pause you
+  (`M117`) or pause (`gcode.pause_code`). Check that your firmware resumes from the pause you
   use: on the Aquila `M0` works and `M25` never resumes. On a machine that lifts the
   pen with Z, do not lower to `z_touch` while the previous pen is still fitted: it
   would rest on the paper for the whole pause and leave a blot. Pause once with the
@@ -134,7 +140,7 @@ itself:
   seen from the start (`-500`, `200`, `500`, `200` for the template). Change the
   template's Marlin pen commands too: FluidNC counts `G4 P` in seconds, so
   `G4 P300` would wait five minutes at every pen lift. Use for example `M3 S30`
-  and `G4 P0.3`.
+  and `G4 P0.3`, and `pause_code: M0`.
 
 Firmware that wants cord lengths or steps (the Polargraph server, many Arduino
 sketches) is not supported.

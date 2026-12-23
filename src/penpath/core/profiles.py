@@ -203,13 +203,29 @@ class PenProfile(_ProfileModel):
 
 
 class GcodeProfile(_ProfileModel):
-    """Verbatim G-code blocks and the comment prefix."""
+    """Verbatim G-code blocks, the pause command and the comment prefix.
+
+    ``pause_code`` stops the job until the user resumes it. ``{message}`` in it
+    becomes the text to show. Marlin takes that text after ``M0``; GRBL and
+    FluidNC reject the line, so use a plain ``M0`` there. Klipper has no ``M0``.
+    """
 
     comment_prefix: str = ";"
+    pause_code: str = "M0 {message}"
     start: str = ""
     end: str = ""
     layer_start: str = ""
     layer_end: str = ""
+
+    @model_validator(mode="after")
+    def _check_pause_code(self) -> Self:
+        try:
+            text = self.pause_code.format(message="")
+        except (KeyError, IndexError, ValueError) as exc:
+            raise ValueError("gcode.pause_code takes only the {message} placeholder") from exc
+        if not text.strip():
+            raise ValueError("gcode.pause_code must not be empty")
+        return self
 
 
 class PenChangeStep(_ProfileModel):
@@ -533,6 +549,20 @@ def _builtin_profiles() -> dict[str, Traversable]:
     }
 
 
+def load_builtin_profile(name: str) -> MachineProfile:
+    """Load a built-in profile, even when the user has one of the same name.
+
+    Raises
+    ------
+    UnknownProfileError
+        penpath ships no profile of this name.
+    """
+    source = _builtin_profiles().get(name)
+    if source is None:
+        raise UnknownProfileError(f"Unknown built-in profile {name!r}")
+    return _validate_profile(_read_yaml(source), name, source)
+
+
 def _read_yaml(source: Path | Traversable) -> object:
     """Read and parse a YAML file, with an error that names file, line and reason."""
     try:
@@ -661,9 +691,8 @@ def load_profile(name: str, profiles_path: Path | None = None) -> MachineProfile
     if name in user_profiles:
         return _validate_profile(user_profiles[name], name, path)
 
-    builtin = _builtin_profiles().get(name)
-    if builtin is not None:
-        return _validate_profile(_read_yaml(builtin), name, builtin)
+    if name in _builtin_profiles():
+        return load_builtin_profile(name)
 
     available = ", ".join(list_profiles(path))
     raise UnknownProfileError(f"Unknown profile {name!r}. Available: {available}")

@@ -29,6 +29,7 @@ pen:
 
 gcode:
   comment_prefix: ";"
+  pause_code: M0                 # GRBL takes no text here; Marlin: "M0 {message}"
   start: |
     G21
     G90
