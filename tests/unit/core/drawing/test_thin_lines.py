@@ -279,9 +279,15 @@ def test_dense_runs_unlike_their_wall_are_no_window() -> None:
 
     Dark glass on a light wall is its own element in a real segmentation;
     with a single element here, only a run candidate could find it, and that
-    is refused: foliage against the sky or a dark arcade looks the same.
+    is refused: foliage against the sky or a dark arcade looks the same. The
+    dark area is round, because a dark barred rectangle is found (#317).
     """
-    grey, elements, _ = _merged_window(pane=0.3, bar=0.6)
+    grey, elements, glass = _merged_window(pane=0.3, bar=0.6)
+    rows, cols = np.nonzero(glass)
+    y, x = np.mgrid[: grey.shape[0], : grey.shape[1]]
+    across = (x - cols.mean()) / (0.55 * np.ptp(cols))
+    down = (y - rows.mean()) / (0.55 * np.ptp(rows))
+    grey[across**2 + down**2 > 1.0] = 0.75
     _, windows = find_thin_lines(grey, elements, WIDTH, CONTRAST, GRID)
     assert windows == []
 

@@ -12,6 +12,9 @@ glass into the wall. Its panes are still easy to see:
    sides, just outside (a frame) or a little further out (the wall). Stone
    blocks line up as well as panes do, but they look like the wall they are
    part of. Glass darker than its wall may miss one side (a shaded sill).
+   A large window is also compared with the wall past a wide frame.
+4. A frame lighter than the glass on some sides and darker on others counts
+   only when the same window is found again nearby: windows repeat.
 
 Everything here works on the regions grid; lengths are given in millimetres.
 """
@@ -58,6 +61,16 @@ _CONTRAST = 0.15
 """Least grey difference between the glass and each side of a ring."""
 _DARK_CONTRAST = 0.2
 """The same on three sides, for glass darker than its wall, when the fourth is weaker."""
+_WIDE_FRAME = (0.1, 0.25)
+"""A third ring, as shares of the glass's shorter side: the wall past a wide frame."""
+_TWIN_CONTRAST = 0.12
+"""Least grey difference, lighter or darker, on three sides of a window that has a twin."""
+_TWIN_SIZE = 1.25
+"""Largest ratio between the sides of two twins."""
+_TWIN_GREY = 0.08
+"""Largest grey difference between the glass of two twins."""
+_TWIN_REACH = 3.0
+"""Farthest distance between the centres of two twins, in their longer sides."""
 _SIDE_CORE = 0.9
 """Share of each side that is looked at; the corners belong to two sides."""
 
@@ -170,12 +183,15 @@ def _grouped(panes: list[_Pane], grid: float) -> list[tuple[list[int], list[tupl
     ]
 
 
-def _stands_out(
+def _side_steps(
     hull: Polygon, box: Polygon, glass: float, smooth: NDArray[np.float64], grid: float
-) -> bool:
-    """Whether the glass differs from its frame or its wall on every side (see the module)."""
+) -> list[list[float]]:
+    """How much lighter than the glass each side of each ring is, smallest first."""
     height, width = smooth.shape
-    reach = math.ceil(_RINGS_MM[-1][1] * grid) + 1
+    corners = np.asarray(box.exterior.coords)
+    short = min(math.dist(corners[k], corners[k + 1]) for k in (0, 1)) / grid
+    rings = [*_RINGS_MM, (_WIDE_FRAME[0] * short, _WIDE_FRAME[1] * short)]
+    reach = math.ceil(max(high for _, high in rings) * grid) + 1
     left, top, right, bottom = (int(value) for value in hull.bounds)
     rows = slice(max(0, top - reach), min(height, bottom + reach + 1))
     cols = slice(max(0, left - reach), min(width, right + reach + 1))
@@ -183,7 +199,6 @@ def _stands_out(
     inside = _polygon_mask(hull, near.shape, (cols.start, rows.start))
     distance = ndimage.distance_transform_edt(~inside) / grid
     # Position in the box's own frame: -1 to 1 between opposite sides.
-    corners = np.asarray(box.exterior.coords)
     centre = corners[:4].mean(axis=0)
     y, x = np.mgrid[rows, cols]
     along = []
@@ -195,17 +210,52 @@ def _stands_out(
     u, v = along
     side_of = np.where(np.abs(u) > np.abs(v), np.where(u > 0, 0, 1), np.where(v > 0, 2, 3))
     core = np.minimum(np.abs(u), np.abs(v)) < _SIDE_CORE
-    for low, high in _RINGS_MM:
+    found: list[list[float]] = []
+    for low, high in rings:
         ring = core & (distance > low) & (distance <= high)
         parts = [near[ring & (side_of == side)] for side in range(4)]
         if any(part.size == 0 for part in parts):
             continue
-        steps = sorted(float(np.median(part)) - glass for part in parts)
-        if steps[0] >= _CONTRAST or steps[-1] <= -_CONTRAST:
-            return True
-        if steps[0] >= 0.0 and steps[1] >= _DARK_CONTRAST:
-            return True
-    return False
+        found.append(sorted(float(np.median(part)) - glass for part in parts))
+    return found
+
+
+def _stands_out(rings: list[list[float]]) -> bool:
+    """Whether the glass differs from its frame or its wall on every side (see the module)."""
+    return any(
+        steps[0] >= _CONTRAST
+        or steps[-1] <= -_CONTRAST
+        or (steps[0] >= 0.0 and steps[1] >= _DARK_CONTRAST)
+        for steps in rings
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class _Group:
+    """Panes that belong together, and what is needed to compare them with other groups."""
+
+    panes: list[_Pane]
+    joined: list[tuple[_Pane, _Pane]]
+    hull: Polygon
+    sides: tuple[float, float]
+    """Shorter and longer side of the smallest rectangle round it."""
+    glass: float
+    rings: list[list[float]]
+
+    def framed(self) -> bool:
+        """Whether three sides of the frame differ from the glass, lighter or darker."""
+        return bool(self.rings) and sorted(abs(step) for step in self.rings[0])[1] >= _TWIN_CONTRAST
+
+    def twin_of(self, other: _Group) -> bool:
+        """Whether the other is the same window again, nearby."""
+        return (
+            all(
+                max(one, two) <= _TWIN_SIZE * min(one, two)
+                for one, two in zip(self.sides, other.sides, strict=True)
+            )
+            and abs(self.glass - other.glass) <= _TWIN_GREY
+            and self.hull.centroid.distance(other.hull.centroid) <= _TWIN_REACH * self.sides[1]
+        )
 
 
 def _polygon_mask(
@@ -259,18 +309,35 @@ def find_sash_windows(grey: NDArray[np.float64], grid: float) -> list[SashWindow
         return []
     smooth = np.asarray(ndimage.gaussian_filter(grey, _SMOOTH_MM * grid), dtype=np.float64)
     panes = _find_panes(smooth, grid)
-    found: list[SashWindow] = []
+    groups: list[_Group] = []
     for members, joined in _grouped(panes, grid):
-        group = [panes[index] for index in members]
-        outline = np.vstack([pane.outline for pane in group])
+        members_panes = [panes[index] for index in members]
+        outline = np.vstack([pane.outline for pane in members_panes])
         hull, sides = _hull([outline]), _sides(outline)
         if hull is None or sides is None or max(sides[1:]) > _GROUP_ASPECT * min(sides[1:]):
             continue
-        glass = float(np.median([pane.grey for pane in group]))
-        if not _stands_out(hull, sides[0], glass, smooth, grid):
+        glass = float(np.median([pane.grey for pane in members_panes]))
+        groups.append(
+            _Group(
+                members_panes,
+                [(panes[one], panes[two]) for one, two in joined],
+                hull,
+                (min(sides[1:]), max(sides[1:])),
+                glass,
+                _side_steps(hull, sides[0], glass, smooth, grid),
+            )
+        )
+    framed = [group for group in groups if group.framed()]
+    found: list[SashWindow] = []
+    for group in groups:
+        if not _stands_out(group.rings) and not (
+            group.framed() and any(group.twin_of(other) for other in framed if other is not group)
+        ):
             continue
-        rails = [_rail(panes[one], panes[two], smooth, grid) for one, two in joined]
-        found.append(SashWindow(_polygon_mask(hull, grey.shape), [rail for rail in rails if rail]))
+        rails = [_rail(one, two, smooth, grid) for one, two in group.joined]
+        found.append(
+            SashWindow(_polygon_mask(group.hull, grey.shape), [rail for rail in rails if rail])
+        )
     return sorted(found, key=lambda window: -int(window.mask.sum()))
 
 

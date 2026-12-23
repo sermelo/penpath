@@ -460,7 +460,9 @@ About 2 s more on a grey A4 page; colour photos are unchanged.
 Sash windows (#317) have only one or two bars, too few for a grid. They are
 found by their panes: two or more calm areas in line with a rail between
 them, clearly lighter or darker than the frame or wall on every side. Stone
-blocks line up too, but look like the wall they are part of. A grid of
+blocks line up too, but look like the wall they are part of. A frame that is
+part light, part in shadow is enough when the same window is found again
+nearby. A grid of
 lines with busy "panes" is brick or timber framing, not a window, and is
 drawn as wall. Small prints (A5) miss more windows than A4, and panes full of
 reflections or diamond leading are still missed.
