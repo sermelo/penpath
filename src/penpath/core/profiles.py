@@ -4,13 +4,16 @@ Every machine value penpath uses lives in a profile YAML file, never in code.
 Built-ins are read from ``penpath.presets.profiles`` with ``importlib.resources``;
 the user file at ``$XDG_CONFIG_HOME/penpath/profiles.yaml`` (or the platform's
 per-user config directory, e.g. ``~/.config/penpath/profiles.yaml`` on Linux)
-maps names to profiles and overrides a built-in of the same name.
+maps names to profiles and overrides a built-in of the same name. Machines set up
+with ``penpath machine`` have a file each in the ``machines`` folder beside it
+(written by :mod:`penpath.core.machine_files`).
 """
 
 from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from collections.abc import Iterator, Sequence
 from importlib import resources
 from importlib.resources.abc import Traversable
@@ -27,6 +30,7 @@ _TENSION_STEPS: Final = 20
 PROFILE_FILE_VERSION: Final[Literal[1]] = 1
 BUILTIN_PROFILES_PACKAGE = "penpath.presets.profiles"
 USER_PROFILES_FILENAME = "profiles.yaml"
+MACHINES_DIRNAME = "machines"
 
 _MmPositive = Annotated[float, Field(gt=0.0)]
 _MmNonNegative = Annotated[float, Field(ge=0.0)]
@@ -539,6 +543,46 @@ def get_user_profiles_path() -> Path:
     return config_dir() / USER_PROFILES_FILENAME
 
 
+def get_machines_dir() -> Path:
+    """Return the folder with one file per machine made by ``penpath machine``."""
+    return config_dir() / MACHINES_DIRNAME
+
+
+def machine_files() -> dict[str, Path]:
+    """Map the name of each machine made by ``penpath machine`` to its file."""
+    folder = get_machines_dir()
+    if not folder.is_dir():
+        return {}
+    # Some macOS disks store accented letters decomposed.
+    return {unicodedata.normalize("NFC", path.stem): path for path in folder.glob("*.yaml")}
+
+
+def read_machine_file(path: Path) -> dict[str, object]:
+    """Read a machine's file: its ``profile`` and the answers behind it.
+
+    Raises
+    ------
+    ProfileFileError
+        The file can't be read or has no ``profile``.
+    ProfileParseError
+        The file is not valid YAML.
+    """
+    data = _read_yaml(path)
+    if not isinstance(data, dict) or "profile" not in data:
+        raise ProfileFileError(f"Machine file {path} must have a 'profile:' section")
+    return data
+
+
+def _user_sources(profiles_path: Path | None) -> tuple[Path, dict[str, object], dict[str, Path]]:
+    """Return the profiles file, what it holds, and the machine files.
+
+    An explicit profiles file stands for everything of the user's, so the
+    machine files are left out then.
+    """
+    path = profiles_path if profiles_path is not None else get_user_profiles_path()
+    return path, _load_user_profiles(path), machine_files() if profiles_path is None else {}
+
+
 def _builtin_profiles() -> dict[str, Traversable]:
     """Map built-in profile names to their packaged YAML files."""
     package = resources.files(BUILTIN_PROFILES_PACKAGE)
@@ -642,8 +686,8 @@ def list_profiles(profiles_path: Path | None = None) -> list[str]:
     A user profile with a built-in's name appears once, because it overrides the
     built-in.
     """
-    path = profiles_path if profiles_path is not None else get_user_profiles_path()
-    user_names = {key for key in _load_user_profiles(path) if isinstance(key, str)}
+    _, in_file, machines = _user_sources(profiles_path)
+    user_names = {key for key in in_file if isinstance(key, str)} | set(machines)
     return sorted(set(_builtin_profiles()) | user_names)
 
 
@@ -653,8 +697,8 @@ def list_profile_sources(profiles_path: Path | None = None) -> dict[str, str]:
     A user profile overrides a built-in of the same name and is reported as
     ``"user"``, matching what :func:`load_profile` would load.
     """
-    path = profiles_path if profiles_path is not None else get_user_profiles_path()
-    user_names = {key for key in _load_user_profiles(path) if isinstance(key, str)}
+    _, in_file, machines = _user_sources(profiles_path)
+    user_names = {key for key in in_file if isinstance(key, str)} | set(machines)
     sources = dict.fromkeys(_builtin_profiles(), "built-in")
     sources.update((name, "user") for name in user_names)
     return dict(sorted(sources.items()))
@@ -682,19 +726,27 @@ def load_profile(name: str, profiles_path: Path | None = None) -> MachineProfile
     ProfileParseError
         The file is not valid YAML; the error names the file, line and reason.
     InvalidProfileError
-        A value is invalid; the error names each offending key.
+        A value is invalid; the error names each offending key. Or the name is
+        both in the profiles file and a machine of its own.
     UnknownProfileError
         The name is not a built-in or a user profile; available names are listed.
     """
-    path = profiles_path if profiles_path is not None else get_user_profiles_path()
-    user_profiles = _load_user_profiles(path)
+    path, user_profiles, machines = _user_sources(profiles_path)
+    if name in user_profiles and name in machines:
+        raise InvalidProfileError(
+            f"There are two profiles called {name!r}, in {path} and {machines[name]}; "
+            "rename or delete one of them"
+        )
+    if name in machines:
+        source = machines[name]
+        return _validate_profile(read_machine_file(source)["profile"], name, source)
     if name in user_profiles:
         return _validate_profile(user_profiles[name], name, path)
 
     if name in _builtin_profiles():
         return load_builtin_profile(name)
 
-    available = ", ".join(list_profiles(path))
+    available = ", ".join(list_profiles(profiles_path))
     raise UnknownProfileError(f"Unknown profile {name!r}. Available: {available}")
 
 
@@ -730,10 +782,9 @@ def profile_template(
     new_name = name if as_name is None else as_name
     if not new_name.strip():
         raise InvalidProfileError("The new profile name must not be empty")
-    path = profiles_path if profiles_path is not None else get_user_profiles_path()
-    profile = load_profile(name, path)  # raises for unknown or invalid profiles
+    profile = load_profile(name, profiles_path)  # raises for unknown or invalid profiles
     builtin = _builtin_profiles().get(name)
-    if name not in _load_user_profiles(path) and builtin is not None:
+    if list_profile_sources(profiles_path)[name] == "built-in" and builtin is not None:
         lines = builtin.read_text(encoding="utf-8").splitlines()
         body = [f"name: {new_name}" if line.startswith("name:") else line for line in lines]
     else:
@@ -777,9 +828,13 @@ def save_profile_template(
         exists in the user profiles file.
     """
     new_name = name if as_name is None else as_name
-    path = profiles_path if profiles_path is not None else get_user_profiles_path()
-    entry = profile_template(name, as_name, path)
-    if new_name in _load_user_profiles(path):
+    path, in_file, machines = _user_sources(profiles_path)
+    entry = profile_template(name, as_name, profiles_path)
+    if new_name in machines:
+        raise ProfileFileError(
+            f"Profile {new_name!r} already exists in {machines[new_name]}; choose another name"
+        )
+    if new_name in in_file:
         raise ProfileFileError(
             f"Profile {new_name!r} already exists in {path}; choose another name"
         )
@@ -816,11 +871,14 @@ __all__ = [
     "ProfileFileError",
     "ProfileParseError",
     "UnknownProfileError",
+    "get_machines_dir",
     "get_user_profiles_path",
     "list_profile_sources",
     "list_profiles",
     "load_profile",
+    "machine_files",
     "profile_template",
+    "read_machine_file",
     "save_profile_template",
     "with_margin_mm",
 ]

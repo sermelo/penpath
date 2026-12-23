@@ -1418,6 +1418,51 @@ reference-versus-penpath equivalence check, are in
 
 ---
 
+### `penpath machine` — Set up your own machine
+
+Makes a [machine profile](#machine-profile-format) from answers to a few
+questions, for a 3D printer with a pen holder, a pen plotter or a V-plotter.
+[MACHINES.md](MACHINES.md) is the guide.
+
+```bash
+penpath machine new [--set KEY=VALUE]... [--as NAME]
+penpath machine edit NAME [--set KEY=VALUE]... [--force]
+penpath machine questions [--type TYPE] [--set KEY=VALUE]... [--json]
+```
+
+- **`new`** asks step by step. With every needed answer given as `--set`, it
+  asks nothing. Without a terminal (scripts, AI agents) a missing answer is an
+  error that names it. It never replaces a profile you already have.
+- **`edit`** asks again with your answers in brackets, or changes only the
+  `--set` ones. Another firmware needs other commands and servo positions, so
+  those answers are dropped and asked again. The profile is made again from the
+  answers: if you changed the file by hand, it asks first, or needs `--force`
+  without a terminal. The type and the name can't be changed.
+- **`questions`** lists the questions that apply to the answers so far, with
+  their keys, defaults and how to find the answer. Answers decide which
+  questions and defaults follow (`type`, `firmware`, `origin`, `homes`, `lift`,
+  `motor_distance`), so ask again after giving those.
+
+| Answer | Written as |
+|--------|------------|
+| size (`bed`, `area`) | `220x220` |
+| point (`pen_offset`) | `-20,-30` |
+| yes or no | `yes`, `no` |
+| G-code (`..._code`) | the command; `\n` between lines |
+
+Machines are saved as `machines/NAME.yaml` in penpath's config folder, one file
+each: the `answers`, the `defaults` used for the rest, and the `profile`. While
+`pen_offset` or another fact about the machine is still a default,
+`penpath gcode` says so.
+
+```bash
+penpath machine new --set type=printer --set firmware=marlin --set bed=220x220 --as my_printer
+penpath machine edit my_printer --set pen_offset=-22.7,-28.6
+penpath machine questions --type vplotter --json
+```
+
+---
+
 ### `penpath evaluate` — Score likeness and machine cost
 
 Simulate the SVG at the chosen resolution, crop it to the recorded image
@@ -1915,8 +1960,12 @@ pen colours and pen widths stay in the reviewed SVG.
   `%LOCALAPPDATA%\penpath\profiles.yaml` on Windows. One file holds several
   machines as a mapping; a user profile **overrides** a built-in of the same
   name.
+- **Machines**: one file each in the `machines` folder beside `profiles.yaml`,
+  written by [`penpath machine`](#penpath-machine--set-up-your-own-machine). The
+  same name in `profiles.yaml` and in `machines` is an error. `--profiles FILE`
+  uses only that file and the built-ins.
 
-`penpath info profiles` lists both with their source, description, bed size and
+`penpath info profiles` lists them all with their source, description, bed size and
 feeds; `penpath gcode` reads them through `--profile` and `--profiles`.
 `penpath info profile NAME --as NEW_NAME --save` appends a profile entry to
 your user profiles file for editing by hand; without `--save` it prints the

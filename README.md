@@ -449,14 +449,13 @@ ship for a Marlin 3D printer with a pen holder (`marlin_pen`), a servo plotter
 (`servo`) and a plain Z-lift plotter (`generic`):
 
 ```bash
-penpath info profile marlin_pen --as my_printer --save
+penpath machine new   # a few questions about your printer, plotter or V-plotter
 penpath gcode photo_plot.svg --profile generic --place center --frame --frame-pause -o plot.gcode
 ```
 
-`--save` appends the entry to your user profiles file (creating it if needed)
-and prints its path; leave it off to print the entry instead. Edit that file to
-set your bed, pen offset and speeds. `--frame` draws the page outline first and
-`--frame-pause` waits so you can check the paper. [docs/MACHINES.md](docs/MACHINES.md)
+`penpath machine new` saves your machine under the name you give it, to use with
+`--profile` in place of `generic`; `penpath machine edit NAME` changes it later.
+`--frame` draws the page outline first and `--frame-pause` waits so you can check the paper. [docs/MACHINES.md](docs/MACHINES.md)
 walks through setting up a machine, and [docs/AQUILA.md](docs/AQUILA.md) is a
 worked example on a Voxelab Aquila 3D printer.
 
@@ -614,7 +613,7 @@ Where penpath keeps its files:
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| Config (`config.toml`, `profiles.yaml`) | `~/.config/penpath` (`$XDG_CONFIG_HOME/penpath`) | `~/Library/Application Support/penpath` | `%LOCALAPPDATA%\penpath` |
+| Config (`config.toml`, `profiles.yaml`, `machines/`) | `~/.config/penpath` (`$XDG_CONFIG_HOME/penpath`) | `~/Library/Application Support/penpath` | `%LOCALAPPDATA%\penpath` |
 | Cache (models, depth maps) | `~/.cache/penpath` (`$XDG_CACHE_HOME/penpath`) | `~/Library/Caches/penpath` | `%LOCALAPPDATA%\penpath\Cache` |
 
 `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` override the config and cache folders

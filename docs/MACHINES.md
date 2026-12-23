@@ -16,6 +16,38 @@ YAML file. penpath ships a few to start from:
 
 `penpath info profiles` lists them, with any of your own.
 
+## Answer questions
+
+The easiest way. For a 3D printer with a pen holder, a pen plotter or a
+V-plotter:
+
+```sh
+penpath machine new
+```
+
+It asks a few questions, says how to find each answer and writes the profile
+with the right commands for your firmware. At the end it lists the values you
+didn't give, which are penpath's defaults, and what to do before the first
+plot. Not sure about the pen's offset from the nozzle? Press Enter and add it
+when you have measured it:
+
+```sh
+penpath machine edit my_printer --set pen_offset=-22.7,-28.6
+```
+
+Each machine is one file, `machines/my_printer.yaml` in the same folder as
+`profiles.yaml` (see below). It holds your answers and the profile made from
+them. You can change the profile by hand; `machine edit` then asks before it
+replaces your changes. To remove a machine, delete its file. All the options
+are in [CLI.md](CLI.md#penpath-machine--set-up-your-own-machine).
+
+The commands for each firmware come from its source code and documentation;
+they have not been tried on every machine. Go through
+[the checks before the first plot](#5-check-it-before-the-first-plot).
+
+The rest of this page is for writing or changing a profile by hand, and for
+lasers, which the questions don't cover.
+
 ## 1. Copy a template
 
 Pick the closest template and copy it into your profiles file under your own

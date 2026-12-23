@@ -13,6 +13,7 @@ from penpath.cli.commands.evaluate import evaluate_cmd
 from penpath.cli.commands.gcode import gcode_cmd
 from penpath.cli.commands.gui import gui_cmd
 from penpath.cli.commands.info import info_group
+from penpath.cli.commands.machine import machine_group
 from penpath.cli.commands.preview import preview_cmd
 from penpath.cli.commands.session import session_group
 from penpath.cli.commands.suggest import suggest_cmd
@@ -43,6 +44,7 @@ main.add_command(evaluate_cmd)
 main.add_command(gcode_cmd)
 main.add_command(gui_cmd)
 main.add_command(info_group)
+main.add_command(machine_group)
 main.add_command(preview_cmd)
 main.add_command(session_group)
 main.add_command(suggest_cmd)
