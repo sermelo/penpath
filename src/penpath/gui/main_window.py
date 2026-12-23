@@ -33,8 +33,10 @@ from PySide6.QtWidgets import (
 from penpath import __version__
 from penpath.core.image.depth_model import ModelError, ModelFile
 from penpath.core.image.load import ImageLoadError
+from penpath.core.machine import MachineAnswerError
 from penpath.core.models import Paper, Project
 from penpath.core.preview import PreviewError
+from penpath.core.profiles import ProfileError
 from penpath.core.resolve import build_project
 from penpath.core.session import (
     JobEvent,
@@ -109,6 +111,7 @@ from penpath.gui.language import (
     tr,
     trn,
 )
+from penpath.gui.machine_dialog import MachineDialog
 from penpath.gui.mask_editor import MaskEditor, Mode
 from penpath.gui.recovery import UpgradeReport, version_note
 from penpath.gui.suggestions import (
@@ -1584,6 +1587,7 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         self.export_action = self._action(file_menu, tr("&Export..."), self.ask_export, "Ctrl+E")
         file_menu.addSeparator()
+        self._action(file_menu, tr("Set up a &machine..."), self._ask_new_machine)
         self._action(file_menu, tr("C&lear cache..."), self.ask_clear_cache)
         file_menu.addSeparator()
         self._action(file_menu, tr("&Quit"), self.close, QKeySequence.StandardKey.Quit)
@@ -1864,6 +1868,34 @@ class MainWindow(QMainWindow):
         self.export_dialog = dialog
         dialog.show()
         return dialog
+
+    def _ask_new_machine(self) -> None:
+        self.ask_machine()
+
+    def ask_machine(self, name: str | None = None) -> MachineDialog | None:
+        """Open the questions about a new machine, or about ``name`` (``None``: unreadable)."""
+        try:
+            dialog = MachineDialog(self.export_dialog or self, name)
+        except (ProfileError, MachineAnswerError) as error:
+            self.statusBar().showMessage(str(error), 10_000)
+            return None
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.accepted.connect(lambda: self._machine_saved(dialog.machine_name))
+        dialog.open()
+        return dialog
+
+    def _machine_saved(self, name: str | None) -> None:
+        if name is None:
+            return
+        QSettings().setValue(PROFILE_KEY, name)
+        self.plot_numbers.forget(name)
+        if self._shown is not None and not self._shown[1] and self.canvas.source is not None:
+            self.plot_numbers.show_svg(self.canvas.source, name)
+        if self.export_dialog is not None:
+            self.export_dialog.use_machine(name)
+        self.statusBar().showMessage(
+            tr("{name} is saved, and chosen in File > Export.", name=name), 10_000
+        )
 
     def _ask_rename(self, node_id: str) -> None:
         text, ok = QInputDialog.getText(

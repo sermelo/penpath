@@ -272,8 +272,8 @@ tile, writes:
 
 - the **SVG**,
 - **G-code** for a machine profile you choose in the dialog (built-in
-  profiles such as `aquila`, `marlin_pen`, `servo`, or your own, see
-  [Machines](MACHINES.md)),
+  profiles such as `aquila`, `marlin_pen`, `servo`, or
+  [your own machine](#set-up-your-machine)),
 - the **project YAML**, with the `penpath convert --project ...` command
   that reproduces the drawing (Copy button).
 
@@ -290,6 +290,24 @@ printer's screen shows whole, such as `OWL`, with a number if that name is
 taken. The file is read back to check it, other files on the card are left
 alone, and one of the same name is only replaced after asking. Eject the card
 before you take it out.
+
+#### Set up your machine
+
+*File > Set up a machine...*, or **New machine...** in the export dialog, asks a
+few questions about your 3D printer with a pen holder, pen plotter or V-plotter,
+and says how to find each answer. The picture follows what you type: the bed or
+drawing area, the part the pen can reach, and where the pen is.
+
+![Setting up a machine: questions about the pen, and a picture of the bed with the area the pen can reach](images/gui/machine.png)
+
+Leave a field empty when you don't know the answer: penpath uses the value shown
+in grey, and the last page lists those values with what to do before the first
+plot. The machine is saved in a file of its own and chosen for export; it also
+works on the command line with `--profile`. **Change...** beside it asks again
+with your answers filled in.
+
+The drawing that tests a machine and measures the pen's offset is made on the
+command line for now: see [Test the machine](MACHINES.md#test-the-machine).
 
 The GUI doesn't talk to the plotter over the network or USB
 ([#330](https://github.com/sermelo/penpath/issues/330)).
