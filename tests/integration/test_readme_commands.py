@@ -59,11 +59,13 @@ def _documented_commands() -> list[str]:
     return [command for docs in _DOCS.values() for command in _commands_in(docs)]
 
 
-# Only commands that need an external tool, a download or a window are skipped.
+# Only commands that need an external tool, a download, a window or a person to
+# answer are skipped.
 # The keys are normalised shlex output, so prose edits and trailing comments do
 # not create drift. Any other new ``penpath`` command is run and must exit 0.
 _SKIPPED: dict[str, str] = {
     "penpath gui photo.jpg": "opens a window",
+    "penpath machine new": "asks questions; tests/unit/cli/test_machine.py answers them",
     "penpath suggest photo.jpg": "downloads both background-removal models (355 MB)",
     "penpath evaluate photo.jpg photo_plot.svg --json | jq {likeness, masked_likeness}": (
         "jq is an external tool"
@@ -490,4 +492,5 @@ class TestReadmeCommandParsing:
             "penpath gui",  # opens a window
             "penpath suggest",  # uses the cutout models; CLI.md's --no-models example runs
         )
-        assert all(any(word in key for word in words) for key in _SKIPPED)
+        asks = {"penpath machine new"}  # only without answers: with --set it must run
+        assert all(any(word in key for word in words) for key in set(_SKIPPED) - asks)

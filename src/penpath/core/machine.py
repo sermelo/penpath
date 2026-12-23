@@ -15,7 +15,7 @@ GRBL and FluidNC, which count in seconds.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Final, Literal, TypeAlias
 
@@ -509,6 +509,10 @@ _ASKS: Final[tuple[_Ask, ...]] = (
         lambda answers: _MARGINS[str(answers["type"])],
     ),
 )
+_FIRMWARE_ANSWERS: Final = frozenset(
+    ("servo", "servo_up", "servo_down", "up_code", "down_code", "home_code", "pause_code")
+)
+_FACTS: Final = frozenset(("origin", "y_away", "area", "servo", "pen_offset"))
 _KEYS: Final = tuple(dict.fromkeys(ask.question.key for ask in _ASKS))
 
 
@@ -612,6 +616,17 @@ def parse_answer(question: Question, raw: object) -> Answer:
     return _to_text(question, raw)
 
 
+def answer_text(question: Question, value: Answer) -> str:
+    """Write an answer the way a person types it; :func:`parse_answer` reads it back."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, str):
+        return value
+    if isinstance(value, tuple):
+        return ("x" if question.kind == "size" else ",").join(f"{part:.10g}" for part in value)
+    return f"{value:.10g}"
+
+
 def _walk(raw: Mapping[str, object]) -> tuple[list[Question], dict[str, Answer], list[Question]]:
     """Return the questions that apply, their answers and the unanswered ones."""
     asked: list[Question] = []
@@ -663,6 +678,53 @@ def questions(answers: Mapping[str, object] | None = None) -> list[Question]:
     raw = answers or {}
     _check_keys(raw)
     return _walk(raw)[0]
+
+
+def change_answers(
+    answers: Mapping[str, object], changes: Mapping[str, object]
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    """Change some answers, and drop the old ones that no longer hold.
+
+    Another firmware needs other commands and servo positions (an angle on Marlin
+    is a spindle speed on GRBL), so those are dropped unless they are in
+    ``changes``. So are answers to questions that no longer apply.
+
+    Returns
+    -------
+    tuple[dict[str, object], tuple[str, ...]]
+        The new answers, and the questions whose old answer was dropped.
+
+    Raises
+    ------
+    MachineAnswerError
+        A change is wrong or unknown, or it would change ``type``.
+    """
+    merged = dict(answers) | dict(changes)
+    asked = {question.key: question for question in questions({"type": merged.get("type")})}
+    changed = {
+        key
+        for key in ("type", "firmware")
+        if key in answers
+        and key in changes
+        and parse_answer(asked[key], changes[key]) != answers[key]
+    }
+    if "type" in changed:
+        raise MachineAnswerError(
+            "type: can't be changed; make a new machine for another kind", ("type",)
+        )
+    if "firmware" in changed:
+        merged = {k: v for k, v in merged.items() if k in changes or k not in _FIRMWARE_ANSWERS}
+    applies = {question.key for question in questions(merged)}
+    kept = {key: value for key, value in merged.items() if key in applies or key in changes}
+    return kept, tuple(key for key in answers if key not in kept)
+
+
+def to_check(assumed: Iterable[str]) -> tuple[str, ...]:
+    """Return the defaults that describe the machine itself, so may be wrong for it.
+
+    The others are preferences, such as speeds, that work as they are.
+    """
+    return tuple(key for key in assumed if key in _FACTS)
 
 
 # -- answers to profile --------------------------------------------------------------
@@ -996,10 +1058,11 @@ def _check_room(profile: MachineProfile, answers: Answers) -> None:
     if min(xmax - xmin, ymax - ymin) < MIN_AREA_MM:
         raise MachineAnswerError(
             "Nothing is left to draw in: check the size, the margin and the pen's position",
-            tuple(k for k in ("bed", "area", "margin", "pen_offset") if k in answers),
+            tuple(key for key in _SIZE_KEYS if key in answers),
         )
 
 
+_SIZE_KEYS: Final = ("bed", "motor_distance", "motor_height", "area", "margin", "pen_offset")
 _BUILDERS: Final = {"printer": _printer, "plotter": _plotter, "vplotter": _vplotter}
 
 
@@ -1036,7 +1099,10 @@ def build_machine(answers: Mapping[str, object]) -> MachineSetup:
         profile = _BUILDERS[str(used["type"])](used)
     except ValidationError as exc:
         reasons = "; ".join(str(error["msg"]) for error in exc.errors())
-        raise MachineAnswerError(f"These answers don't make a working machine: {reasons}") from exc
+        raise MachineAnswerError(
+            f"These answers don't make a working machine: {reasons}",
+            tuple(key for key in _SIZE_KEYS if key in used),
+        ) from exc
     _check_room(profile, used)
     assumed = tuple(question.key for question in asked if question.key not in given)
     return MachineSetup(profile, used, assumed, _notes(used, assumed, profile))
@@ -1048,7 +1114,10 @@ __all__ = [
     "MachineSetup",
     "Question",
     "QuestionKind",
+    "answer_text",
     "build_machine",
+    "change_answers",
     "parse_answer",
     "questions",
+    "to_check",
 ]

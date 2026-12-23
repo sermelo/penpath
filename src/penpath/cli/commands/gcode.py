@@ -22,6 +22,8 @@ from penpath.core import (
     gcode,
     list_profiles,
 )
+from penpath.core.machine import to_check
+from penpath.core.machine_files import open_machine
 
 console = Console(stderr=True, soft_wrap=True)
 
@@ -103,6 +105,20 @@ def _print_warnings(result: GcodeResult) -> None:
             f"Warning: {subject} {max(overshoot_x, overshoot_y):.3f} mm past the "
             f"{result.profile_name} usable area; fitted with scale {fit_result.scale:.3f} "
             f"and shift ({shift_x:.3f}, {shift_y:.3f}) mm"
+        )
+
+
+def _print_unchecked(profile_name: str) -> None:
+    """Say which facts about the user's own machine are still penpath's defaults."""
+    try:
+        saved = open_machine(profile_name)
+    except ProfileError:
+        return  # not made with `penpath machine`
+    keys = () if saved.by_hand else to_check(saved.assumed)
+    if keys:
+        console.print(
+            f"Note: nobody has given {', '.join(keys)} for {profile_name}, so penpath's default "
+            f'is used. To set it: penpath machine edit "{profile_name}"'
         )
 
 
@@ -307,6 +323,8 @@ def gcode_cmd(  # ruff: ignore[complex-structure]  # existing; split when next c
         raise ProfileValidationError(message) from exc
 
     _print_warnings(result)
+    if profiles_path is None:
+        _print_unchecked(profile_name)
 
     if dry_run:
         click.echo(result.text, nl=False)
