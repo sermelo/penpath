@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -44,6 +45,7 @@ from penpath.core.machine_files import (
     open_machine,
     replace_machine,
 )
+from penpath.core.machine_report import read_report
 from penpath.core.profiles import InvalidProfileError, MachineProfile, ProfileError
 from penpath.gui.language import mark, say, tr
 from penpath.gui.theme import SPACING_LG, SPACING_MD, SPACING_SM
@@ -309,6 +311,7 @@ class MachineDialog(QDialog):
         self.machine_name: str | None = None
         """The machine saved, once it is."""
         self.confirm_hand_edits = self._confirm_hand_edits
+        self.ask_report = self._ask_report
         self.page = 0
         self.rows: dict[str, _Row] = {}
         self._asked: list[Question] = []
@@ -336,6 +339,21 @@ class MachineDialog(QDialog):
         side = QVBoxLayout()
         side.addWidget(self.picture, 1)
         side.addWidget(self.caption)
+        self.report_button = QPushButton(tr("Paste a report..."))
+        self.report_button.setProperty("class", "ghost")
+        self.report_button.setAutoDefault(False)
+        self.report_button.setToolTip(
+            tr("Fill in answers from what the machine says about itself (M115 or $$)")
+        )
+        self.report_button.clicked.connect(self.paste_report)
+        self.found = QLabel()
+        self.found.setProperty("class", "muted")
+        self.found.setTextFormat(Qt.TextFormat.PlainText)
+        self.found.setWordWrap(True)
+        self.found.hide()
+        head = QHBoxLayout()
+        head.addWidget(self.title, 1)
+        head.addWidget(self.report_button)
         middle = QHBoxLayout()
         middle.setSpacing(SPACING_LG)
         middle.addWidget(self.fields, 3)
@@ -359,8 +377,9 @@ class MachineDialog(QDialog):
         buttons.addWidget(self.next_button)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(self.title)
+        layout.addLayout(head)
         layout.addWidget(self.banner)
+        layout.addWidget(self.found)
         layout.addLayout(middle, 1)
         layout.addLayout(buttons)
         self._show_page()
@@ -406,6 +425,9 @@ class MachineDialog(QDialog):
         title = tr("Check and save") if self.at_end else say(PAGES[self.page][0])
         self.title.setText(title)
         self.back_button.setEnabled(self._step(-1) is not None)
+        self._show_report_button()
+        if self.page:
+            self.found.hide()
         self.next_button.setText(tr("Save") if self.at_end else tr("Next"))
         self._building = False
         self._show_picture()
@@ -518,6 +540,7 @@ class MachineDialog(QDialog):
             return True  # a list left on the default is no answer
         if key == "type" and before not in (None, value):  # another kind of machine: start again
             self.answers = {k: v for k, v in self.answers.items() if k == "name"}
+            self.found.hide()
         self.answers, _ = change_answers(self.answers, {key: value})
         return True
 
@@ -529,6 +552,7 @@ class MachineDialog(QDialog):
             self._show_page()
         else:
             self._show_picture()
+        self._show_report_button()
 
     def _step(self, way: int) -> int | None:
         """Return the next page with something on it, or ``None``."""
@@ -592,6 +616,79 @@ class MachineDialog(QDialog):
             if key in error.keys:
                 row.say_wrong(tr("Check this one."))
         self._say(f"{tr('These answers do not fit together.')} {error}")
+
+    # -- the machine's own report ----------------------------------------------------
+
+    def _show_report_button(self) -> None:
+        """Offer it on the first page, once the kind says what a report can answer."""
+        self.report_button.setVisible(self.page == 0 and "type" in self.answers)
+
+    def paste_report(self) -> None:
+        """Fill in what the machine says about itself, and say what that was."""
+        for row in self.rows.values():
+            self._take(row)
+        text = self.ask_report()
+        if text is None:
+            return
+        try:
+            report = read_report(text)
+        except MachineAnswerError:
+            self.found.hide()
+            self._say(
+                tr(
+                    "There is no machine report in this text. Paste everything the machine "
+                    "answers to M115 or $$."
+                )
+            )
+            return
+        self._say("")
+        found = report.answers(str(self.answers["type"]))
+        self.answers, _ = change_answers(self.answers, found)
+        asked = {question.key: question for question in questions(self.answers)}
+        lines = [tr("From the report:") if found else tr("The report answers no question here.")]
+        lines += [
+            f"  •  {say(asked[key].text)} {value_text(asked[key], value)}"
+            for key, value in found.items()
+        ]
+        lines += [f"  •  {note_text(note)}" for note in report.notes]
+        self.found.setText("\n".join(lines))
+        self.found.show()
+        self._show_page()
+
+    def _ask_report(self) -> str | None:
+        """Ask for the text; ``None`` when cancelled."""
+        box = QDialog(self)
+        box.setWindowTitle(tr("Paste a report"))
+        box.resize(520, 380)
+        hint = QLabel(
+            tr(
+                "With the program you use to talk to the machine, send M115 (Marlin, Klipper) or "
+                "$$ (GRBL, FluidNC). Paste everything it answers here."
+            )
+        )
+        hint.setWordWrap(True)
+        field = QPlainTextEdit()
+        field.setAccessibleName(tr("Paste a report"))
+        field.setTabChangesFocus(True)
+        cancel = QPushButton(tr("Cancel"))
+        cancel.setProperty("class", "ghost")
+        cancel.clicked.connect(box.reject)
+        use = QPushButton(tr("Fill in"))
+        use.setProperty("class", "primary")
+        use.setDefault(True)
+        use.clicked.connect(box.accept)
+        buttons = QHBoxLayout()
+        buttons.addWidget(cancel)
+        buttons.addStretch(1)
+        buttons.addWidget(use)
+        layout = QVBoxLayout(box)
+        layout.addWidget(hint)
+        layout.addWidget(field, 1)
+        layout.addLayout(buttons)
+        answer = box.exec()
+        text = field.toPlainText()
+        box.deleteLater()
+        return text if answer == QDialog.DialogCode.Accepted else None
 
     # -- saving --------------------------------------------------------------------
 

@@ -38,6 +38,21 @@ plot. Not sure about the pen's offset from the nozzle? Press Enter: the
 penpath machine edit my_printer --set margin=15
 ```
 
+The machine may answer some questions itself. With the program you use to talk
+to it, send `M115` (Marlin, Klipper) or `$$` (GRBL, FluidNC). Then paste what it
+answers (in the app: **Paste a report...** on the first page), or give a text
+file with it instead of `-`:
+
+```sh
+penpath machine new --report -
+```
+
+| Firmware | What the report settles |
+|----------|-------------------------|
+| Marlin | the firmware; the bed size, if its build reports it |
+| Klipper | the firmware |
+| GRBL, FluidNC | whether it homes; the size, if soft limits (`$20`) are on. Include the line the machine sends when it starts, which says which of the two it is |
+
 Each machine is one file, `machines/my_printer.yaml` in the same folder as
 `profiles.yaml` (see below). It holds your answers and the profile made from
 them. You can change the profile by hand; `machine edit` then asks before it

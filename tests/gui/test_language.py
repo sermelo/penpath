@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from penpath.core import machine
+from penpath.core import machine, machine_report
 from penpath.core.drawing.registry import get_pfm, get_pfm_description, list_pfms
 from penpath.core.suggest import RULES, PhotoFacts, advise
 from penpath.gui import language
@@ -106,10 +106,12 @@ def machine_texts() -> set[str]:
             ask.question.help,
             *(label for _, label in ask.question.choices),
         }
-    for node in ast.walk(ast.parse(Path(machine.__file__).read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Note":
-            assert isinstance(node.args[0], ast.Constant), f"machine.py:{node.lineno}: write it out"
-            texts.add(str(node.args[0].value))
+    for module in (machine, machine_report):
+        for node in ast.walk(ast.parse(Path(module.__file__).read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Note":
+                where = f"{module.__name__}:{node.lineno}"
+                assert isinstance(node.args[0], ast.Constant), f"{where}: write it out"
+                texts.add(str(node.args[0].value))
     return texts - {""}
 
 
