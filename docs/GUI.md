@@ -63,6 +63,9 @@ penpath gui
 | macOS | Install Python from python.org. Apple silicon and Intel Macs both work, with `ml` too. |
 | Windows | Install Python from python.org, then `py -m pip install "penpath[gui,ml]"`. |
 
+To try changes that aren't released yet, see
+[Install the latest version from the repository](../README.md#install-the-latest-version-from-the-repository).
+
 You can also open something straight away:
 
 ```bash
