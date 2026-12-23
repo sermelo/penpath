@@ -5,9 +5,17 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 
 import click
 
+from penpath.core.calibration import (
+    MachineTest,
+    drawing_test,
+    lifted_test,
+    measured_offset,
+    read_cross,
+)
 from penpath.core.machine import (
     MachineAnswerError,
     MachineSetup,
@@ -19,12 +27,19 @@ from penpath.core.machine import (
     questions,
 )
 from penpath.core.machine_files import (
+    SavedMachine,
     check_new_name,
     create_machine,
     open_machine,
     replace_machine,
 )
-from penpath.core.profiles import ProfileError
+from penpath.core.output.gcode import GcodeError
+from penpath.core.profiles import (
+    MachineProfile,
+    ProfileError,
+    UnknownProfileError,
+    load_profile,
+)
 
 _FORMATS = {
     "text": "text",
@@ -167,9 +182,24 @@ def _report(setup: MachineSetup, path: object) -> None:
         click.echo("\nBefore the first plot:")
         for note in setup.notes:
             click.echo(f"  - {note}")
-    quoted = f'"{name}"' if " " in name else name
-    click.echo(f"\nUse it:    penpath gcode drawing.svg --profile {quoted}")
+    quoted = _quoted(name)
+    click.echo(f"\nTry it:    penpath machine test {quoted} --lifted")
+    click.echo(f"Use it:    penpath gcode drawing.svg --profile {quoted}")
     click.echo(f"Change it: penpath machine edit {quoted}")
+
+
+def _quoted(text: str) -> str:
+    return f'"{text}"' if " " in text else text
+
+
+def _keep_hand_edits(saved: SavedMachine, force: bool) -> None:
+    """Stop, or ask, before new answers undo what somebody changed by hand."""
+    if not saved.by_hand or force:
+        return
+    warning = f"{saved.path} was changed by hand, and this would undo those changes."
+    if not _can_ask():
+        raise click.ClickException(f"{warning} Add --force to go on.")
+    click.confirm(f"{warning} Go on?", abort=True)
 
 
 def _answered(setup: MachineSetup) -> dict[str, object]:
@@ -239,11 +269,7 @@ def machine_edit(name: str, given: dict[str, object], force: bool) -> None:
         saved = open_machine(name)
         if "name" in given:
             raise click.UsageError("A machine can't be renamed here; make a new one.")
-        if saved.by_hand and not force:
-            warning = f"{saved.path} was changed by hand, and this would undo those changes."
-            if not _can_ask():
-                raise click.ClickException(f"{warning} Add --force to go on.")
-            click.confirm(f"{warning} Go on?", abort=True)
+        _keep_hand_edits(saved, force)
         answers, dropped = change_answers(saved.answers, given)
         if dropped:
             click.echo(f"No longer valid, so dropped: {', '.join(dropped)}")
@@ -262,6 +288,184 @@ def machine_edit(name: str, given: dict[str, object], force: bool) -> None:
     except ProfileError as exc:
         raise click.ClickException(str(exc)) from exc
     _report(setup, path)
+
+
+def _pair_option(
+    _ctx: click.Context, param: click.Parameter, value: str | None
+) -> tuple[float, float] | None:
+    """Read ``--size WxH`` or ``--nozzle X,Y`` as the questions read them."""
+    if value is None:
+        return None
+    question = Question(param.name or "", "", "size" if param.name == "size" else "point")
+    try:
+        pair = parse_answer(question, value)
+    except MachineAnswerError as exc:
+        raise click.BadParameter(str(exc), param=param) from exc
+    assert isinstance(pair, tuple)
+    return pair
+
+
+def _saved(name: str) -> SavedMachine | None:
+    """Return a machine's answers, or ``None`` for a profile that has none."""
+    try:
+        return open_machine(name)
+    except UnknownProfileError:
+        return None
+
+
+def _has_nozzle(profile: MachineProfile, saved: SavedMachine | None) -> bool:
+    """Whether the pen hangs beside a printer's nozzle, so that its offset can be measured."""
+    if saved is not None:
+        return saved.answers.get("type") == "printer"
+    return not profile.pen.uses_commands
+
+
+@machine_group.command(name="test")
+@click.argument("name")
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="G-code file to write (default: NAME_test.gcode, or NAME_lifted.gcode).",
+)
+@click.option(
+    "--size",
+    metavar="WIDTHxHEIGHT",
+    callback=_pair_option,
+    help="Size of the test drawing in mm (default: 100x100, or what fits).",
+)
+@click.option(
+    "--lifted",
+    is_flag=True,
+    help="Only move round the drawing area, with the pen up. Do this first.",
+)
+def machine_test(
+    name: str, output: Path | None, size: tuple[float, float] | None, lifted: bool
+) -> None:
+    """Write a test drawing for machine NAME (any profile except a laser).
+
+    First without drawing, to see that nothing is in the way:
+
+        penpath machine test my_printer --lifted
+
+    Then the drawing: a frame, a square with its diagonals, a cross and an
+    arrow with "UP".
+
+        penpath machine test my_printer
+    """
+    if lifted and size is not None:
+        raise click.UsageError("--lifted goes round the whole drawing area; leave out --size.")
+    try:
+        profile = load_profile(name)
+        test = lifted_test(profile) if lifted else drawing_test(profile, size)
+        saved = _saved(name)
+    except UnknownProfileError as exc:
+        raise click.UsageError(str(exc)) from exc
+    except (ProfileError, GcodeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    path = output or Path(f"{name}_{'lifted' if lifted else 'test'}.gcode")
+    try:
+        path.write_text(test.text, encoding="utf-8", newline="\n")
+    except OSError as exc:
+        raise click.ClickException(f"Cannot write {path}: {exc.strerror or exc}") from exc
+    _explain_test(test, path, name, measures=_has_nozzle(profile, saved))
+
+
+def _explain_test(test: MachineTest, path: Path, name: str, *, measures: bool) -> None:
+    """Say what the machine will do and what to look at."""
+    (x_lo, y_lo), (x_hi, y_hi) = test.area_mm
+    where = f"X {x_lo:.0f} to {x_hi:.0f}, Y {y_lo:.0f} to {y_hi:.0f} mm"
+    click.echo(f"Saved the test to {path}")
+    if test.square_mm is None:
+        click.echo(
+            f"\nThe pen stays up and goes once round the drawing area: {where}.\n"
+            "Run it without a pen and be ready to stop the machine.\n"
+            "  - The head must not touch the machine's ends, clips or cables.\n"
+            f"\nThen draw: penpath machine test {_quoted(name)}"
+        )
+        return
+    side = test.square_mm
+    click.echo(
+        f"\nIt draws in {where}.\n"
+        "Lay paper there, larger than the drawing. On the paper:\n"
+        '  - "UP" reads normally. If not, an axis runs the other way than the profile says.\n'
+        f"  - The square measures {side:.1f} mm on every side and {side * 2**0.5:.1f} mm along "
+        "both diagonals.\n"
+        "  - Lines start and end cleanly, with nothing drawn between them."
+    )
+    if measures:
+        click.echo(
+            "\nTo measure where the pen is: take the pen out, home the printer, move the nozzle "
+            "over the\nmiddle of the cross and read X and Y on its screen. Then:\n"
+            f"  penpath machine offset {_quoted(name)} {_quoted(str(path))} --nozzle X,Y"
+        )
+
+
+@machine_group.command(name="offset")
+@click.argument("name")
+@click.argument("test_gcode", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    "--nozzle",
+    metavar="X,Y",
+    callback=_pair_option,
+    help="Where the nozzle is when it stands over the middle of the drawn cross.",
+)
+@click.option("--force", is_flag=True, help="Replace changes made to the file by hand.")
+def machine_offset(
+    name: str, test_gcode: Path, nozzle: tuple[float, float] | None, force: bool
+) -> None:
+    """Save where the pen is, seen from the nozzle of printer NAME.
+
+    TEST_GCODE is the file from 'penpath machine test' that you plotted. Take
+    the pen out, home the printer, move the nozzle over the middle of the cross
+    and read X and Y on the printer's screen:
+
+        penpath machine offset my_printer my_printer_test.gcode --nozzle 57.4,86.5
+    """
+    try:
+        saved, profile = _saved(name), load_profile(name)
+        if not _has_nozzle(profile, saved):
+            raise click.UsageError(f"{name} is not a 3D printer: its pen has no offset to measure.")
+        cross = read_cross(test_gcode.read_text(encoding="utf-8", errors="replace"))
+        if cross is None:
+            raise click.ClickException(
+                f"{test_gcode} has no test cross. Use the file from: "
+                f"penpath machine test {_quoted(name)}"
+            )
+        if cross[0] != name:
+            raise click.ClickException(f"{test_gcode} is the test of {cross[0]!r}, not {name!r}.")
+        if nozzle is None:
+            if not _can_ask():
+                raise click.UsageError("Say where the nozzle is: add --nozzle X,Y.")
+            click.echo(
+                "With the pen out, home the printer and move the nozzle over the middle of the "
+                "drawn cross."
+            )
+            asked = Question("nozzle", "What do X and Y show on the printer's screen?", "point")
+            answer = _ask(asked, None)
+            assert isinstance(answer, tuple)
+            nozzle = answer
+        x, y = measured_offset(cross[1], nozzle)
+        click.echo(
+            f"The pen is {abs(x):g} mm to the {'left' if x < 0 else 'right'} of the nozzle and "
+            f"{abs(y):g} mm {'in front of' if y < 0 else 'behind'} it."
+        )
+        if saved is None:
+            click.echo(
+                f"{name} was not made with 'penpath machine new', so write this in its profile, "
+                f"under bed:\n  pen_offset_mm: [{x:g}, {y:g}]"
+            )
+            return
+        _keep_hand_edits(saved, force)
+        answers, _ = change_answers(saved.answers, {"pen_offset": (x, y)})
+        path = replace_machine(saved, build_machine(answers))
+    except MachineAnswerError as exc:
+        raise click.ClickException(
+            f"That offset can't be right, so nothing was saved. {exc}"
+        ) from exc
+    except ProfileError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Saved to {path}")
 
 
 def _as_data(question: Question) -> dict[str, object]:

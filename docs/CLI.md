@@ -1428,6 +1428,8 @@ questions, for a 3D printer with a pen holder, a pen plotter or a V-plotter.
 penpath machine new [--set KEY=VALUE]... [--as NAME]
 penpath machine edit NAME [--set KEY=VALUE]... [--force]
 penpath machine questions [--type TYPE] [--set KEY=VALUE]... [--json]
+penpath machine test NAME [--lifted] [--size WIDTHxHEIGHT] [-o FILE]
+penpath machine offset NAME TEST.gcode [--nozzle X,Y] [--force]
 ```
 
 - **`new`** asks step by step. With every needed answer given as `--set`, it
@@ -1442,6 +1444,17 @@ penpath machine questions [--type TYPE] [--set KEY=VALUE]... [--json]
   their keys, defaults and how to find the answer. Answers decide which
   questions and defaults follow (`type`, `firmware`, `origin`, `homes`, `lift`,
   `motor_distance`), so ask again after giving those.
+- **`test`** writes G-code to check any machine profile except a laser's:
+  `NAME_test.gcode` draws a frame, a square with both diagonals, a cross and an
+  arrow with "UP" in the middle of the drawing area (100 x 100 mm, or what
+  fits). With `--lifted` the head only goes round the whole area with the pen
+  up (`NAME_lifted.gcode`); do that first. It replaces an existing file.
+- **`offset`** measures where a 3D printer's pen is, seen from the nozzle, and
+  saves it as `pen_offset`. Give it the test you plotted and what X and Y the
+  printer shows with the nozzle over the middle of the drawn cross; it asks when
+  you leave out `--nozzle`. For a profile not made with `machine new` it prints
+  the value to write. See
+  [Test the machine](MACHINES.md#test-the-machine).
 
 | Answer | Written as |
 |--------|------------|
@@ -1459,6 +1472,9 @@ each: the `answers`, the `defaults` used for the rest, and the `profile`. While
 penpath machine new --set type=printer --set firmware=marlin --set bed=220x220 --as my_printer
 penpath machine edit my_printer --set pen_offset=-22.7,-28.6
 penpath machine questions --type vplotter --json
+penpath machine test my_printer --lifted
+penpath machine test my_printer --size 120x100 -o test.gcode
+penpath machine offset my_printer test.gcode --nozzle 116.3,64.4
 ```
 
 ---

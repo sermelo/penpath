@@ -443,7 +443,8 @@ _ASKS: Final[tuple[_Ask, ...]] = (
             "Where is the pen, seen from the nozzle?",
             "point",
             help="X to the right and Y to the back, so a pen 20 mm left of the nozzle and 30 mm in "
-            "front of it is -20,-30. Leave it at 0,0 until you measure it.",
+            "front of it is -20,-30. Leave it at 0,0 until you measure it: the drawing from "
+            "'penpath machine test' has a cross for that.",
             unit="mm",
             default=(0.0, 0.0),
         ),
@@ -992,7 +993,7 @@ def _notes(answers: Answers, assumed: tuple[str, ...], profile: MachineProfile) 
         if "pen_offset" in assumed:
             notes.append(
                 "The pen's offset from the nozzle is not measured, so the drawing lands beside "
-                "where you expect and may miss the paper."
+                "where you expect and may miss the paper. Measure it with 'penpath machine test'."
             )
     elif answers["type"] == "vplotter":
         notes.append("Hang the pen on its starting point before switching on: it becomes X0 Y0.")

@@ -67,7 +67,7 @@
 | 26 | vpype pipeline integration | Industry-standard optimization & export | vpype commands (linemerge, linesimplify, reloop, linesort, write) | M | vpype (Python) | **MVP** — use vpype CLI as backend |
 | **Output** ||||||
 | 27 | SVG export (layers per pen) | Standard vector format for plotters | Paper size, DPI, layer naming, inkscape:groupmode, background layer | S | svgwrite / lxml | **MVP** |
-| 28 | GCode export | Direct machine control | Pen up/down commands, feed rates, units, header/footer | M | — | **done** — `penpath gcode --profile` with built-in profiles (`generic`, `marlin_pen`, `servo`, `aquila`, `laser_grbl`, `vplotter`) and user profiles, made by answering questions with `penpath machine new`; see [MACHINES](MACHINES.md) and [LASER](LASER.md) |
+| 28 | GCode export | Direct machine control | Pen up/down commands, feed rates, units, header/footer | M | — | **done** — `penpath gcode --profile` with built-in profiles (`generic`, `marlin_pen`, `servo`, `aquila`, `laser_grbl`, `vplotter`) and user profiles, made by answering questions with `penpath machine new` and checked with `penpath machine test`; see [MACHINES](MACHINES.md) and [LASER](LASER.md) |
 | 58 | Single-stroke text | A caption or a name plotted cleanly with the drawing | Text, Hershey font (19), size (mm), anchor or position, pen; per-line styles in a project file | S | — (fonts bundled) | **done** — `penpath text`, `convert --text`, project `text:` (#307) |
 | 61 | Decorative frames | Finish a drawing like a card or a framed print | Style (9), lines, gap, size, margin, padding, round the picture or the page, pen | S | — | **done** — `convert --frame`, project `frame:` (#319); GUI step #332 |
 | 29 | HPGL / DXF export | Legacy cutter support | — | M | — | **out** |
