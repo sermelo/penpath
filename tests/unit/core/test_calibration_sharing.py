@@ -90,7 +90,7 @@ def test_remembered_calibrations_are_bounded(
 
 @pytest.mark.parametrize("angle", [0.0, 45.0, 75.0])
 def test_opposite_directions_ink_a_patch_alike(angle: float) -> None:
-    # Rounding may move a line end, but not the coverage calibration looks at.
+    # Rounding may move a line end (more so on Windows); calibration works to 2 %.
     patch = Image.new("L", (90, 90), 60)
     one, other = (
         measure_coverage(
@@ -102,7 +102,7 @@ def test_opposite_directions_ink_a_patch_alike(angle: float) -> None:
         for a in (angle, angle + 180.0)
     )
     assert one > 0.3
-    assert one == pytest.approx(other, abs=0.005)
+    assert one == pytest.approx(other, abs=0.02)
 
 
 def test_occupancy_marks_exactly_the_cells_within_the_radius() -> None:

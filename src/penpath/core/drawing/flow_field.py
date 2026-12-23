@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -237,6 +237,12 @@ def orientation_field(
     return OrientationField(angle=final, coherence=coherence, confidence=confidence)
 
 
+def _view(array: NDArray[Any]) -> memoryview[Any]:
+    """Memoryview of an array: single values read from it faster than with numpy."""
+    # The cast is for Python 3.11, whose numpy stubs don't call arrays buffers.
+    return memoryview(cast("Any", array))
+
+
 class _Occupancy:
     """Raster of places closer than a given distance to lines already drawn.
 
@@ -256,7 +262,7 @@ class _Occupancy:
         padded = np.zeros((self.rows + 2 * self._pad, self.cols + 2 * self._pad), dtype=bool)
         self._stride = padded.shape[1]
         self._flat = padded.reshape(-1)
-        self._cells = memoryview(self._flat)  # reads faster than numpy
+        self._cells = _view(self._flat)
         self._discs: dict[int, NDArray[np.int64]] = {}
 
     def _disc(self, radius: int) -> NDArray[np.int64]:
@@ -378,7 +384,7 @@ def trace_streamlines(  # ruff: ignore[complex-structure]  # existing; split whe
     sep = np.where(active, spacing_px, 0.0)
     # Single values are read from memoryviews: same numbers, a fraction of the
     # time of indexing the arrays.
-    cos_at, sin_at, sep_at = memoryview(doubled_c), memoryview(doubled_s), memoryview(sep)
+    cos_at, sin_at, sep_at = _view(doubled_c), _view(doubled_s), _view(sep)
     widest = float(sep.max())
     scale = settings.occupancy_scale
     test_grid = _Occupancy((height, width), scale, settings.test_ratio * widest)
