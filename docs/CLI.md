@@ -722,6 +722,51 @@ penpath cutout face.jpg --point 440,500 --point 160,750      # the astronaut and
 penpath cutout santa.jpg --point 264,245 --part whole        # all of Santa, not just the face
 ```
 
+### `penpath parts` — Suggest the parts of a photo
+
+```
+penpath parts IMAGE [-o FOLDER] [--method objects|colour] [--mask FILE]... [--grid N]
+                    [--force] [--no-download] [--no-auto-orient]
+```
+
+Splits a photo into parts (sky, building, windows, a person, a scarf) to draw
+each its own way with `layers` in a project file. Writes a folder (default
+`<image>_parts`) with:
+
+- `part_01.png`, `part_02.png`...: one mask per part (white = inside). Together
+  they cover the whole photo.
+- `overview.png`: the photo with the parts tinted and numbered.
+- `layers.yaml`: a `layers` section to copy into a project file. The parts are
+  often finer than you want (a sky in two pieces): put their masks in one layer
+  to group them, then give the layer a style, a density or `blank: true`.
+
+| `--method` | Finds | Needs | Per photo (4-core laptop) |
+|------------|-------|-------|---------------------------|
+| `objects` (default) | What belongs together, whatever its colours: people, animals, sky, buildings | `penpath[ml]`, MobileSAM (45 MB, Apache-2.0) | 10 - 30 s |
+| `colour` | Areas of one colour: buildings and landscapes with clear colours; poor on faces and fur | Nothing more | a few seconds |
+
+**Your own regions.** `--mask FILE` puts a region you made on top of the
+suggestions, as it is; repeat it for more (the first wins). It can be a black
+and white picture from any editor, or what `penpath cutout --point X,Y` writes
+for the object you point at.
+
+| Option | Description |
+|--------|-------------|
+| `-o, --output FOLDER` | Folder to write |
+| `--method objects\|colour` | How to find the parts (see above) |
+| `--mask FILE` | A region of your own (repeatable); these get the first numbers |
+| `--grid N` | `objects`: points to look at along the long side, 2 - 32 (default 12). More find smaller parts; the time grows with the square |
+| `--force` | Replace the parts already in the folder |
+| `--no-download` | Fail instead of downloading the model |
+| `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
+
+```bash
+penpath parts olive_tree.jpg                            # olive_tree_parts/
+penpath parts cathedral.jpg --method colour             # no model needed
+penpath cutout face.jpg --point 160,750 -o helmet.png   # your own region...
+penpath parts face.jpg --mask helmet.png                # ...on top of the suggestions
+```
+
 ### `penpath erase` — Remove objects from a photo (optional `ml` extra)
 
 ```
