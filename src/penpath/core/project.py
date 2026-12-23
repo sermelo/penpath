@@ -206,6 +206,12 @@ def _add_yaml_comments(data: dict[str, Any], palette_name: str | None = None) ->
         lines.append("")
         add_section("Pens for parts of the photo by colour", "colour_pens", colour_pens)
 
+    # Region layers (#469)
+    layers = data.get("layers")
+    if layers:
+        lines.append("")
+        add_section("Parts of the photo drawn their own way (first wins)", "layers", layers)
+
     # Palette (a built-in name, or an explicit ordered pen list)
     if palette_name:
         lines.append("")

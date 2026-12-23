@@ -97,6 +97,8 @@ def _apply_palette(project: Project, palette: Palette) -> None:
         raise click.UsageError(
             "--palette cannot be combined with --colour-pen / project colour_pens (one pen only)"
         )
+    if project.layers:
+        raise click.UsageError("--palette cannot be combined with project layers (one pen only)")
     project.pens = list(palette.pens)
     project.pen = None
     project.palette_name = palette.name if palette.name in list_palettes() else None
