@@ -42,6 +42,8 @@ draw patch_hatch_owl "$SRC/owl.jpg" --pfm patch_hatch
 draw tsp_astronaut "$REF/face.jpg" --pfm tsp
 draw triangles_astronaut "$REF/face.jpg" --pfm triangles
 draw squiggle_santa "$REF/santa.jpg" --pfm squiggle
+draw wavefront_santa "$REF/santa.jpg" --pfm wavefront
+draw wavefront_cat_point "$SRC/cat.jpg" --pfm wavefront -s start=point -s centre_x=0.5 -s centre_y=0.6
 draw flow_hatch_astronaut "$REF/face.jpg" --pfm flow_hatch
 draw hatch_cathedral "$SRC/cathedral.jpg" --pfm hatch --paper 297x210
 draw pen_and_ink_owl "$SRC/owl.jpg" --pfm pen_and_ink

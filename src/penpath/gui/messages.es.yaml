@@ -438,6 +438,7 @@
 "Random-angle hatching that builds pen-and-ink tone from dark pixels": "Rayado en ángulos al azar que crea las sombras a partir de los puntos oscuros"
 "Structured grid hatching with a position-dependent angle field": "Rayado en rejilla cuyo ángulo cambia según el lugar"
 "Continuous spiral strokes for single-pass plots with no pen lifts": "Una espiral continua, para trazar de una vez sin levantar el rotulador"
+"Lines that sweep over the page, crowd together in the dark and bend round shapes": "Líneas que recorren la página, se juntan en lo oscuro y rodean las formas"
 "Wavy rows that shade quickly with oscillating strokes": "Filas onduladas que crean sombras deprisa"
 "Weighted Poisson-disk dots that shade by dot size and density": "Puntos que crean las sombras con su tamaño y su densidad"
 "Triangle mesh over weighted dots: small triangles shade dark, large ones light": "Malla de triángulos: los pequeños dan sombra y los grandes, luz"

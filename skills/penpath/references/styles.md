@@ -21,6 +21,7 @@ all with many lifts.
 | `edge_sketch` | Clear edges: a quick notebook sketch | 14 m, 3000, 11 min | | `min_length=4` looser, `busy=0.5` for fur and leaves |
 | `stipple` | Landscapes, soft tones: marks that gather in the dark | 16 m, 10000, 25 min | `fine` | |
 | `squiggle` | Portraits with clear light and dark | 68 m, 140, 23 min | | `line_spacing=1.5` more detail |
+| `wavefront` | Portraits, simple shapes with strong light and dark: lines that sweep from one edge and bend round the subject | 86 m, 360, 29 min | | `start=right`/`top`/`point` when the lines hide a face, `line_spacing=3` more contrast |
 | `spiral_sawtooth` | A face or animal that fills the frame | 68 m, 0, 23 min | | `ring_spacing=4` more detail, `shape=cover` |
 | `tsp` | High contrast: the whole picture as one line | 37 m, 0, 12 min | `fine` | |
 | `triangles` | A light subject on dark, or a cut-out | 100 m, 4200, 42 min | | `point_spacing=1.5` faster |

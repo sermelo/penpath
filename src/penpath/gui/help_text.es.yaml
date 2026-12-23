@@ -1331,6 +1331,44 @@ tsp:
     short: Lleva la línea de vuelta a donde empezó.
     more: Actívalo para un bucle sin fin. Entonces una línea recta larga puede cruzar la imagen.
 
+wavefront:
+  start:
+    label: Dónde empiezan las líneas
+    short: El borde de la página del que salen las líneas, o un punto con anillos alrededor.
+    more: Prueba otro borde si las líneas ocultan una cara. El lado que mira al inicio sale más claro.
+  centre_x:
+    label: Punto de inicio, horizontal
+    short: Dónde empiezan los anillos, de 0 (izquierda) a 1 (derecha). Solo se usa con un punto.
+    more: Ponlo sobre el motivo principal, o fuera de él para líneas más tranquilas ahí.
+  centre_y:
+    label: Punto de inicio, vertical
+    short: Dónde empiezan los anillos, de 0 (arriba) a 1 (abajo). Solo se usa con un punto.
+    more: Ponlo sobre el motivo principal, o fuera de él para líneas más tranquilas ahí.
+  line_spacing:
+    label: Espacio entre líneas en zonas claras
+    short: La distancia entre líneas sobre papel blanco, en milímetros.
+    more: Súbelo para más contraste y un trazado más rápido. Bájalo para más detalle en lo claro.
+  min_spacing:
+    label: Espacio entre líneas en zonas oscuras
+    short: La distancia entre líneas en las zonas negras, en milímetros. Automático sigue el grosor del rotulador.
+    more: Súbelo si las zonas oscuras se llenan de tinta. Bájalo para sombras más oscuras.
+  tone_gamma:
+    label: Tonos medios
+    short: Aclara u oscurece los grises medios.
+    more: Súbelo para caras más claras. Bájalo si las zonas claras pierden detalle.
+  smooth:
+    label: Suavidad
+    short: Desenfoca la foto antes de dibujar, en milímetros.
+    more: Súbelo para líneas más tranquilas. Bájalo para más detalle, con líneas más temblorosas.
+  min_length:
+    label: Línea más corta
+    short: Las líneas más cortas que esto no se dibujan, en milímetros.
+    more: Súbelo para levantar menos el rotulador. Bájalo para conservar los anillos pequeños.
+  skip_white:
+    label: Saltar las zonas blancas
+    short: Levanta el rotulador sobre el papel blanco en vez de dibujar líneas ahí.
+    more: Actívalo con un motivo recortado o varios colores. Añade levantadas del rotulador.
+
 filter:
   bilateral:
     short: Suaviza la textura y el grano, pero mantiene nítidos los bordes.

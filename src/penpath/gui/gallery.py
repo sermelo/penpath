@@ -55,6 +55,7 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     "contour": (mark("Lines and outlines"),),
     "edge_sketch": (mark("Lines and outlines"),),
     "relief": (mark("Lines and outlines"),),
+    "wavefront": (mark("Lines and outlines"),),
     "hatch": (mark("Hatching"),),
     "flow_hatch": (mark("Hatching"),),
     "patch_hatch": (mark("Hatching"),),

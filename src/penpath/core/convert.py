@@ -50,6 +50,7 @@ from penpath.core.drawing.pfm_spiral import SpiralSettings
 from penpath.core.drawing.pfm_squiggle import SquiggleSettings
 from penpath.core.drawing.pfm_triangles import TrianglesSettings
 from penpath.core.drawing.pfm_tsp import TSPSettings
+from penpath.core.drawing.pfm_wavefront import WavefrontSettings, with_start_offset
 from penpath.core.drawing.registry import get_pfm
 from penpath.core.drawing.tone_targets import pfm_tone_targets
 from penpath.core.geometry.pipeline import optimize
@@ -346,6 +347,7 @@ _CALIBRATED_SETTINGS = (
     FlowHatchSettings,
     SquiggleSettings,
     SpiralSettings,
+    WavefrontSettings,
 )
 """Algorithms whose regular structure is thinned by calibration, not by stroke removal."""
 
@@ -949,7 +951,7 @@ def _draw_pen(
     pen_settings = plan.settings
     pfm_kwargs: dict[str, object] = {}
     # Hatch, Patch Hatch, TSP, Triangles, Edge Sketch, Squiggle, Flow Hatch,
-    # Pen-and-ink, Relief, Regions and Contour need the physical scale,
+    # Pen-and-ink, Relief, Regions, Contour and Wavefront need the physical scale,
     # which the serialisable settings do not carry. A palette rotates the angle
     # set per pen so colour layers do not sit exactly on top of one another; a
     # single pen keeps the original angles.
@@ -967,6 +969,7 @@ def _draw_pen(
             ReliefSettings,
             RegionsSettings,
             ContourSettings,
+            WavefrontSettings,
         ),
     ):
         if use_palette and isinstance(pen_settings, HatchSettings):
@@ -986,6 +989,8 @@ def _draw_pen(
                 index * PALETTE_ANGLE_STEP_DEG,
                 0.25 * ((index // 6) % 2) + (index % 6) / 24.0,
             )
+        elif use_palette and isinstance(pen_settings, WavefrontSettings):
+            pen_settings = with_start_offset(pen_settings, index)
         pfm_kwargs = {
             "pixels_per_mm": pixels_per_mm,
             "pen_width_mm": pens[index].width_mm,
@@ -1280,10 +1285,30 @@ def _order_pens_and_merge_key(
     return pens, ordered_lines
 
 
+_FINE_LINE_PFMS = frozenset({"wavefront"})
+"""Styles simplified by 0.05 mm at the drawing's own scale.
+
+:func:`optimize` converts its millimetres with the paper's dpi, while strokes
+are in working-image pixels, so its 0.1 mm is about 0.4 mm on A4. Lines that
+run side by side a pen width apart show that as facets and uneven gaps.
+"""
+
+
 def _optimize_lines(
-    lines_by_pen: list[list[LineString]], paper: Paper, report: Reporter
+    lines_by_pen: list[list[LineString]],
+    paper: Paper,
+    report: Reporter,
+    fine_pixels_per_mm: float | None = None,
 ) -> list[list[LineString]]:
-    """Optimize geometry per pen; never merge or sort across pens."""
+    """Optimize geometry per pen; never merge or sort across pens.
+
+    ``fine_pixels_per_mm`` is the strokes' real scale, for the styles in
+    ``_FINE_LINE_PFMS``; ``None`` keeps the usual tolerances.
+    """
+    simplify_mm, merge_mm = 0.1, 0.5
+    if fine_pixels_per_mm is not None:
+        to_paper_dpi = fine_pixels_per_mm * 25.4 / paper.dpi
+        simplify_mm, merge_mm = 0.05 * to_paper_dpi, 0.5 * to_paper_dpi
     report.start("Optimizing geometry")
     strokes_by_pen = []
     for lines in lines_by_pen:
@@ -1292,9 +1317,9 @@ def _optimize_lines(
             optimize(
                 lines,
                 paper,
-                simplify_tol_mm=0.1,
+                simplify_tol_mm=simplify_mm,
                 merge_angle_deg=5.0,
-                merge_dist_mm=0.5,
+                merge_dist_mm=merge_mm,
             )
         )
     report.finish()
@@ -1544,7 +1569,10 @@ def _draw_project(
         report.message("Warning: No lines generated", style="yellow")
         return _finish_drawing(requested, setup, pens, [[] for _ in pens], report)
 
-    strokes_by_pen = _optimize_lines(lines_by_pen, project.paper, report)
+    fine_scale = None
+    if project.pfm.pfm_type in _FINE_LINE_PFMS:
+        fine_scale = setup.resolution.target_size_px[0] / setup.image_placement.width
+    strokes_by_pen = _optimize_lines(lines_by_pen, project.paper, report, fine_scale)
     return _finish_drawing(requested, setup, pens, strokes_by_pen, report)
 
 

@@ -164,6 +164,7 @@ Choose a style with `--pfm`. Different photos suit different styles:
 | `edge_sketch` | Animals, buildings and objects with clear edges: a quick notebook sketch of short, nearly straight strokes along the edges, light areas left open. Little ink. | ![cat](docs/images/gallery/edge_sketch_cat.png) |
 | `spiral_sawtooth` | A face or animal filling the frame: one continuous spiral, no pen lifts. | ![cat](docs/images/gallery/spiral_sawtooth_cat.png) |
 | `squiggle` | Portraits with clear light and dark: one wavy line per row, fast to plot. | ![Santa](docs/images/gallery/squiggle_santa.png) |
+| `wavefront` | Portraits and simple shapes with strong light and dark: lines that sweep across the page, crowd together in the dark and bend round the subject. Few pen lifts. | ![Santa](docs/images/gallery/wavefront_santa.png) |
 | `tsp` | High-contrast subjects: the whole picture as one single line. | ![astronaut](docs/images/gallery/tsp_astronaut.png) |
 | `triangles` | A light subject on a dark background, or a cut-out: a mesh of triangles, small where it's dark, large where it's light. | ![astronaut](docs/images/gallery/triangles_astronaut.png) |
 | `relief` | Animals and objects with a clear 3D shape: parallel lines raised where the subject is near, like a terrain plot, with few pen lifts. Needs a depth map (`-s depth=auto`, `ml` extra). | ![owl](docs/images/gallery/relief_owl.png) |
