@@ -607,8 +607,8 @@ Processors:
   (see below).
 - `gui` adds PySide6 for `penpath gui`, the desktop app (see the
   [GUI guide](docs/GUI.md)), with the Inter and Hanken Grotesk fonts (SIL OFL).
-- Latest unreleased code:
-  `pip install "penpath @ git+https://github.com/sermelo/penpath.git"`.
+- To try what isn't released yet, see
+  [Install the latest version from the repository](#install-the-latest-version-from-the-repository).
 
 Where penpath keeps its files:
 
@@ -621,7 +621,50 @@ Where penpath keeps its files:
 on every OS when set; `PENPATH_CACHE_DIR` overrides the cache folder alone.
 `penpath config path` prints the config file in use.
 
-From source, for development:
+### Install the latest version from the repository
+
+The `main` branch has the changes made since the last release on PyPI. It
+passes the automatic tests, but it isn't released: commands and settings may
+still change. You need [git](https://git-scm.com/downloads) and Python 3.11 to
+3.13.
+
+```bash
+python3 -m pip uninstall -y penpath
+python3 -m pip install "penpath[gui,ml] @ git+https://github.com/sermelo/penpath.git@main"
+```
+
+On Windows:
+
+```powershell
+py -m pip uninstall -y penpath
+py -m pip install "penpath[gui,ml] @ git+https://github.com/sermelo/penpath.git@main"
+```
+
+Leave out `[gui,ml]` for the command line alone.
+
+**Always uninstall first**, also to update. `main` often has the same version
+number as the last release, and then pip keeps the code you have, even with
+`--upgrade`, without an error. Your settings and downloaded models stay.
+
+- **Update**: run the same two commands again.
+- **See which commit you have**: `python3 -m pip freeze` shows it at the end of
+  the `penpath @ git+https...` line. `penpath --version` only shows the version
+  number.
+- **Install one commit or release**: put it in place of `main`, for example
+  `penpath.git@b04426a` or `penpath.git@v0.4.0`.
+- **Go back to the released version**: uninstall, then
+  `python3 -m pip install "penpath[gui,ml]"`.
+
+From a clone, without the development tools (no need to uninstall first: pip
+always reinstalls from a folder):
+
+```bash
+git clone https://github.com/sermelo/penpath.git
+cd penpath
+python3 -m pip install ".[gui,ml]"    # again after each git pull
+```
+
+### Set up for development
 
 ```bash
 git clone https://github.com/sermelo/penpath.git

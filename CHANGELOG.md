@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Colour drawings in `flow_hatch` are about three times faster (a postcard with the 12 `stabilo_88` pens: 118 s to 38 s; one pen: 22 s to 14 s), with the same lines as before. Pens whose test patches would come out the same share one coverage calibration, pens with a blank picture skip it, and the line tracer does the same sums in about half the time.
+- The README explains how to install, update and pin the unreleased code on `main`, and how to go back to the release (#446). pip keeps the old code when the version number is the same, even with `--upgrade`, so the steps uninstall first.
 - The README presents the AI skill first, then the desktop app, then the command line (#434). The quickstart starts with an AI agent: install the skill by asking for it, or by hand on Linux, macOS and Windows.
 - Faster pull request checks (#430): tests run on every core (`pytest-xdist`, new in the `dev` extra), macOS and ARM run after the merge instead of on the pull request, a new push cancels the outdated run, and documentation-only changes run just the required checks. A failure after the merge opens a "CI fails on main" issue. `docs/TESTING.md` lists what runs when.
 
