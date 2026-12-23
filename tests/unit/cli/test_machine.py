@@ -340,3 +340,101 @@ def test_gcode_says_which_facts_nobody_gave(run: Run, tmp_path: Path) -> None:
     assert "nobody has given pen_offset for mine" in plot()
     _ok(run("edit", "mine", "--set", "pen_offset=0,0"))
     assert "nobody has given" not in plot()
+
+
+# -- test and offset -----------------------------------------------------------------
+
+
+@pytest.fixture
+def tested(run: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A printer called mine and its test drawing, whose cross is at 139, 83."""
+    monkeypatch.chdir(tmp_path)
+    _ok(run("new", *PRINTER, "--as", "mine"))
+    _ok(run("test", "mine"))
+    path = tmp_path / "mine_test.gcode"
+    assert "cross=139.000,83.000 machine=mine\n" in path.read_text(encoding="utf-8")
+    return path
+
+
+def test_test_writes_a_file_and_says_what_to_look_at(run: Run, tested: Path) -> None:
+    shown = _ok(run("test", "mine", "--size", "80x80", "-o", str(tested)))
+    assert "40.0 mm on every side and 56.6 mm" in shown
+    assert "penpath machine offset mine" in shown
+    lifted = _ok(run("test", "mine", "--lifted"))
+    assert "X 10 to 210, Y 10 to 190 mm" in lifted
+    assert (tested.parent / "mine_lifted.gcode").is_file()
+
+
+def test_only_a_printer_is_told_to_measure(run: Run, tested: Path) -> None:
+    create_machine(build_machine(SERVO | {"name": "servo one"}))
+    assert "offset" not in _ok(run("test", "servo one"))
+    result = run("offset", "servo one", str(tested), "--nozzle", "1,1")
+    assert result.exit_code == 2
+    assert "not a 3D printer" in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "code", "message"),
+    [
+        (("nothing",), 2, "nothing"),
+        (("laser_grbl",), 1, "laser"),
+        (("mine", "--size", "500x500"), 1, "doesn't fit"),
+        (("mine", "--size", "big"), 2, "expected"),
+        (("mine", "--size", "50x50", "--lifted"), 2, "leave out --size"),
+        (("mine", "-o", "missing/x.gcode"), 1, "Cannot write"),
+    ],
+)
+def test_test_refuses(
+    run: Run, tested: Path, args: tuple[str, ...], code: int, message: str
+) -> None:
+    result = run("test", *args)
+    assert result.exit_code == code
+    assert message in result.output
+
+
+def test_offset_is_measured_and_saved(run: Run, tested: Path) -> None:
+    shown = _ok(run("offset", "mine", str(tested), "--nozzle", "116.3,54.4"))
+    assert "22.7 mm to the left of the nozzle and 28.6 mm in front of it" in shown
+    assert load_profile("mine").bed.pen_offset_mm == (-22.7, -28.6)
+    assert "pen_offset" not in open_machine("mine").assumed
+    # The file says where the cross was, so measuring again gives the same.
+    _ok(run("offset", "mine", str(tested), "--nozzle", "116.3,54.4"))
+    assert load_profile("mine").bed.pen_offset_mm == (-22.7, -28.6)
+
+
+@pytest.mark.usefixtures("at_terminal")
+def test_offset_asks_where_the_nozzle_is(run: Run, tested: Path) -> None:
+    shown = _ok(run("offset", "mine", str(tested), typed="over there\n116.3,54.4\n"))
+    assert "expected" in shown
+    assert load_profile("mine").bed.pen_offset_mm == (-22.7, -28.6)
+
+
+def test_offset_refuses_what_cannot_be_right(run: Run, tested: Path) -> None:
+    before = load_profile("mine")
+    create_machine(build_machine(open_machine("mine").answers | {"name": "other"}))
+    tested.with_name("plain.gcode").write_text("G0 X1\n", encoding="utf-8")
+    for args, message in (
+        (("mine", str(tested)), "add --nozzle"),
+        (("mine", str(tested), "--nozzle", "-300,54"), "nothing was saved"),
+        (("other", str(tested), "--nozzle", "116,54"), "test of 'mine'"),
+        (("mine", str(tested.with_name("plain.gcode")), "--nozzle", "1,1"), "no test cross"),
+    ):
+        result = run("offset", *args)
+        assert result.exit_code != 0
+        assert message in result.output
+    assert load_profile("mine") == before
+
+
+def test_offset_does_not_undo_hand_edits_silently(run: Run, tested: Path) -> None:
+    path = get_machines_dir() / "mine.yaml"
+    path.write_text(path.read_text(encoding="utf-8") + "# mine\n", encoding="utf-8")
+    result = run("offset", "mine", str(tested), "--nozzle", "116.3,54.4")
+    assert result.exit_code == 1
+    assert "--force" in result.output
+    _ok(run("offset", "mine", str(tested), "--nozzle", "116.3,54.4", "--force"))
+
+
+def test_offset_for_a_profile_without_answers_says_what_to_write(run: Run, tested: Path) -> None:
+    _ok(run("test", "marlin_pen", "-o", str(tested)))
+    shown = _ok(run("offset", "marlin_pen", str(tested), "--nozzle", "139,83"))
+    assert "pen_offset_mm: [0, -10]" in shown

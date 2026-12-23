@@ -28,11 +28,11 @@ penpath machine new
 It asks a few questions, says how to find each answer and writes the profile
 with the right commands for your firmware. At the end it lists the values you
 didn't give, which are penpath's defaults, and what to do before the first
-plot. Not sure about the pen's offset from the nozzle? Press Enter and add it
-when you have measured it:
+plot. Not sure about the pen's offset from the nozzle? Press Enter: the
+[test drawing](#test-the-machine) measures it. To change an answer later:
 
 ```sh
-penpath machine edit my_printer --set pen_offset=-22.7,-28.6
+penpath machine edit my_printer --set margin=15
 ```
 
 Each machine is one file, `machines/my_printer.yaml` in the same folder as
@@ -44,6 +44,45 @@ are in [CLI.md](CLI.md#penpath-machine--set-up-your-own-machine).
 The commands for each firmware come from its source code and documentation;
 they have not been tried on every machine. Go through
 [the checks before the first plot](#5-check-it-before-the-first-plot).
+
+### Test the machine
+
+Two small G-code files check a machine before the first real plot. They work
+with any profile except a laser's, also one written by hand.
+
+```sh
+penpath machine test my_printer --lifted   # writes my_printer_lifted.gcode
+penpath machine test my_printer            # writes my_printer_test.gcode
+```
+
+1. **Lifted.** The head goes once round the drawing area with the pen up. Run
+   it without a pen, ready to stop the machine: nothing may touch the machine's
+   ends, clips or cables.
+2. **Drawing.** Run the second file with a pen and paper. It draws 100 x 100 mm
+   in the middle of the drawing area: a frame, a square with both diagonals, a
+   cross, and an arrow with "UP". On a V-plotter a larger one shows more:
+   `--size 400x300`.
+
+| What you see | What to change |
+|--------------|----------------|
+| "UP" is upside down or mirrored | The corner where X0 Y0 is (`origin`), or which way Y grows (`y_away`) |
+| The square isn't the size penpath says | The firmware's steps per mm; on a V-plotter, first the distance between the motors |
+| The diagonals of the square differ | The axes aren't square to each other; on a V-plotter, the motors' positions |
+| Thin lines between the shapes | The pen doesn't go up enough: `servo_up` or `z_up`, or a longer `pen_wait` |
+| Faint or missing lines | The pen doesn't go down enough: `servo_down`, `z_down` or `pen_press` |
+
+**The pen's offset on a 3D printer.** The first drawing lands beside where it
+should, because the pen isn't where the nozzle is; use a sheet that is large
+enough. Then take the pen out, home the printer, move the nozzle over the middle
+of the cross without touching the paper, and read X and Y on the printer's
+screen:
+
+```sh
+penpath machine offset my_printer my_printer_test.gcode --nozzle 116.3,64.4
+```
+
+penpath works out the offset and saves it. Use the file you plotted: it holds
+where the nozzle was when it drew the cross.
 
 The rest of this page is for writing or changing a profile by hand, and for
 lasers, which the questions don't cover.
@@ -147,7 +186,8 @@ penpath gcode plot.svg --profile my_printer --frame --frame-pause -o plot.gcode
 penpath preview plot.gcode -o plot.png
 ```
 
-The preview shows the bed, the page and the ink as the G-code would draw them.
+[The test drawing](#test-the-machine) checks the machine itself; this checks a
+drawing. The preview shows the bed, the page and the ink as the G-code would draw them.
 `--frame --frame-pause` draws a rectangle round the page first and pauses so
 you can check the paper's position before the drawing starts. Start with one
 pen, a small page and the pen barely touching the paper; then tune `z_down`,
