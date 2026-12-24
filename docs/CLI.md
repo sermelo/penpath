@@ -940,7 +940,9 @@ screenshots; this section lists every menu and button.
   as `penpath parts` does (`objects` or `colour`), in the background and with Stop. Click parts on
   the photo or in the list to select them, then Merge, Split or Rename them and draw
   them in the main style, another style or preset, with fewer lines, or as blank paper.
-  Undo / Redo inside the window. Apply makes one drawing step, with the masks stored in
+  Brush, Rectangle, Object (a click) and Box (MobileSAM finds the outline) mark an area
+  that becomes a new part, joins the selected one or is taken away from it; Suggest parts
+  keeps those. Undo / Redo inside the window. Apply makes one drawing step, with the masks stored in
   the session; the window opens on such a step with its parts. One pen only, as `layers`.
   *Crop / rotate* crops the masks too. When a replay leaves out a crop, masks that no
   longer fit the picture make the step fail with the reason: choose the parts again.

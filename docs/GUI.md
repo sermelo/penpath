@@ -247,6 +247,19 @@ a wall, so that each can have its own style or stay blank paper.
 4. **Apply** makes one step. *Choose parts...* on that step opens the same parts
    again, to change them.
 
+**Make a part yourself, or put a suggested one right**, with the buttons under the
+list:
+
+- *Brush* and *Rectangle* mark an area by hand.
+- *Object* and *Box* find an outline for you: click a thing, or drag a box round it
+  (same model as the suggestions, a few seconds).
+- What you mark becomes a **New part**, joins the selected part (**Add**), or leaves it
+  for the part next to it (**Take away**). After a new part the choice moves to *Add*,
+  so the next stroke goes on with it; press *New part* to start another.
+
+*Suggest parts* keeps the parts you made or corrected in this window, and splits the
+rest of the photo again.
+
 Ctrl+Z and Ctrl+Shift+Z undo and redo inside the window. Parts work with a single
 pen, not with a palette. A crop made afterwards crops the parts too.
 

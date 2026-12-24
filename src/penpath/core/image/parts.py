@@ -177,6 +177,35 @@ def _colour_masks(photo: Image.Image) -> list[NDArray[np.bool_]]:
     ]
 
 
+def _without_slivers(
+    parts: NDArray[np.int32], own: Sequence[NDArray[np.bool_]]
+) -> NDArray[np.int32]:
+    """Give what sticks out as a strip round an ``own`` region to the nearest other part.
+
+    A region rarely has the very outline of the part it replaces, which would
+    leave a thin ring of that part round it. The area under the regions is
+    filled too, so nothing shows at their edge when the parts are enlarged.
+    """
+    from scipy import ndimage
+
+    height, width = parts.shape
+    covered = np.zeros(parts.shape, dtype=bool)
+    for region in own:
+        small = Image.fromarray(region).resize((width, height), Image.Resampling.NEAREST)
+        covered |= np.asarray(small, dtype=bool)
+    keep = ~covered
+    for number in np.unique(parts[covered]):
+        pieces, count = ndimage.label((parts == number) & ~covered)
+        depth = ndimage.distance_transform_edt(np.pad(pieces > 0, 1))[1:-1, 1:-1]
+        for piece in range(1, count + 1):
+            if depth[pieces == piece].max() <= _STRIP * max(parts.shape):
+                keep &= pieces != piece
+    if not keep.any():
+        return parts
+    nearest = ndimage.distance_transform_edt(~keep, return_distances=False, return_indices=True)
+    return np.asarray(parts[tuple(nearest)], dtype=np.int32)
+
+
 def _put_on_top(parts: NDArray[np.int32], own: Sequence[NDArray[np.bool_]]) -> NDArray[np.int32]:
     """Give ``own`` the first numbers, first one on top; renumber what is left of the rest."""
     result = parts + len(own)
@@ -262,7 +291,10 @@ def suggest_parts(
         masks = _colour_masks(work)
     else:
         masks = _without_repeats(_answers(work, grid, download, on_download, on_point))
-    parts = _enlarge(share_out(masks, (work.height, work.width)), photo.size)
+    shared = share_out(masks, (work.height, work.width))
+    if own:
+        shared = _without_slivers(shared, own)
+    parts = _enlarge(shared, photo.size)
     return _put_on_top(parts, own) if own else parts
 
 
