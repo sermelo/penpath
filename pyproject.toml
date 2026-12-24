@@ -286,6 +286,7 @@ also_copy = [
     ".pre-commit-config.yaml",
     "docs",
     "examples",
+    "packaging",
     "scripts",
     "skills",
 ]
