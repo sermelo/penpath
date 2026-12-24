@@ -3,10 +3,11 @@
 Runs the GUI offscreen on the public-domain owl photo (docs/images/sources),
 builds a small session (a flow_hatch step and a group of three spacings), and
 saves PNGs of the main window, a setting's help, a text being placed, a frame,
-the suggestions, the style gallery, the variations dialog, the compare view and the
-export dialog and the machine questions into docs/images/gui/.
+the parts window (on the olive tree photo), the suggestions, the style gallery,
+the variations dialog, the compare view and the export dialog and the machine
+questions into docs/images/gui/.
 
-Needs the ``gui`` and ``vpype`` extras. Run from the repository root::
+Needs the ``gui``, ``ml`` and ``vpype`` extras. Run from the repository root::
 
     QT_QPA_PLATFORM=offscreen python scripts/gui_screenshots.py
 
@@ -25,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OWL = ROOT / "docs" / "images" / "sources" / "owl.jpg"
+OLIVE = ROOT / "docs" / "images" / "sources" / "olive_tree.jpg"
 OUT = ROOT / "docs" / "images" / "gui"
 SIZE = (1440, 900)
 SPACING = "pfm.settings.spacing"
@@ -37,13 +39,14 @@ def main() -> int:
     os.environ["PENPATH_RECOVERY_DIR"] = str(tmp / "recovery")
 
     from PIL import Image
-    from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
+    from PySide6.QtCore import QPointF, QSettings
+    from PySide6.QtWidgets import QApplication, QDialog, QScrollArea, QWidget
 
     from penpath.core.session import Vary, create_session, save_session, with_values
     from penpath.gui.app import application
     from penpath.gui.machine_dialog import MachineDialog
     from penpath.gui.main_window import MainWindow
+    from penpath.gui.parts_dialog import PartsDialog
     from penpath.gui.theme import LIGHT
     from penpath.gui.variations import VariationsDialog
 
@@ -145,6 +148,35 @@ def main() -> int:
     shot(window, "frame")
     window.inspector.discard()
     window.inspector.tabs.setCurrentIndex(0)
+
+    def group_parts(dialog: QDialog) -> bool:
+        assert isinstance(dialog, PartsDialog)
+        dialog.show()
+        dialog.suggest()
+        wait(lambda: dialog.task is not None and not dialog.task.running)
+        settle()
+        for points, name, look in (
+            (((0.03, 0.05), (0.95, 0.1)), "sky", None),
+            (((0.2, 0.4), (0.45, 0.4), (0.7, 0.4)), "tree", "flow_hatch"),
+        ):
+            dialog.select([])
+            for x, y in points:
+                dialog.click(QPointF(x * dialog.image.width, y * dialog.image.height))
+            dialog.merge()
+            dialog.rename(dialog.selected()[0], name)
+            if look is None:
+                dialog.set_blank()
+            else:
+                dialog.set_style(look)
+        shot(dialog, "parts")
+        return False
+
+    parts_window = MainWindow(workers=1)
+    parts_window.open_photo(OLIVE)
+    parts_window.run_dialog = group_parts
+    parts_window.open_parts()
+    parts_window.ask_save = lambda: "discard"
+    parts_window.close()
 
     window.checkout(live.root_id)
     suggestions = window.show_suggestions()

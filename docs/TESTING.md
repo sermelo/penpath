@@ -307,7 +307,7 @@ The script works through the GUI like a person would:
 3. Draw `flow_hatch` in a `spawn` worker, then a two-style variant group.
 4. Open the variations dialog, the suggestions, the style gallery and the compare view.
 5. Export SVG, G-code and the project file.
-6. Open the cut-out and erase editors and a native file dialog.
+6. Open the cut-out and erase editors, the parts window and a native file dialog.
 7. Switch to the dark theme.
 8. Close the session and reopen it from the cache.
 

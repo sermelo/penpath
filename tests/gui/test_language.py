@@ -40,6 +40,7 @@ from penpath.gui.help_text import HELP_FILE, all_help, load_help
 from penpath.gui.machine_dialog import PAGES, MachineDialog
 from penpath.gui.main_window import MainWindow
 from penpath.gui.mask_editor import MaskEditor
+from penpath.gui.parts_dialog import PartsDialog
 from penpath.gui.suggestions import SuggestDialog
 from penpath.gui.variations import VariationsDialog
 
@@ -255,6 +256,7 @@ def test_no_english_left_in_the_windows(
     windows: list[QWidget] = [window, window.node_actions(node.id)]
     windows.append(CropDialog(picture, window))
     windows.extend(MaskEditor(picture, mode, parent=window) for mode in ("cutout", "erase"))
+    windows.append(PartsDialog(picture, "hatch", parent=window))
     batch = BatchExportDialog(window._session(), [node.id], window)
     windows.extend((ExportDialog(window, node.id), batch, CompareView(window)))
     windows.append(StyleGallery(window))
@@ -300,6 +302,7 @@ def test_image_editors_fit_their_texts(qtbot: QtBot, code: str) -> None:
         CropDialog(picture),
         MaskEditor(picture, "cutout"),
         MaskEditor(picture, "erase"),
+        PartsDialog(picture, "hatch"),
     ):
         qtbot.addWidget(dialog)
         dialog.show()

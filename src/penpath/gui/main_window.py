@@ -75,6 +75,7 @@ from penpath.core.session.image_steps import (
     store_rerun,
 )
 from penpath.core.session.jobs import drawing_from_bytes
+from penpath.core.session.parts import check_can_layer, load_groups, store_groups
 from penpath.core.session.recovery import (
     LOCK_FILE,
     crashed,
@@ -113,6 +114,7 @@ from penpath.gui.language import (
 )
 from penpath.gui.machine_dialog import MachineDialog
 from penpath.gui.mask_editor import MaskEditor, Mode
+from penpath.gui.parts_dialog import PartsDialog
 from penpath.gui.recovery import UpgradeReport, version_note
 from penpath.gui.suggestions import (
     SUGGEST_PREFIX,
@@ -1124,8 +1126,49 @@ class MainWindow(QMainWindow):
             return self.start_image_step(params, result=result)
         return self.start_image_step(dialog.params(), result=dialog.preview_result())
 
+    def open_parts(self) -> Node | None:
+        """Open the parts window on the active step; return the drawing step it made.
+
+        Raises
+        ------
+        SessionError
+            If the step has a setting that parts do not work with, such as several pens.
+        """
+        session = self._session()
+        if session.active.project is None or not self.leave_draft():
+            return None
+        node = session.active
+        project = node.draft()
+        check_can_layer(project)
+        image = current_image(node)
+        saved, problem = None, ""
+        try:
+            saved = load_groups(session, node, image.size, rest=tr("the rest"))
+        except ValueError as error:
+            problem = tr("The parts of this step can't be shown: {error}", error=error)
+        dialog = PartsDialog(
+            image,
+            project.pfm.pfm_type,
+            saved=saved,
+            ask_download=self.ask_download,
+            parent=self,
+        )
+        if problem:
+            dialog.status.setText(problem)
+        else:
+            dialog.start()
+        if not self.run_dialog(dialog) or dialog.parts is None:
+            return None
+        made = store_groups(session, self.image_folder(), dialog.parts, dialog.groups)
+        self.history.select_active()
+        self._tree_changed()
+        return made
+
     def _editor_clicked(self, name: str) -> None:
-        self._try(self.open_editor, name)
+        if name == "parts":
+            self._try(self.open_parts)
+        else:
+            self._try(self.open_editor, name)
 
     def _image_step_clicked(self, name: str, kwargs: dict[str, object]) -> None:
         self._try(lambda: self.start_image_step({"step": name, **kwargs}))
