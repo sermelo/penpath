@@ -136,7 +136,7 @@ def paint_marks(
     return canvas
 
 
-class _MarkView(QGraphicsView):
+class MarkView(QGraphicsView):
     """The picture; reports mouse presses and drags in picture pixels; the wheel zooms."""
 
     pressed = Signal(QPointF)
@@ -232,7 +232,7 @@ class MaskEditor(QDialog):
         self._rubber.setZValue(3)
         self._rubber.hide()
         self.scene.setSceneRect(QRectF(0, 0, image.width, image.height))
-        self.view = _MarkView(self.scene)
+        self.view = MarkView(self.scene)
         self.view.pressed.connect(self._pressed)
         self.view.moved.connect(self._moved)
         self.view.released.connect(self._released)
@@ -658,4 +658,4 @@ def _on_checks(image: Image.Image) -> Image.Image:
     return background
 
 
-__all__ = ["TOOLS", "MaskEditor", "paint_marks"]
+__all__ = ["TOOLS", "MarkView", "MaskEditor", "paint_marks"]

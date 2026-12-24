@@ -340,6 +340,32 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
             window.open_editor(mode)
         return ""
 
+    def parts_window(step: Step) -> str:
+        from penpath.gui.parts_dialog import PartsDialog
+
+        found: list[int] = []
+
+        def act(dialog: QDialog) -> bool:
+            assert isinstance(dialog, PartsDialog), type(dialog).__name__
+            dialog.done(0)  # stop a search by the model, if it is downloaded
+            wait(lambda: dialog.task is None or not dialog.task.running, 60, "stopping")
+            dialog.method_box.setCurrentIndex(dialog.method_box.findData("colour"))
+            task = dialog.suggest()
+            assert task is not None
+            wait(lambda: not task.running, 60, "the parts")
+            pump(0.2)
+            assert dialog.groups, dialog.status.text()
+            found.append(len(dialog.groups))
+            dialog.select([0])
+            dialog.set_blank()
+            shot(dialog, "parts_window", step)
+            dialog.reject()
+            return False
+
+        handlers.append(act)
+        window.open_parts()
+        return f"{found[0]} parts"
+
     def native_file_dialog(step: Step) -> str:
         dialog = QFileDialog(window, "Open photo", str(tmp))
         dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
@@ -404,6 +430,7 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
         ("compare view with plot numbers", compare),
         ("export SVG, G-code and project", export),
         ("cut-out and erase editors open", mask_editors),
+        ("parts window finds parts by colour", parts_window),
         ("native file dialog opens and closes", native_file_dialog),
         ("dark theme", dark_theme),
         ("close, then reopen from the cache", close_and_reopen),

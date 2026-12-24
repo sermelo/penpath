@@ -1109,6 +1109,12 @@ def _background_plan(plan: _PFMPlan, project: Project) -> tuple[_PFMPlan, Projec
     return _PFMPlan(draw=draw, settings=settings), background
 
 
+def takes_density(style: str) -> bool:
+    """Whether a style (``hatch``, or a preset ``hatch:fine``) can be drawn with fewer lines."""
+    _draw, settings = get_pfm(style.split(":", 1)[0])
+    return issubclass(settings, _DENSITY_SETTINGS)
+
+
 def _check_density(density: float, plan: _PFMPlan, project: Project, option: str) -> None:
     """Refuse a density below 1 for a style whose spacing ignores the pen width."""
     if density < 1.0 and not isinstance(plan.settings, _DENSITY_SETTINGS):

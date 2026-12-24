@@ -584,7 +584,7 @@ class Inspector(QWidget):
     textsShown()
         The texts to show on the drawing may have changed (:meth:`shown_texts`).
     editorRequested(str)
-        An editor button: ``crop``, ``cutout`` or ``erase`` (the window opens it).
+        An editor button: ``crop``, ``cutout``, ``erase`` or ``parts`` (the window opens it).
     """
 
     draftChanged = Signal(object)  # ruff: ignore[mixed-case-variable-in-class-scope] (Qt signal)
@@ -992,7 +992,29 @@ class Inspector(QWidget):
                     "style", model_specs(model, "pfm.settings", basic=STYLE_BASIC, group=pfm_type)
                 )
             )
-        return _page(card, settings_card)
+        return _page(card, self._parts_card(), settings_card)
+
+    def _parts_card(self) -> QFrame:
+        """Return the card that opens the parts window and says what it did."""
+        card, layout = _section(tr("Parts of the photo"))
+        layers: Any = get_key(self._dump, "layers", []) or []
+        note = QLabel(
+            tr("Drawn their own way: {names}", names=", ".join(layer["name"] for layer in layers))
+            if layers
+            else tr(
+                "Draw the sky, a person or a building each in its own style, or leave it blank."
+            )
+        )
+        note.setProperty("class", "muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.parts_button = QPushButton(tr("Choose parts..."))
+        self.parts_button.setWhatsThis(tr("Split the photo into parts and choose a style for each"))
+        self.parts_button.setToolTip(self.parts_button.whatsThis())
+        self.parts_button.clicked.connect(lambda: self.editorRequested.emit("parts"))
+        layout.addWidget(self.parts_button)
+        self.step_buttons.append(self.parts_button)
+        return card
 
     def field_specs(self) -> dict[str, FieldSpec]:
         """Return the specs of every setting shown, by key.

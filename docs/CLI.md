@@ -899,7 +899,8 @@ screenshots; this section lists every menu and button.
     Upscale 4x, Denoise with a strength; each makes a new step with its picture
     stored in the session, or in an unsaved session's recovery folder until Save
     as), and the image options.
-  - **Style**: the drawing style and a preset, then its settings.
+  - **Style**: the drawing style and a preset, *Choose parts...* (below), then the
+    style's settings.
   - **Pens**: a single pen (colour picker, width, type) or a palette, each pen's
     colour, name and width.
   - **Page**: a paper size, then width, height, margin (one number, or four),
@@ -934,6 +935,15 @@ screenshots; this section lists every menu and button.
   computes the last two in the background (with Cancel) and *Apply* reuses a
   preview that still matches the marks. Marks have their own Undo / Redo
   (Ctrl+Z / Ctrl+Shift+Z) and Clear. Apply makes one step.
+- **Parts of the photo** (Inspector > Style > *Choose parts...*): the
+  [`layers`](#project-file-format-projectyaml) of a project file, without writing it. Suggests the parts
+  as `penpath parts` does (`objects` or `colour`), in the background and with Stop. Click parts on
+  the photo or in the list to select them, then Merge, Split or Rename them and draw
+  them in the main style, another style or preset, with fewer lines, or as blank paper.
+  Undo / Redo inside the window. Apply makes one drawing step, with the masks stored in
+  the session; the window opens on such a step with its parts. One pen only, as `layers`.
+  *Crop / rotate* crops the masks too. When a replay leaves out a crop, masks that no
+  longer fit the picture make the step fail with the reason: choose the parts again.
 - **Image steps run in the background**: the status bar shows what runs, a
   progress bar and Cancel; the window stays usable. A step needing a model that is
   not downloaded yet first says which (name, size, licence) and downloads it with

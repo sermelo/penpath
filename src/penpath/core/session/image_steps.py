@@ -31,11 +31,11 @@ from typing import Any, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from PIL import Image
+from PIL import Image, ImageOps
 
 from penpath.core.image.depth_model import ModelError, ModelFile, model_path
 from penpath.core.image.load import load_image
-from penpath.core.models import ImageRef
+from penpath.core.models import ImageRef, StyleLayer
 from penpath.core.session.store import write_bytes_atomic
 from penpath.core.session.tree import Node, Session, SessionError
 
@@ -115,6 +115,9 @@ def apply_result(session: Session, folder: str | Path, result: ImageResult) -> N
     source = str(project.image.path)
     path = add_asset(folder, result.image)
     fields = {**project.image.model_dump(), "path": path, **result.reset}
+    if result.params.get("step") == "crop_rotate" and project.layers:
+        size = current_image(session.active).size
+        project.layers = _cropped_layers(project.layers, folder, size, result.params)
     project.image = ImageRef.model_validate(fields)
     return session.apply("image", project, {**result.params, "source": source}, label=result.label)
 
@@ -299,6 +302,32 @@ def _crop_rotate(image: Image.Image, params: Mapping[str, object]) -> ImageResul
         out["box"] = [int(v) for v in box]
     label = "crop" if not rotate else ("rotate" if box is None else "crop + rotate")
     return ImageResult(image, out, label)
+
+
+def _cropped_layers(
+    layers: Sequence[StyleLayer],
+    folder: str | Path,
+    size: tuple[int, int],
+    params: Mapping[str, object],
+) -> list[StyleLayer]:
+    """Give the masks of region layers the crop their picture got; drop what is cut away."""
+    from penpath.core.image.cutout import MODELS, load_mask
+
+    cropped = []
+    for layer in layers:
+        masks: list[str] = []
+        for mask in layer.masks:
+            if mask in MODELS:  # found again in the new picture
+                masks.append(mask)
+                continue
+            # Black = inside here: the corners a rotation adds are white, so outside.
+            inverse = Image.fromarray(((1.0 - load_mask(mask, size)) * 255).astype(np.uint8))
+            inside = ImageOps.invert(_crop_rotate(inverse, params).image.convert("L"))
+            if np.asarray(inside).max() >= 128:
+                masks.append(str(add_asset(folder, inside)))
+        if masks:
+            cropped.append(layer.model_copy(update={"masks": masks}))
+    return cropped
 
 
 # -- background removal ---------------------------------------------------------------

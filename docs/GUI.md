@@ -157,7 +157,7 @@ their lines look coarser than the real drawing.
 
 - **Use** adds that drawing as a step. The window stays on the step you opened it
   on, so using another one makes a second branch.
-- Tick several and press **Try in parallel** to compare them (see step 5).
+- Tick several and press **Try in parallel** to compare them (see step 6).
 
 A suggestion sets the style and all the image settings it needs: removing the
 background, noise, dark or flat tones. Filters you had set are replaced; your page,
@@ -176,7 +176,7 @@ meshes, one line). Click a card to see it larger with its description.
 - **Use & edit** opens it in the Inspector as a draft to adjust before you
   apply it.
 - Tick several cards and press **Try in parallel** for one branch per style
-  (see step 5).
+  (see step 6).
 
 ![The style gallery on the owl photo, with flow_hatch selected](images/gui/style_gallery.png)
 
@@ -227,7 +227,30 @@ Edits are a **draft**. After a short pause a low-resolution preview is drawn.
 asks: Apply, Discard or Stay. A value that isn't valid shows why (for example
 *max_spacing must be at least spacing*), and Apply waits until it is fixed.
 
-### 5. Try several versions at once
+### 5. Draw parts of the photo their own way (optional)
+
+*Style > Choose parts...* splits the photo into parts, such as the sky, a tree or
+a wall, so that each can have its own style or stay blank paper.
+
+![The olive tree photo split into parts: the sky is left blank and the tree is drawn in flow_hatch](images/gui/parts.png)
+
+1. penpath suggests the parts. *Objects* finds what belongs together with a small
+   model (45 MB, `ml` extra) in 10 to 30 seconds. *Areas of one colour* is quicker
+   and needs no model; it works well on buildings, and poorly on faces and fur.
+   Choose one and press **Suggest parts** to look again.
+2. Click parts on the photo, or in the list, to select them. A second click on the
+   photo leaves one out again. **Merge** joins the selected ones, **Split** takes
+   them apart. Double-click a name in the list to change it.
+3. Choose how the selected parts are drawn: the main style, blank paper, or any style
+   or preset. *Lines* below 100 % draws fewer lines (hatch, patch hatch and flow
+   hatch).
+4. **Apply** makes one step. *Choose parts...* on that step opens the same parts
+   again, to change them.
+
+Ctrl+Z and Ctrl+Shift+Z undo and redo inside the window. Parts work with a single
+pen, not with a palette. A crop made afterwards crops the parts too.
+
+### 6. Try several versions at once
 
 Press the **Vary...** button next to any setting (or the style type), or
 choose **Try variations...** on a step's right-click menu. Each row is one
@@ -247,7 +270,7 @@ More than 12 variants asks first.
 
 The group appears in the Options dock and in the history with its own colour.
 
-### 6. Compare and choose
+### 7. Compare and choose
 
 *View > Compare* (Ctrl+K), or **Compare group...** on a variant's menu, puts
 the variants side by side. Zoom and scroll are shared by every tile. Once a
@@ -265,7 +288,7 @@ photo (slow, runs in the background). You can sort by any of these numbers.
 - **Resolve group...** keeps the group's pinned steps and deletes the rest,
   after asking.
 
-### 7. Export and plot
+### 8. Export and plot
 
 *File > Export...* (Ctrl+E), or **Export** on a step's menu or a compare
 tile, writes:

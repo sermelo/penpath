@@ -29,9 +29,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import pytest
+import yaml
+from PIL import Image
+from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
+from penpath.core.session import export_project
 from penpath.gui.form import (
     ChoiceEditor,
     FloatsEditor,
@@ -41,6 +46,7 @@ from penpath.gui.form import (
     TextEditor,
 )
 from penpath.gui.main_window import MainWindow
+from penpath.gui.parts_dialog import PartsDialog
 
 REFERENCE = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "reference"
 DRAW_TIMEOUT_MS = 240_000
@@ -400,3 +406,58 @@ def test_gui_and_cli_give_the_same_files(
     _penpath(*args[1:], "-o", str(replay), "--quiet")
     assert_same("SVG from the exported command", gui_svg, replay)
     window.close()
+
+
+def test_parts_draw_as_a_layers_section(window: MainWindow, qtbot: QtBot, tmp_path: Path) -> None:
+    """The parts window draws the same as a ``layers`` section written by hand (#469)."""
+    with Image.open(REFERENCE / "santa.jpg") as photo:
+        width, height = photo.size
+    numbers = np.ones((height, width), dtype=np.int32)
+    numbers[:, width // 3 :] = 2
+    numbers[height // 2 :] = 3
+
+    def choose(dialog: QDialog) -> bool:
+        assert isinstance(dialog, PartsDialog)
+        dialog._suggested(numbers)
+        dialog.select([0])
+        dialog.set_blank()
+        dialog.select([1])
+        dialog.set_style("flow_hatch")
+        dialog.set_density(0.5)
+        return True
+
+    def parts(window: MainWindow, _qtbot: QtBot) -> None:
+        window.run_dialog = choose
+        window.inspector.parts_button.click()
+
+    steps = [SMALL, style("hatch"), setting("seed", 3), apply()]
+    gui = Scenario("parts", "santa.jpg", [*steps, Step("parts", parts)])
+    gui_svg, _gcode, command = run_gui(gui, window, qtbot, tmp_path / "gui")
+    assert window.session is not None
+    seed = window.session.active.draft().layers[1].pfm.settings.seed  # type: ignore[union-attr]
+
+    layers = [
+        {"name": "part 1", "masks": ["1.png"], "blank": True},
+        {
+            "name": "part 2",
+            "masks": ["2.png"],
+            "pfm": {"pfm_type": "flow_hatch", "settings": {"seed": seed}},
+            "density": 0.5,
+        },
+    ]
+    for layer in layers:
+        file = tmp_path / str(layer["masks"][0])  # type: ignore[index]
+        Image.fromarray((numbers == int(file.stem)).astype(np.uint8) * 255).save(file)
+        layer["masks"] = [str(file)]
+    before = window.session.active.parent
+    assert before is not None
+    project = tmp_path / "parts.yaml"
+    export_project(window.session, before, project)  # the drawing without parts
+    text = project.read_text(encoding="utf-8") + "\n" + yaml.safe_dump({"layers": layers})
+    project.write_text(text, encoding="utf-8")
+    cli_svg = tmp_path / "cli.svg"
+    _penpath("convert", "--project", str(project), "-o", str(cli_svg), "--quiet")
+    assert_same("SVG", gui_svg, cli_svg)
+    replay = tmp_path / "replay.svg"
+    _penpath(*split_command(command)[1:], "-o", str(replay), "--quiet")
+    assert_same("SVG from the exported command", gui_svg, replay)

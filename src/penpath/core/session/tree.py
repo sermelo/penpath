@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal, get_args
 
-from penpath.core.models import Project
+from penpath.core.models import PFMSettingsUnion, Project
 
 StepKind = Literal["open", "image", "draw", "finish"]
 """What a step changes: the root photo, the working image, the drawing, or additions to it."""
@@ -56,22 +56,38 @@ def fix_seed(project: Project) -> Project:
     Returns
     -------
     Project
-        ``project`` itself, or a copy with ``pfm.settings.seed`` set.
+        ``project`` itself, or a copy with ``pfm.settings.seed`` set (and the layers' own).
     """
-    data = project.model_dump(mode="json")
-    settings = data.get("pfm", {}).get("settings")
-    if not isinstance(settings, dict) or "seed" not in settings or settings["seed"] is not None:
+    styles = [project.pfm, *(layer.pfm for layer in project.layers if layer.pfm is not None)]
+    if not any(_seed_missing(style) for style in styles):
         return project
-    keyed = json.loads(json.dumps(data))
+    keyed = json.loads(json.dumps(project.model_dump(mode="json")))
     keyed.get("image", {}).pop("path", None)  # same photo and settings, same seed in any session
+    for layer in keyed.get("layers", ()):
+        layer.pop("masks")  # files of this session, too
     digest = hashlib.sha256(json.dumps(keyed, sort_keys=True).encode()).digest()
     seed = int.from_bytes(digest[:8], "big") % SEED_RANGE
     # A copy, not a re-validation: a snapshot whose photo has moved must still work.
     fixed = project.model_copy(deep=True)
-    fixed.pfm = fixed.pfm.model_copy(
-        update={"settings": fixed.pfm.settings.model_copy(update={"seed": seed})}
-    )
+    fixed.pfm = _with_seed(fixed.pfm, seed)
+    for layer in fixed.layers:
+        if layer.pfm is not None:
+            layer.pfm = _with_seed(layer.pfm, seed)
     return fixed
+
+
+def _seed_missing(style: PFMSettingsUnion) -> bool:
+    """Whether a style has a ``seed`` setting that is left at ``None``."""
+    settings = style.settings
+    return "seed" in type(settings).model_fields and getattr(settings, "seed", None) is None
+
+
+def _with_seed(style: PFMSettingsUnion, seed: int) -> PFMSettingsUnion:
+    """Return a style with ``seed`` set, if it was left at ``None``."""
+    if not _seed_missing(style):
+        return style
+    settings = style.settings.model_copy(update={"seed": seed})
+    return style.model_copy(update={"settings": settings})
 
 
 class SessionError(ValueError):

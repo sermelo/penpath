@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
+from PIL import Image
 
 from penpath.core.image.cutout import load_mask
 
@@ -14,6 +15,20 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     from penpath.core.models import StyleLayer
+
+
+def _check_shape(mask: str, size: tuple[int, int], name: str) -> None:
+    """Refuse a mask of other proportions: it belongs to a picture cropped differently."""
+    try:
+        with Image.open(mask) as opened:
+            width, height = opened.size
+    except OSError:
+        return  # load_mask says what is wrong with the file
+    if abs(width * size[1] / height - size[0]) > max(2.0, 0.02 * size[0]):
+        raise ValueError(
+            f"layer '{name}': the mask {mask} is {width}x{height}, which does not fit the "
+            f"{size[0]}x{size[1]} picture: was it made before a crop?"
+        )
 
 
 def layer_areas(
@@ -35,7 +50,7 @@ def layer_areas(
     Raises
     ------
     ValueError
-        If a mask file cannot be read.
+        If a mask file cannot be read, or its shape is not the picture's.
     """
     width, height = size
     rest = np.ones((height, width), dtype=bool)
@@ -43,6 +58,7 @@ def layer_areas(
     for layer in layers:
         covered = np.zeros_like(rest)
         for mask in layer.masks:
+            _check_shape(mask, size, layer.name)
             covered |= load_mask(mask, size) >= 0.5
         areas.append(covered & rest)
         rest &= ~covered
