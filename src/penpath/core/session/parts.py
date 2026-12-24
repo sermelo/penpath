@@ -47,6 +47,9 @@ class PartGroup:
         settings; ``None`` is the project's main style.
     density : float
         Share of the usual lines, in ``[0.2, 1]``.
+    own : bool
+        Made or corrected by hand (:func:`add_region`, :func:`erase_region`),
+        so a new suggestion keeps it (:func:`keep_own`).
     """
 
     name: str
@@ -54,6 +57,7 @@ class PartGroup:
     blank: bool = False
     style: str | PFMSettingsUnion | None = None
     density: float = 1.0
+    own: bool = False
 
     @property
     def plain(self) -> bool:
@@ -95,6 +99,111 @@ def split_groups(
         else:
             result.append(group)
     return result
+
+
+def _tidy(parts: NDArray[np.int32], groups: Sequence[PartGroup]) -> list[PartGroup]:
+    """Drop the numbers no pixel has any more, and groups left with none."""
+    there = frozenset(np.flatnonzero(np.bincount(parts.ravel())).tolist())
+    left = [replace(group, numbers=group.numbers & there) for group in groups]
+    return [group for group in left if group.numbers]
+
+
+def add_region(
+    parts: NDArray[np.int32],
+    groups: Sequence[PartGroup],
+    region: NDArray[np.bool_],
+    into: int | None = None,
+    name: str = "region {number}",
+) -> tuple[NDArray[np.int32], list[PartGroup], int]:
+    """Make ``region`` a part of its own, or add it to a group; others give up those pixels.
+
+    Parameters
+    ----------
+    parts : numpy.ndarray
+        Part numbers; not changed.
+    groups : Sequence[PartGroup]
+        The groups.
+    region : numpy.ndarray
+        Boolean, the shape of ``parts``.
+    into : int | None, optional
+        Position of the group that gets the region; ``None`` makes a new one, on top.
+    name : str, optional
+        Name of a new group; ``{number}`` is its part number.
+
+    Returns
+    -------
+    tuple
+        The new part numbers, the groups (those left empty are gone), and the
+        position of the group that has the region.
+
+    Raises
+    ------
+    ValueError
+        If the region is empty.
+    """
+    if not region.any():
+        raise ValueError("the region is empty")
+    result = parts.copy()
+    if into is None:
+        number = int(parts.max()) + 1
+        made = PartGroup(name.format(number=number), frozenset({number}), own=True)
+        groups, into = [made, *groups], 0
+    else:
+        number = min(groups[into].numbers)
+        groups = [replace(g, own=True) if i == into else g for i, g in enumerate(groups)]
+    result[region & ~np.isin(parts, list(groups[into].numbers))] = number
+    left = _tidy(result, groups)
+    return result, left, next(i for i, group in enumerate(left) if number in group.numbers)
+
+
+def erase_region(
+    parts: NDArray[np.int32],
+    groups: Sequence[PartGroup],
+    region: NDArray[np.bool_],
+    position: int,
+    rest: str = "the rest",
+) -> tuple[NDArray[np.int32], list[PartGroup]]:
+    """Take ``region`` away from the group at ``position``; the nearest other part gets it.
+
+    When there is no other part, it becomes a new one called ``rest``.
+    """
+    from scipy import ndimage  # type: ignore[import-untyped]
+
+    mine = np.isin(parts, list(groups[position].numbers))
+    lost = mine & region
+    result = parts.copy()
+    changed = [replace(g, own=True) if i == position else g for i, g in enumerate(groups)]
+    if mine.all():
+        number = int(parts.max()) + 1
+        result[lost] = number
+        changed.append(PartGroup(rest, frozenset({number})))
+    elif lost.any():
+        # Every few pixels is enough to tell which part is nearest on a large photo.
+        step = max(1, max(parts.shape) // 1000)
+        if mine[::step, ::step].all():
+            step = 1
+        coarse = mine[::step, ::step]
+        nearest = ndimage.distance_transform_edt(
+            coarse, return_distances=False, return_indices=True
+        )
+        neighbours = parts[::step, ::step][tuple(nearest)]
+        rows, columns = np.nonzero(lost)
+        result[rows, columns] = neighbours[rows // step, columns // step]
+    return result, _tidy(result, changed)
+
+
+def keep_own(
+    groups: Sequence[PartGroup], suggested: NDArray[np.int32], name: str
+) -> list[PartGroup]:
+    """Return the groups of a suggestion that was given the masks of the ``own`` ones.
+
+    :func:`~penpath.core.image.parts.suggest_parts` numbers those first, in order.
+    """
+    own = [
+        replace(group, numbers=frozenset({number}))
+        for number, group in enumerate((g for g in groups if g.own), 1)
+    ]
+    return [*own, *groups_of_parts(suggested, name)[len(own) :]]
 
 
 def check_can_layer(project: Project) -> None:
@@ -233,8 +342,11 @@ def load_groups(
 
 __all__ = [
     "PartGroup",
+    "add_region",
     "check_can_layer",
+    "erase_region",
     "groups_of_parts",
+    "keep_own",
     "load_groups",
     "merge_groups",
     "split_groups",

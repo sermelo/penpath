@@ -358,6 +358,11 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
             found.append(len(dialog.groups))
             dialog.select([0])
             dialog.set_blank()
+            width, height = dialog.image.size
+            dialog.set_target("new")
+            dialog.set_tool("rect")
+            dialog.mark_region({"kind": "rect", "box": (width // 4, 0, width // 2, height // 4)})
+            assert dialog.groups[0].own
             shot(dialog, "parts_window", step)
             dialog.reject()
             return False

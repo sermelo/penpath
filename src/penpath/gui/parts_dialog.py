@@ -3,7 +3,9 @@
 The photo is split into parts, by what MobileSAM sees as one thing or by
 colour. A click on the photo selects a part; *Merge* joins the selected parts
 into a group, which can be named and drawn in a style of its own, with fewer
-lines, or left as paper. Apply makes one drawing step
+lines, or left as paper. A brush, a rectangle, or an object found by a click or
+a box makes a part by hand, adds to one or erases from it, so suggestions can be
+put right; a new suggestion keeps the parts made by hand. Apply makes one drawing step
 (:mod:`penpath.core.session.parts`); on a step made here the window opens with
 its groups. Changes have their own undo (Ctrl+Z, Ctrl+Shift+Z).
 """
@@ -14,15 +16,16 @@ from collections.abc import Callable, Sequence
 from colorsys import hsv_to_rgb
 from dataclasses import replace
 from importlib.util import find_spec
-from typing import cast
+from typing import Any, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 from PySide6.QtCore import QItemSelectionModel, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -36,6 +39,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSpinBox,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -47,16 +51,23 @@ from penpath.core.drawing.registry import list_pfms
 from penpath.core.image.depth_model import ModelFile
 from penpath.core.image.parts import Method, suggest_parts
 from penpath.core.models import PFMSettingsUnion
-from penpath.core.session.image_steps import download_models, missing_models
+from penpath.core.session.image_steps import (
+    cutout_mask,
+    cutout_params,
+    download_models,
+    missing_models,
+)
 from penpath.core.session.parts import (
     PartGroup,
-    groups_of_parts,
+    add_region,
+    erase_region,
+    keep_own,
     merge_groups,
     split_groups,
 )
 from penpath.gui.canvas import pil_to_qimage
 from penpath.gui.language import mark, say, tr
-from penpath.gui.mask_editor import MarkView
+from penpath.gui.mask_editor import MarkView, paint_marks
 from penpath.gui.tasks import BackgroundTask, TaskControl
 from penpath.presets.pfms import list_pfm_preset_ids_for_pfm
 
@@ -74,6 +85,28 @@ METHOD_TEXT: dict[Method, tuple[str, str]] = {
 _MAIN, _BLANK, _OWN = "main", "blank", "own"
 _MODELS = {"step": "cutout", "points": [[0, 0]]}
 """Suggesting objects needs the models of a cut-out by points."""
+
+Tool = Literal["select", "brush", "rect", "object", "box"]
+TOOLS: tuple[tuple[Tool, str, str], ...] = (
+    ("select", mark("Select"), mark("Click parts to select them")),
+    ("brush", mark("Brush"), mark("Paint over the photo")),
+    ("rect", mark("Rectangle"), mark("Drag a rectangle")),
+    ("object", mark("Object"), mark("Click an object; a model finds its outline")),
+    ("box", mark("Box"), mark("Drag a box round an object; a model finds its outline")),
+)
+Target = Literal["new", "add", "erase"]
+TARGETS: tuple[tuple[Target, str, str], ...] = (
+    ("new", mark("New part"), mark("What you mark becomes a part of its own")),
+    ("add", mark("Add"), mark("What you mark joins the selected part")),
+    (
+        "erase",
+        mark("Take away"),
+        mark("What you mark leaves the selected part and joins the one next to it"),
+    ),
+)
+_MARKING = QColor(255, 40, 40, 140)
+_UNDO_BYTES = 500_000_000
+"""Undo keeps at most this much of part numbers (a 12-megapixel photo: 10 corrections)."""
 
 State = tuple[NDArray[np.int32] | None, tuple[PartGroup, ...]]
 
@@ -147,7 +180,13 @@ class PartsDialog(QDialog):
             self.scene.addItem(item)
         self.scene.setSceneRect(QRectF(0, 0, image.width, image.height))
         self.view = MarkView(self.scene)
-        self.view.pressed.connect(self.click)
+        self.view.pressed.connect(self._pressed)
+        self.view.moved.connect(self._moved)
+        self.view.released.connect(self._released)
+        self._drag: list[tuple[int, int]] = []
+        """The brush stroke, or the corner a rectangle or box started at, while dragging."""
+        self._marking = self.scene.addPath(QPainterPath())
+        self._marking.setZValue(1)
 
         panel = QWidget()
         panel.setMinimumWidth(340)
@@ -178,6 +217,7 @@ class PartsDialog(QDialog):
         self.list.itemDoubleClicked.connect(lambda item, _column: self.list.editItem(item, 0))
         self.list.itemChanged.connect(self._renamed)
         side.addWidget(self.list, 1)
+        side.addLayout(self._tool_rows())
         side.addLayout(self._group_buttons())
         side.addLayout(self._treatment())
 
@@ -216,6 +256,41 @@ class PartsDialog(QDialog):
         row.addWidget(self.method_box, 1)
         row.addWidget(self.suggest_button)
         return row
+
+    def _tool_rows(self) -> QGridLayout:
+        grid = QGridLayout()
+        self.tool_buttons = self._choices(TOOLS)
+        self.tool_buttons.buttonClicked.connect(lambda _button: self._tool_chosen())
+        self.target_buttons = self._choices(TARGETS)
+        self.target_buttons.buttonClicked.connect(lambda _button: self._show_choice())
+        self.brush_box = QSpinBox()
+        self.brush_box.setRange(2, 1000)
+        self.brush_box.setValue(max(8, round(max(self.image.size) * 0.03)))
+        self.brush_box.setSuffix(" px")
+        self.brush_box.setToolTip(tr("Width of the brush"))
+        tools, targets = QHBoxLayout(), QHBoxLayout()
+        for row, group in ((tools, self.tool_buttons), (targets, self.target_buttons)):
+            for button in group.buttons():
+                row.addWidget(button)
+        targets.addWidget(self.brush_box)
+        tools.addStretch(1)
+        targets.addStretch(1)
+        grid.addLayout(tools, 0, 0)
+        grid.addLayout(targets, 1, 0)
+        return grid
+
+    def _choices(self, choices: Sequence[tuple[str, str, str]]) -> QButtonGroup:
+        """Buttons of which one is pressed; each has its ``name`` as a property."""
+        group = QButtonGroup(self)
+        for name, text, tip in choices:
+            button = QToolButton()
+            button.setText(say(text))
+            button.setToolTip(say(tip))
+            button.setCheckable(True)
+            button.setProperty("name", name)
+            button.setChecked(not group.buttons())
+            group.addButton(button)
+        return group
 
     def _group_buttons(self) -> QGridLayout:
         self.merge_button = QPushButton(tr("Merge"))
@@ -297,13 +372,167 @@ class PartsDialog(QDialog):
         found = next(i for i, group in enumerate(self.groups) if number in group.numbers)
         self.select(sorted({found} ^ set(self.selected())))
 
+    # -- marking by hand ---------------------------------------------------------------
+
+    @property
+    def tool(self) -> Tool:
+        """What a click or drag on the photo does."""
+        return cast("Tool", self._checked(self.tool_buttons))
+
+    def set_tool(self, tool: Tool) -> None:
+        """Choose what a click or drag on the photo does."""
+        self._check(self.tool_buttons, tool)
+        self._tool_chosen()
+
+    @property
+    def target(self) -> Target:
+        """What becomes of the area marked."""
+        return cast("Target", self._checked(self.target_buttons))
+
+    def set_target(self, target: Target) -> None:
+        """Choose what becomes of the area marked."""
+        self._check(self.target_buttons, target)
+        self._show_choice()
+
+    @staticmethod
+    def _checked(group: QButtonGroup) -> str:
+        return next(str(b.property("name")) for b in group.buttons() if b.isChecked())
+
+    @staticmethod
+    def _check(group: QButtonGroup, name: str) -> None:
+        next(b for b in group.buttons() if b.property("name") == name).setChecked(True)
+
+    def _tool_chosen(self) -> None:
+        selecting = self.tool == "select"
+        self.view.setCursor(Qt.CursorShape.ArrowCursor if selecting else Qt.CursorShape.CrossCursor)
+        self._show_choice()
+
+    def _can_mark(self) -> bool:
+        """Whether there is one part to add to or erase from, when that is asked."""
+        return self.target == "new" or len(self.selected()) == 1
+
+    def _pressed(self, point: QPointF) -> None:
+        if self.tool == "select":
+            self.click(point)
+        elif not self._busy() and self._can_mark():
+            spot = self._inside(point)
+            if self.tool == "object":
+                self.find_object(points=[spot])
+            else:
+                self._drag = [spot]
+                self._draw_marking(spot)
+
+    def _moved(self, point: QPointF) -> None:
+        if self._drag:
+            spot = self._inside(point)
+            if self.tool == "brush":
+                self._drag.append(spot)
+            self._draw_marking(spot)
+
+    def _released(self, point: QPointF) -> None:
+        if not self._drag:
+            return
+        drag, self._drag = self._drag, []
+        self._marking.setPath(QPainterPath())
+        if self.tool == "brush":
+            self.mark_region({"kind": "brush", "size": self.brush_box.value(), "points": drag})
+            return
+        (x0, y0), (x1, y1) = drag[0], self._inside(point)
+        box = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+        if box[2] - box[0] < 2 or box[3] - box[1] < 2:
+            return
+        if self.tool == "rect":
+            self.mark_region({"kind": "rect", "box": box})
+        elif self.tool == "box":
+            self.find_object(box=box)
+
+    def _inside(self, point: QPointF) -> tuple[int, int]:
+        return (
+            min(max(round(point.x()), 0), self.image.width - 1),
+            min(max(round(point.y()), 0), self.image.height - 1),
+        )
+
+    def _draw_marking(self, spot: tuple[int, int]) -> None:
+        """Show the stroke or frame being dragged."""
+        path = QPainterPath(QPointF(*self._drag[0]))
+        if self.tool == "brush":
+            path.lineTo(self._drag[0][0] + 0.1, self._drag[0][1])  # a dot for a click
+            for x, y in self._drag[1:]:
+                path.lineTo(x, y)
+            width, cap = self.brush_box.value(), Qt.PenCapStyle.RoundCap
+        else:
+            path.addRect(QRectF(QPointF(*self._drag[0]), QPointF(*spot)).normalized())
+            width, cap = max(1, max(self.image.size) // 300), Qt.PenCapStyle.SquareCap
+        pen = QPen(_MARKING, width, Qt.PenStyle.SolidLine, cap, Qt.PenJoinStyle.RoundJoin)
+        self._marking.setPen(pen)
+        self._marking.setPath(path)
+
+    def mark_region(self, drawn: dict[str, Any]) -> None:
+        """Use a brush stroke or rectangle (:func:`~penpath.gui.mask_editor.paint_marks`)."""
+        self.use_region(np.asarray(paint_marks([drawn], self.image.size)) >= 128)
+
+    def use_region(self, region: NDArray[np.bool_]) -> None:
+        """Make an area a new part, add it to the selected part, or take it away from it."""
+        if not region.any() or not self._can_mark():
+            return
+        parts, groups = self.parts, list(self.groups)
+        if parts is None:
+            parts = np.ones((self.image.height, self.image.width), dtype=np.int32)
+            groups = [PartGroup(tr("the rest"), frozenset({1}))]
+        chosen = self.selected()
+        if self.target == "erase":
+            numbers = groups[chosen[0]].numbers
+            parts, groups = erase_region(parts, groups, region, chosen[0], tr("the rest"))
+            select = [i for i, group in enumerate(groups) if group.numbers <= numbers]
+        else:
+            into = chosen[0] if self.target == "add" else None
+            parts, groups, place = add_region(parts, groups, region, into, tr("region {number}"))
+            select = [place]
+        self._remember()
+        self._take((parts, tuple(groups)), select)
+        if self.target == "new":
+            self.set_target("add")  # the next stroke goes on with the same part
+
+    def find_object(
+        self,
+        points: Sequence[tuple[int, int]] = (),
+        box: tuple[int, int, int, int] | None = None,
+    ) -> BackgroundTask | None:
+        """Find the object at a point or in a box in the background, and use its area."""
+        missing = missing_models(_MODELS) if find_spec("onnxruntime") is not None else []
+        if self._refused(missing):
+            return None
+        params = cutout_params(points=points, box=box)
+        image = self.image
+
+        def work(control: TaskControl) -> NDArray[np.bool_]:
+            if missing:
+                download_models(missing, control.download_progress)
+            control.progress(tr("Looking for the object..."))
+            return np.asarray(cutout_mask(image, params, download=False) >= 0.5)
+
+        def use(region: NDArray[np.bool_]) -> None:
+            self.use_region(region)
+            self._ended("" if region.any() else tr("No object found there."))
+
+        return self._run(work, use)
+
     def _change(self, groups: Sequence[PartGroup], select: Sequence[int]) -> None:
         """Take over new groups as one undoable change."""
         if tuple(groups) != self.groups:
-            self._undo.append((self.parts, self.groups))
-            self._redo.clear()
+            self._remember()
             self.groups = tuple(groups)
         self._refresh(select)
+
+    def _remember(self) -> None:
+        """Keep the state for undo, and forget the oldest ones that take too much memory."""
+        self._undo.append((self.parts, self.groups))
+        self._redo.clear()
+        while len(self._undo) > 1:
+            kept = {id(parts): parts.nbytes for parts, _groups in self._undo if parts is not None}
+            if sum(kept.values()) <= _UNDO_BYTES:
+                break
+            del self._undo[0]
 
     def merge(self) -> None:
         """Join the selected groups."""
@@ -374,10 +603,10 @@ class PartsDialog(QDialog):
             target.append((self.parts, self.groups))
             self._take(source.pop())
 
-    def _take(self, state: State) -> None:
+    def _take(self, state: State, select: Sequence[int] = ()) -> None:
         self.parts, self.groups = state
         self._small_parts = None
-        self._refresh()
+        self._refresh(select)
 
     # -- widgets -----------------------------------------------------------------------
 
@@ -473,12 +702,26 @@ class PartsDialog(QDialog):
         self.list.setEnabled(not busy)
         self.method_box.setEnabled(not busy)
         self.suggest_button.setEnabled(not busy)
+        for button in (*self.tool_buttons.buttons(), *self.target_buttons.buttons()):
+            button.setEnabled(not busy)
+        for button in self.target_buttons.buttons():
+            button.setVisible(self.tool != "select")
+        self.brush_box.setVisible(self.tool == "brush")
         self.apply_button.setEnabled(self.ready() and not busy)
         if not busy:
             self.status.setText(self._hint(len(chosen)))
 
     def _hint(self, chosen: int) -> str:
         """Say what to do next."""
+        if self.tool != "select":
+            if not self._can_mark():
+                return tr("Select one part in the list first, to change it.")
+            return {
+                "brush": tr("Paint over the photo."),
+                "rect": tr("Drag a rectangle over the photo."),
+                "object": tr("Click an object on the photo."),
+                "box": tr("Drag a box round an object."),
+            }[self.tool]
         if not self.groups:
             return tr("Press Suggest parts to split the photo.")
         if not chosen:
@@ -530,18 +773,20 @@ class PartsDialog(QDialog):
         self.suggest()
 
     def suggest(self) -> BackgroundTask | None:
-        """Find the parts in the background; they replace the groups (undoable)."""
+        """Find the parts in the background; they replace the suggested ones (undoable)."""
         if self._busy():
             return None
         method = cast("Method", self.method_box.currentData())
         needs = method == "objects" and find_spec("onnxruntime") is not None
         missing = missing_models(_MODELS) if needs else []
-        if missing and (self.ask_download is None or not self.ask_download(missing)):
-            self.status.setText(
-                tr("Finding objects needs a model that is not downloaded; try areas of one colour.")
-            )
+        if self._refused(missing):
             return None
-        image = self.image
+        image, parts, groups = self.image, self.parts, self.groups
+        own = [
+            np.isin(parts, list(group.numbers))
+            for group in groups
+            if group.own and parts is not None
+        ]
 
         def work(control: TaskControl) -> NDArray[np.int32]:
             if missing:
@@ -551,14 +796,30 @@ class PartsDialog(QDialog):
             return suggest_parts(
                 image,
                 method=method,
+                own=own,
                 download=False,
                 on_point=lambda done, total: control.progress(text, done, total),
             )
 
+        return self._run(work, self._suggested)
+
+    def _refused(self, missing: list[ModelFile]) -> bool:
+        """Ask to download missing models; say so when the answer is no."""
+        if not missing or (self.ask_download is not None and self.ask_download(missing)):
+            return False
+        self.status.setText(
+            tr("Finding objects needs a model that is not downloaded; try areas of one colour.")
+        )
+        return True
+
+    def _run(
+        self, work: Callable[[TaskControl], object], done: Callable[[Any], None]
+    ) -> BackgroundTask:
+        """Run the model in the background; ``done`` gets what it found."""
         task = BackgroundTask(work, "parts", self)
         self.task = task
         task.progressed.connect(self._progress)
-        task.finished.connect(self._suggested)
+        task.finished.connect(done)
         task.failed.connect(lambda error: self._ended(tr("No parts found: {error}", error=error)))
         task.cancelled.connect(lambda: self._ended(tr("Stopped.")))
         self.progress.setRange(0, 0)
@@ -574,9 +835,9 @@ class PartsDialog(QDialog):
         self.progress.setValue(done)
 
     def _suggested(self, parts: NDArray[np.int32]) -> None:
-        self._undo.append((self.parts, self.groups))
-        self._redo.clear()
-        self._take((parts, tuple(groups_of_parts(parts, self._part_name()))))
+        self._remember()
+        groups = keep_own(self.groups, parts, self._part_name())
+        self._take((parts, tuple(groups)))
         self._ended("")
 
     def _ended(self, message: str) -> None:

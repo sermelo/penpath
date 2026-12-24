@@ -128,6 +128,14 @@ def test_own_regions_are_kept_exactly_and_come_first(tmp_path: Path) -> None:
     assert np.unique(parts).tolist() == [1, 2, 3, 4]
 
 
+def test_no_ring_is_left_round_an_own_region(tmp_path: Path) -> None:
+    """The region covers the blue area but for a strip of 2 px: that joins the orange one."""
+    own = _area(0, 0, 200, 58)
+    parts = suggest_parts(Image.open(_photo(tmp_path)), method="colour", own=[own])
+    assert set(np.unique(parts)) == {1, 2}
+    assert np.array_equal(parts == 1, own)
+
+
 def test_a_suggestion_hidden_by_an_own_region_leaves_no_gap(tmp_path: Path) -> None:
     own = [_area(0, 50, 200, 100)]
     parts = suggest_parts(Image.open(_photo(tmp_path)), method="colour", own=own)

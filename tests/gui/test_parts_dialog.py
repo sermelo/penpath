@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
@@ -17,7 +17,7 @@ from penpath.core.image.depth_model import ModelFile
 from penpath.core.session import create_session
 from penpath.core.session.tree import SessionError
 from penpath.gui.main_window import MainWindow
-from penpath.gui.parts_dialog import PartsDialog, style_names
+from penpath.gui.parts_dialog import PartsDialog, Tool, style_names
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "reference"
 CIRCLE = FIXTURES / "circle.png"  # generated, 400x400
@@ -202,3 +202,121 @@ def test_several_pens_are_refused_before_the_window_opens(window: MainWindow) ->
     window.run_dialog = lambda dialog: pytest.fail("the window opened")
     with pytest.raises(SessionError, match="several pens"):
         window.open_parts()
+
+
+def _drag(qtbot: QtBot, dialog: PartsDialog, tool: Tool, *spots: tuple[int, int]) -> None:
+    """Press, move and release the mouse over the photo, at photo pixels."""
+    dialog.set_tool(tool)
+    places: list[QPoint] = [dialog.view.mapFromScene(QPointF(*spot)) for spot in spots]
+    mouse = dialog.view.viewport()
+    qtbot.mousePress(mouse, Qt.MouseButton.LeftButton, pos=places[0])
+    for place in places[1:]:
+        qtbot.mouseMove(mouse, place)
+        dialog._moved(dialog.view.mapToScene(place))  # offscreen moves carry no button
+    qtbot.mouseRelease(mouse, Qt.MouseButton.LeftButton, pos=places[-1])
+
+
+@pytest.fixture
+def shown(qtbot: QtBot, dialog: PartsDialog) -> PartsDialog:
+    dialog.show()
+    qtbot.waitExposed(dialog)
+    return dialog
+
+
+def test_rectangle_makes_a_part_and_the_brush_goes_on_with_it(
+    qtbot: QtBot, shown: PartsDialog
+) -> None:
+    _drag(qtbot, shown, "rect", (20, 20), (60, 40))
+    assert shown.parts is not None
+    assert shown.groups[0].name == "region 5" and shown.selected() == [0]
+    area = int((shown.parts == 5).sum())
+    assert abs(area - 800) < 100
+    assert shown.target == "add"
+    shown.brush_box.setValue(10)
+    _drag(qtbot, shown, "brush", (60, 30), (120, 30))
+    assert len(shown.groups) == 5 and shown.parts[30, 110] == 5
+    assert int((shown.parts == 5).sum()) > area
+    shown.undo()
+    assert int((shown.parts == 5).sum()) == area
+    shown.undo()
+    assert len(shown.groups) == 4
+
+
+def test_take_away_needs_one_selected_part(qtbot: QtBot, shown: PartsDialog) -> None:
+    before = shown.parts
+    shown.set_tool("brush")
+    shown.set_target("erase")
+    assert "Select one part" in shown.status.text()
+    _drag(qtbot, shown, "brush", (90, 20), (99, 20))
+    assert shown.parts is before
+    shown.select([0])
+    _drag(qtbot, shown, "brush", (95, 20), (99, 20))
+    assert shown.parts is not None and shown.parts[20, 97] == 2
+    assert shown.selected() == [0] and shown.target == "erase"
+
+
+def test_object_and_box_use_the_model(
+    qtbot: QtBot, shown: PartsDialog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[dict[str, object]] = []
+
+    def find(image: Image.Image, params: dict[str, object], **_options: object) -> np.ndarray:
+        asked.append(params)
+        mask = np.zeros((image.height, image.width))
+        if len(asked) < 3:
+            mask[40:60, 80:120] = 1.0
+        return mask
+
+    monkeypatch.setattr(parts_module, "cutout_mask", find)
+    _drag(qtbot, shown, "object", (100, 50))
+    _wait(qtbot, shown)
+    assert shown.parts is not None and int((shown.parts == 5).sum()) == 800
+    shown.set_target("new")
+    _drag(qtbot, shown, "box", (70, 30), (130, 70))
+    _wait(qtbot, shown)
+    assert asked[0]["points"] and asked[1]["box"]
+    assert shown.groups[0].numbers == {6} and len(shown.groups) == 5  # it took all of part 5
+    _drag(qtbot, shown, "object", (10, 10))
+    _wait(qtbot, shown)
+    assert "No object" in shown.status.text() and len(shown.groups) == 5
+
+
+def test_a_region_without_suggestions(qtbot: QtBot) -> None:
+    dialog = PartsDialog(Image.new("RGB", (40, 20)), "hatch")
+    qtbot.addWidget(dialog)
+    dialog.mark_region({"kind": "rect", "box": (0, 0, 10, 10)})
+    assert [group.name for group in dialog.groups] == ["region 2", "the rest"]
+
+
+def test_suggesting_again_keeps_what_was_made_by_hand(
+    qtbot: QtBot, dialog: PartsDialog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: list[np.ndarray] = []
+
+    def suggest(image: Image.Image, *, own: list[np.ndarray], **_options: object) -> np.ndarray:
+        given.extend(own)
+        return np.where(own[0], 1, 1 + _quarters(image)).astype(np.int32)
+
+    monkeypatch.setattr(parts_module, "suggest_parts", suggest)
+    dialog.mark_region({"kind": "rect", "box": (0, 0, 50, 20)})
+    dialog.rename(0, "hat")
+    dialog.suggest()
+    _wait(qtbot, dialog)
+    assert int(given[0].sum()) == 1000
+    assert [group.name for group in dialog.groups] == [
+        "hat",
+        "part 2",
+        "part 3",
+        "part 4",
+        "part 5",
+    ]
+
+
+def test_undo_forgets_what_takes_too_much_memory(
+    dialog: PartsDialog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(parts_module, "_UNDO_BYTES", 3 * 200 * 100 * 4)
+    for left in range(0, 60, 10):
+        dialog.set_target("new")
+        dialog.mark_region({"kind": "rect", "box": (left, 0, left + 10, 10)})
+    assert len(dialog._undo) == 3

@@ -14,7 +14,10 @@ from penpath.core.session import Session, copy_session, create_session, load_ses
 from penpath.core.session.image_steps import crop_rotate, current_image
 from penpath.core.session.parts import (
     PartGroup,
+    add_region,
+    erase_region,
     groups_of_parts,
+    keep_own,
     load_groups,
     merge_groups,
     split_groups,
@@ -139,3 +142,64 @@ def test_several_pens_are_refused(session: Session, folder: Path) -> None:
     session.apply("finish", project)
     with pytest.raises(SessionError, match="several pens"):
         store_groups(session, folder, PARTS, _groups())
+
+
+def _box(left: int, top: int, right: int, bottom: int) -> np.ndarray:
+    region = np.zeros((60, 80), dtype=bool)
+    region[top:bottom, left:right] = True
+    return region
+
+
+def test_a_region_becomes_a_part_on_top() -> None:
+    region = _box(0, 0, 50, 30)  # all of part 1 and some of part 2
+    parts, groups, place = add_region(PARTS, groups_of_parts(PARTS), region)
+    assert place == 0 and groups[0].own and groups[0].name == "region 5"
+    assert [sorted(group.numbers) for group in groups] == [[5], [2], [3], [4]]
+    assert np.array_equal(parts == 5, region)
+    assert np.array_equal(parts[~region], PARTS[~region])
+
+
+def test_a_region_joins_a_group() -> None:
+    merged = merge_groups(groups_of_parts(PARTS), [0, 1])
+    parts, groups, place = add_region(PARTS, merged, _box(20, 0, 60, 60), into=0)
+    assert place == 0 and groups[0].own and not groups[1].own
+    assert np.array_equal(np.isin(parts, [1, 2]), (PARTS <= 2) | _box(20, 0, 60, 60))
+    assert np.array_equal(parts[:30], PARTS[:30])  # its own parts can still be split
+    parts, groups, place = add_region(PARTS, groups_of_parts(PARTS), _box(0, 0, 80, 30), into=3)
+    assert place == 1 and [sorted(g.numbers) for g in groups] == [[3], [4]]
+
+
+def test_an_empty_region_is_refused() -> None:
+    with pytest.raises(ValueError, match="empty"):
+        add_region(PARTS, groups_of_parts(PARTS), _box(0, 0, 0, 0))
+
+
+def test_what_is_erased_goes_to_the_nearest_part() -> None:
+    parts, groups = erase_region(PARTS, groups_of_parts(PARTS), _box(30, 0, 60, 25), 0)
+    assert np.array_equal(parts == 1, (PARTS == 1) & ~_box(30, 0, 60, 25))
+    assert parts[5, 35] == 2 and parts[24, 31] == 3
+    assert [group.own for group in groups] == [True, False, False, False]
+    _parts, groups = erase_region(PARTS, groups_of_parts(PARTS), _box(0, 0, 80, 60), 0)
+    assert [group.name for group in groups] == ["part 2", "part 3", "part 4"]
+
+
+def test_erasing_from_the_only_part_leaves_a_rest() -> None:
+    whole = np.ones((60, 80), dtype=np.int32)
+    parts, groups = erase_region(whole, groups_of_parts(whole), _box(0, 0, 10, 10), 0)
+    assert [group.name for group in groups] == ["part 1", "the rest"]
+    assert np.array_equal(parts == 2, _box(0, 0, 10, 10))
+
+
+def test_a_new_suggestion_keeps_own_groups() -> None:
+    old = [
+        PartGroup("a", frozenset({1})),
+        PartGroup("hat", frozenset({2, 7}), blank=True, own=True),
+    ]
+    groups = keep_own(old, PARTS, "part {number}")
+    assert [(g.name, sorted(g.numbers)) for g in groups] == [
+        ("hat", [1]),
+        ("part 2", [2]),
+        ("part 3", [3]),
+        ("part 4", [4]),
+    ]
+    assert groups[0].blank and groups[0].own
