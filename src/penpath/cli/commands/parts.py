@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -20,6 +21,8 @@ from penpath.core.image.parts import (
     parts_overview,
     suggest_parts,
 )
+from penpath.core.session.part_advice import suggest_groups, suggest_styles
+from penpath.core.session.parts import PartGroup, groups_of_parts
 
 console = Console(stderr=True)
 
@@ -29,6 +32,16 @@ _LAYERS_NOTE = """\
 # (pfm: flow_hatch), fewer lines (density: 0.5), a pen (pen: "0.5,#2E7D32") or
 # blank paper (blank: true).
 """
+
+
+def _layer(group: PartGroup, masks: list[str]) -> dict[str, object]:
+    """Return a group as an entry of ``layers.yaml``."""
+    layer: dict[str, object] = {"name": group.name, "masks": masks}
+    if group.blank:
+        layer["blank"] = True
+    elif group.style is not None:
+        layer["pfm"] = group.style
+    return layer
 
 
 @click.command(name="parts")
@@ -62,6 +75,11 @@ _LAYERS_NOTE = """\
     show_default=True,
     help="objects: points to look at along the long side. More find smaller parts, slower.",
 )
+@click.option(
+    "--advise",
+    is_flag=True,
+    help="Put parts that look alike in one layer of layers.yaml and suggest how to draw each.",
+)
 @click.option("--force", is_flag=True, help="Replace the parts already in the folder.")
 @click.option(
     "--no-download",
@@ -79,6 +97,7 @@ def parts_cmd(
     method: str,
     own: tuple[Path, ...],
     grid: int,
+    advise: bool,
     force: bool,
     no_download: bool,
     no_auto_orient: bool,
@@ -93,6 +112,10 @@ def parts_cmd(
 
     To decide a region yourself, give its mask with --mask: a black and white
     picture from any editor, or what `penpath cutout --point X,Y` writes.
+
+    --advise groups parts of like colour and texture in layers.yaml, leaves calm
+    backgrounds as paper and picks a style by texture. Look it over: it does not
+    know what the parts show. The masks stay one per part.
 
     --method objects uses MobileSAM (45 MB, Apache-2.0, downloaded once into
     the cache) and takes about 10 - 30 seconds. It needs the optional extra:
@@ -136,15 +159,24 @@ def parts_cmd(
     target.mkdir(parents=True, exist_ok=True)
     for path in old:
         path.unlink()
-    layers = []
+    paths = {}
     for number in range(1, int(parts.max()) + 1):
         path = target / f"part_{number:02d}.png"
         part_mask(parts, number).save(path)
-        layers.append({"name": f"part {number}", "masks": [str(path)]})
+        paths[number] = str(path)
         console.print(
             f"  {path.name}: {100 * (parts == number).mean():.0f}% of the photo", highlight=False
         )
     parts_overview(photo, parts).save(target / "overview.png")
+    groups = groups_of_parts(parts)
+    if advise:
+        groups = [replace(group, own=min(group.numbers) <= len(own)) for group in groups]
+        groups = suggest_styles(photo, parts, suggest_groups(photo, parts, groups))
+    layers = [
+        _layer(group, [paths[number] for number in sorted(group.numbers)]) for group in groups
+    ]
     text = yaml.safe_dump({"layers": layers}, sort_keys=False, allow_unicode=True)
     (target / "layers.yaml").write_text(_LAYERS_NOTE + text, encoding="utf-8")
-    console.print(f"{len(layers)} parts written to {target} (see overview.png)", markup=False)
+    console.print(f"{len(paths)} parts written to {target} (see overview.png)", markup=False)
+    if advise:
+        console.print(f"{len(layers)} layers suggested in layers.yaml", markup=False)

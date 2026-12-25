@@ -357,6 +357,8 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
             pump(0.2)
             assert dialog.groups, dialog.status.text()
             found.append(len(dialog.groups))
+            dialog.group_button.click()
+            dialog.styles_button.click()
             dialog.select([0])
             dialog.set_blank()
             width, height = dialog.image.size

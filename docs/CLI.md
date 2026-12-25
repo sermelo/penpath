@@ -726,7 +726,7 @@ penpath cutout santa.jpg --point 264,245 --part whole        # all of Santa, not
 
 ```
 penpath parts IMAGE [-o FOLDER] [--method objects|colour] [--mask FILE]... [--grid N]
-                    [--force] [--no-download] [--no-auto-orient]
+                    [--advise] [--force] [--no-download] [--no-auto-orient]
 ```
 
 Splits a photo into parts (sky, building, windows, a person, a scarf) to draw
@@ -750,12 +750,28 @@ suggestions, as it is; repeat it for more (the first wins). It can be a black
 and white picture from any editor, or what `penpath cutout --point X,Y` writes
 for the object you point at.
 
+**Suggested groups and styles.** `--advise` puts parts of like colour and texture
+in one layer of `layers.yaml` (your own regions stay apart) and chooses how to draw
+each layer:
+
+| Part | Drawn as |
+|------|----------|
+| Calm area at the edge of the photo: sky, a blurred background | `blank: true` |
+| Flowing texture: fur, feathers, petals | `flow_hatch` |
+| Grain: leaves, grass | `patch_hatch` |
+| Straight structure: walls, planks | `hatch` |
+| Anything else, and groups under 3 % of the photo | the main style |
+
+It does not know what the parts show, so look it over: a stone wall may join the
+tree trunk in front of it. The masks stay one per part, so a group is easy to undo.
+
 | Option | Description |
 |--------|-------------|
 | `-o, --output FOLDER` | Folder to write |
 | `--method objects\|colour` | How to find the parts (see above) |
 | `--mask FILE` | A region of your own (repeatable); these get the first numbers |
 | `--grid N` | `objects`: points to look at along the long side, 2 - 32 (default 12). More find smaller parts; the time grows with the square |
+| `--advise` | Group the parts in `layers.yaml` and suggest how to draw each (see below) |
 | `--force` | Replace the parts already in the folder |
 | `--no-download` | Fail instead of downloading the model |
 | `--no-auto-orient` | Keep the stored pixel orientation (match `convert --no-auto-orient`) |
@@ -763,6 +779,7 @@ for the object you point at.
 ```bash
 penpath parts olive_tree.jpg                            # olive_tree_parts/
 penpath parts cathedral.jpg --method colour             # no model needed
+penpath parts owl.jpg --advise                          # grouped, with styles
 penpath cutout face.jpg --point 160,750 -o helmet.png   # your own region...
 penpath parts face.jpg --mask helmet.png                # ...on top of the suggestions
 ```
@@ -941,6 +958,7 @@ screenshots; this section lists every menu and button.
   the photo or in the list to select them, then Merge, Split or Rename them and draw
   them in the main style, another style or preset, with fewer lines, with their own pen, or as
   blank paper.
+  *Group alike* and *Suggest styles* do what `penpath parts --advise` does.
   Brush, Rectangle, Object (a click) and Box (MobileSAM finds the outline) mark an area
   that becomes a new part, joins the selected one or is taken away from it; Suggest parts
   keeps those. Undo / Redo inside the window. Apply makes one drawing step, with the masks stored in

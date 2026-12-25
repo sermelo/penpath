@@ -241,8 +241,11 @@ a wall, so that each can have its own style or stay blank paper.
 2. Click parts on the photo, or in the list, to select them. A second click on the
    photo leaves one out again. **Merge** joins the selected ones, **Split** takes
    them apart. Double-click a name in the list to change it.
-3. Choose how the selected parts are drawn: the main style, blank paper, or any style
-   or preset. *Lines* below 100 % draws fewer lines (hatch, patch hatch and flow
+   **Group alike** does a first round for you: it joins parts of like colour and
+   texture. It does not know what they show, so check it.
+3. **Suggest styles** leaves calm backgrounds, such as the sky, as paper and picks a
+   style for each texture. Or choose how the selected parts are drawn: the main
+   style, blank paper, or any style or preset. *Lines* below 100 % draws fewer lines (hatch, patch hatch and flow
    hatch). *Pen* gives them their own pen: pick one, then change its colour, name or
    width below. Parts with the same pen are drawn together, so the plotter stops once
    for each pen.
