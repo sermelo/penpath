@@ -210,7 +210,6 @@ def stage_keys(
             "draft": draft,
         },
     )
-    single = not palette and data["background_pen"] is None and not data["colour_pens"]
     draw_fields = {
         "pfm": data["pfm"],
         "style": data["style"],
@@ -227,7 +226,7 @@ def stage_keys(
             "prepared": prepared,
             "fields": _by_content(draw_fields),
             # Several drawing pens are ordered (and colour pens matched) by colour.
-            "pens": [_pen_shape(pen) for pen in pens] if single else pens,
+            "pens": [_pen_shape(pen) for pen in pens] if project.draws_with_one_pen else pens,
         },
     )
     svg = _hash(
@@ -251,7 +250,7 @@ def recolour(drawing: Drawing, project: Project) -> Drawing:
     CacheError
         If the project draws with more than one pen.
     """
-    if len(project.palette) != 1 or project.background_pen or project.colour_pens:
+    if not project.draws_with_one_pen:
         raise CacheError("only a single-pen drawing can take another pen colour")
     from penpath.core.convert import Drawing
 

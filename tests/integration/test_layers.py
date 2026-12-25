@@ -191,3 +191,68 @@ def test_cache_key_follows_the_mask_content(tmp_path: Path) -> None:
 def test_automatic_masks_count_as_a_model_job(tmp_path: Path) -> None:
     project = _project(tmp_path, StyleLayer(name="people", masks=["people"], blank=True))
     assert big_models(project) == {"cutout"}
+
+
+GREEN = Pen(name="green", width_mm=0.6, color="#2E7D32")
+
+
+def test_a_layer_pen_draws_its_part_and_only_that(tmp_path: Path) -> None:
+    left = _mask(tmp_path / "a.png", 0, 80)
+    plain = draw_project(_project(tmp_path))
+    drawing = draw_project(_project(tmp_path, StyleLayer(name="tree", masks=[left], pen=GREEN)))
+    by_name = dict(zip([pen.name for pen in drawing.pens], drawing.strokes_by_pen, strict=True))
+    assert set(by_name) == {"fine", "green"}
+    scale = drawing.working_size_px[0] / WIDTH
+    assert max(line.bounds[2] for line in by_name["green"]) <= 81 * scale
+    assert min(line.bounds[0] for line in by_name["fine"]) >= 79 * scale
+    # Twice the width needs about half the lines for the same tone.
+    assert _ink(drawing, 0, 78) < 0.75 * _ink(plain, 0, 78)
+    assert _ink(drawing, 82, WIDTH) == pytest.approx(_ink(plain, 82, WIDTH), rel=0.05)
+
+
+def test_the_same_pen_is_taken_up_once(tmp_path: Path) -> None:
+    masks = [_mask(tmp_path / f"{i}.png", 40 * i, 40 * i + 40) for i in range(4)]
+    project = _project(
+        tmp_path,
+        StyleLayer(name="a", masks=masks[:1], pen=GREEN),
+        StyleLayer(name="b", masks=masks[1:2], pen=GREEN.model_copy(update={"name": "leaf"})),
+        StyleLayer(name="c", masks=masks[2:3], pen=GREEN.model_copy(update={"width_mm": 0.8})),
+    )
+    assert project.pen is not None
+    project.layers.append(StyleLayer(name="d", masks=masks[3:], pen=project.pen))
+    drawing = draw_project(project)
+    assert sorted(pen.name for pen in drawing.pens) == ["fine", "green", "green_layer"]
+    assert all(drawing.strokes_by_pen)
+
+
+def test_project_file_takes_a_pen_by_name_or_width_and_colour(tmp_path: Path) -> None:
+    def pen(value: object) -> Pen | None:
+        return StyleLayer.model_validate({"name": "a", "masks": ["any"], "pen": value}).pen
+
+    chosen = [pen("red_fine"), pen("0.5,#2E7D32"), pen(0.7)]
+    assert [(p.width_mm, p.color) for p in chosen if p] == [
+        (0.3, "red"),
+        (0.5, "#2E7D32"),
+        (0.7, "#000000"),
+    ]
+    with pytest.raises(ValidationError, match="pen"):
+        pen("very thick")
+    project = _project(
+        tmp_path, StyleLayer(name="a", masks=[_mask(tmp_path / "a.png", 0, 9)], pen=GREEN)
+    )
+    save_yaml(project, tmp_path / "project.yaml")
+    assert load_yaml(tmp_path / "project.yaml").layers == project.layers
+
+
+def test_a_layer_pen_is_not_recoloured_from_the_cache(tmp_path: Path) -> None:
+    """Another main pen colour reorders the pens, so the drawing is not reused."""
+    mask = _mask(tmp_path / "a.png", 0, 80)
+    keys = {}
+    for name, pen in (("one pen", None), ("two pens", GREEN)):
+        project = _project(tmp_path, StyleLayer(name="a", masks=[mask], density=0.5, pen=pen))
+        assert project.pen is not None
+        red = project.model_copy(update={"pen": project.pen.model_copy(update={"color": "red"})})
+        assert project.draws_with_one_pen is (pen is None)
+        keys[name] = [stage_keys(p).drawing for p in (project, red)]
+    assert keys["one pen"][0] == keys["one pen"][1]
+    assert len({*keys["one pen"], *keys["two pens"]}) == 3

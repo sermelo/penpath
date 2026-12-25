@@ -26,7 +26,8 @@ console = Console(stderr=True)
 _LAYERS_NOTE = """\
 # Layers for a penpath project file: copy this section into it.
 # Group parts by putting their masks in one layer, then give each layer a style
-# (pfm: flow_hatch), fewer lines (density: 0.5) or blank paper (blank: true).
+# (pfm: flow_hatch), fewer lines (density: 0.5), a pen (pen: "0.5,#2E7D32") or
+# blank paper (blank: true).
 """
 
 

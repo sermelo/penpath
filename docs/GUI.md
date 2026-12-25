@@ -232,7 +232,7 @@ asks: Apply, Discard or Stay. A value that isn't valid shows why (for example
 *Style > Choose parts...* splits the photo into parts, such as the sky, a tree or
 a wall, so that each can have its own style or stay blank paper.
 
-![The olive tree photo split into parts: the sky is left blank and the tree is drawn in flow_hatch](images/gui/parts.png)
+![The olive tree photo split into parts: the sky is left blank and the tree is drawn in flow_hatch with a green pen](images/gui/parts.png)
 
 1. penpath suggests the parts. *Objects* finds what belongs together with a small
    model (45 MB, `ml` extra) in 10 to 30 seconds. *Areas of one colour* is quicker
@@ -243,7 +243,9 @@ a wall, so that each can have its own style or stay blank paper.
    them apart. Double-click a name in the list to change it.
 3. Choose how the selected parts are drawn: the main style, blank paper, or any style
    or preset. *Lines* below 100 % draws fewer lines (hatch, patch hatch and flow
-   hatch).
+   hatch). *Pen* gives them their own pen: pick one, then change its colour, name or
+   width below. Parts with the same pen are drawn together, so the plotter stops once
+   for each pen.
 4. **Apply** makes one step. *Choose parts...* on that step opens the same parts
    again, to change them.
 

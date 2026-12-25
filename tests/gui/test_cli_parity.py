@@ -36,6 +36,7 @@ from PIL import Image
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
+from penpath.core.models import Pen
 from penpath.core.session import export_project
 from penpath.gui.form import (
     ChoiceEditor,
@@ -424,6 +425,7 @@ def test_parts_draw_as_a_layers_section(window: MainWindow, qtbot: QtBot, tmp_pa
         dialog.select([1])
         dialog.set_style("flow_hatch")
         dialog.set_density(0.5)
+        dialog.set_pen(Pen(name="0.5-#2E7D32", width_mm=0.5, color="#2E7D32"))
         return True
 
     def parts(window: MainWindow, _qtbot: QtBot) -> None:
@@ -443,6 +445,7 @@ def test_parts_draw_as_a_layers_section(window: MainWindow, qtbot: QtBot, tmp_pa
             "masks": ["2.png"],
             "pfm": {"pfm_type": "flow_hatch", "settings": {"seed": seed}},
             "density": 0.5,
+            "pen": "0.5,#2E7D32",
         },
     ]
     for layer in layers:
