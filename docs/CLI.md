@@ -939,11 +939,12 @@ screenshots; this section lists every menu and button.
   [`layers`](#project-file-format-projectyaml) of a project file, without writing it. Suggests the parts
   as `penpath parts` does (`objects` or `colour`), in the background and with Stop. Click parts on
   the photo or in the list to select them, then Merge, Split or Rename them and draw
-  them in the main style, another style or preset, with fewer lines, or as blank paper.
+  them in the main style, another style or preset, with fewer lines, with their own pen, or as
+  blank paper.
   Brush, Rectangle, Object (a click) and Box (MobileSAM finds the outline) mark an area
   that becomes a new part, joins the selected one or is taken away from it; Suggest parts
   keeps those. Undo / Redo inside the window. Apply makes one drawing step, with the masks stored in
-  the session; the window opens on such a step with its parts. One pen only, as `layers`.
+  the session; the window opens on such a step with its parts. The drawing itself needs a single pen, not a palette, as `layers`.
   *Crop / rotate* crops the masks too. When a replay leaves out a crop, masks that no
   longer fit the picture make the step fail with the reason: choose the parts again.
 - **Image steps run in the background**: the status bar shows what runs, a
@@ -1902,6 +1903,8 @@ pen:
 #     masks: [tree.png]
 #     pfm: flow_hatch:single         # PFM[:PRESET], or pfm_type and settings as in `pfm`
 #     density: 0.6                   # [0.2, 1]: fewer lines (hatch styles)
+#     pen: "0.5,#2E7D32"             # preset, WIDTH[,COLOR], or settings as in `pen`; its own
+#                                    # pen layer, shared by layers with the same pen
 
 # Instead of `pen`, use a built-in palette:
 # palette: stabilo_88

@@ -1149,6 +1149,7 @@ class MainWindow(QMainWindow):
         dialog = PartsDialog(
             image,
             project.pfm.pfm_type,
+            main_pen=project.palette[0],
             saved=saved,
             ask_download=self.ask_download,
             parent=self,

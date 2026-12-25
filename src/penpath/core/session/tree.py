@@ -65,6 +65,7 @@ def fix_seed(project: Project) -> Project:
     keyed.get("image", {}).pop("path", None)  # same photo and settings, same seed in any session
     for layer in keyed.get("layers", ()):
         layer.pop("masks")  # files of this session, too
+        layer.pop("pen")  # another pen keeps the drawing alike
     digest = hashlib.sha256(json.dumps(keyed, sort_keys=True).encode()).digest()
     seed = int.from_bytes(digest[:8], "big") % SEED_RANGE
     # A copy, not a re-validation: a snapshot whose photo has moved must still work.

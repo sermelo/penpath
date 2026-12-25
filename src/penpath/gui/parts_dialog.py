@@ -22,7 +22,16 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 from PySide6.QtCore import QItemSelectionModel, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -50,7 +59,8 @@ from penpath.core.convert import takes_density
 from penpath.core.drawing.registry import list_pfms
 from penpath.core.image.depth_model import ModelFile
 from penpath.core.image.parts import Method, suggest_parts
-from penpath.core.models import PFMSettingsUnion
+from penpath.core.models import Pen, PFMSettingsUnion
+from penpath.core.resolve import resolve_pen
 from penpath.core.session.image_steps import (
     cutout_mask,
     cutout_params,
@@ -66,9 +76,11 @@ from penpath.core.session.parts import (
     split_groups,
 )
 from penpath.gui.canvas import pil_to_qimage
+from penpath.gui.inspector import PenList
 from penpath.gui.language import mark, say, tr
 from penpath.gui.mask_editor import MarkView, paint_marks
 from penpath.gui.tasks import BackgroundTask, TaskControl
+from penpath.presets.pens import list_pens
 from penpath.presets.pfms import list_pfm_preset_ids_for_pfm
 
 PREVIEW_LONG_SIDE = 1200
@@ -120,6 +132,16 @@ def _style_text(name: str) -> str:
     return name.replace("_", " ").replace(":", " · ")
 
 
+def _pen_text(pen: Pen) -> str:
+    return f"{pen.name.replace('_', ' ')}, {pen.width_mm:g} mm"
+
+
+def _pen_icon(pen: Pen) -> QIcon:
+    swatch = QPixmap(14, 14)
+    swatch.fill(QColor(pen.color))
+    return QIcon(swatch)
+
+
 def _tint(group: PartGroup) -> tuple[int, int, int]:
     """Colour of a group: neighbouring numbers get colours far apart (golden ratio)."""
     red, green, blue = hsv_to_rgb(min(group.numbers) * 0.618 % 1, 0.75, 0.95)
@@ -135,6 +157,8 @@ class PartsDialog(QDialog):
         The active step's full-size picture.
     main_style : str
         The step's own style, which parts follow unless told otherwise.
+    main_pen : Pen | None, optional
+        The step's own pen, to name it.
     saved : tuple | None, optional
         Part numbers and groups to start with (:func:`~penpath.core.session.parts.load_groups`).
     ask_download : Callable[[list[ModelFile]], bool] | None, optional
@@ -146,6 +170,7 @@ class PartsDialog(QDialog):
         image: Image.Image,
         main_style: str,
         *,
+        main_pen: Pen | None = None,
         saved: tuple[NDArray[np.int32], Sequence[PartGroup]] | None = None,
         ask_download: Callable[[list[ModelFile]], bool] | None = None,
         parent: QWidget | None = None,
@@ -154,6 +179,7 @@ class PartsDialog(QDialog):
         self.setWindowTitle(tr("Parts of the photo"))
         self.image = image
         self.main_style = main_style
+        self.main_pen = main_pen
         self.ask_download = ask_download
         self.parts: NDArray[np.int32] | None = saved[0] if saved else None
         self.groups: tuple[PartGroup, ...] = tuple(saved[1]) if saved else ()
@@ -328,9 +354,18 @@ class PartsDialog(QDialog):
             tr("Fewer lines than usual; works with hatch, patch hatch and flow hatch")
         )
         self.density_box.valueChanged.connect(self._density_chosen)
+        self.pen_box = QComboBox()
+        self.pen_box.setToolTip(tr("Parts with the same pen are drawn together, in one pen change"))
+        self.pen_box.activated.connect(lambda index: self.set_pen(self._pens[index]))
+        self._pens: list[Pen | None] = []
+        """The pens in ``pen_box``; ``None`` is the main pen."""
+        self.pen_list = PenList()
+        self.pen_list.changed.connect(lambda pens: self.set_pen(Pen.model_validate(pens[0])))
         form = QFormLayout()
         form.addRow(tr("Draw as"), self.style_box)
         form.addRow(tr("Lines"), self.density_box)
+        form.addRow(tr("Pen"), self.pen_box)
+        form.addRow("", self.pen_list)
         return form
 
     # -- groups ------------------------------------------------------------------------
@@ -574,11 +609,23 @@ class PartsDialog(QDialog):
             chosen,
         )
 
+    def set_pen(self, pen: Pen | None) -> None:
+        """Draw the selected groups with this pen; ``None`` is the main one."""
+        chosen = self.selected()
+        self._change(
+            [
+                replace(group, pen=pen) if index in chosen and not group.blank else group
+                for index, group in enumerate(self.groups)
+            ],
+            chosen,
+        )
+
     def _treat(self, *, blank: bool, style: str | None) -> None:
         chosen = self.selected()
         groups = list(self.groups)
         for index in chosen:
-            group = replace(groups[index], blank=blank, style=style)
+            pen = None if blank else groups[index].pen
+            group = replace(groups[index], blank=blank, style=style, pen=pen)
             groups[index] = group if self._takes_density(group) else replace(group, density=1.0)
         self._change(groups, chosen)
 
@@ -644,7 +691,9 @@ class PartsDialog(QDialog):
             text = _style_text(group.style)
         else:
             text = _style_text(group.style.pfm_type)
-        return text if group.density >= 1 else f"{text}, {group.density:.0%}"
+        if group.density < 1:
+            text = f"{text}, {group.density:.0%}"
+        return text if group.pen is None else f"{text}, {group.pen.name}"
 
     def _refresh(self, select: Sequence[int] = ()) -> None:
         """Show the groups again, with these selected."""
@@ -665,6 +714,7 @@ class PartsDialog(QDialog):
             item.setIcon(0, swatch)
             item.setText(0, group.name)
             item.setText(1, self._how(group))
+            item.setIcon(1, QIcon() if group.pen is None else _pen_icon(group.pen))
         self._filling = False
         self.select(select)
 
@@ -691,6 +741,7 @@ class PartsDialog(QDialog):
             self.style_box.findData(looks.pop()) if len(looks) == 1 else -1
         )
         self.density_box.setValue(round(100 * min((g.density for g in chosen), default=1.0)))
+        self._show_pens([group for group in chosen if not group.blank], busy)
         self._filling = False
         self.style_box.setEnabled(bool(chosen) and not busy)
         self.density_box.setEnabled(any(map(self._takes_density, chosen)) and not busy)
@@ -710,6 +761,33 @@ class PartsDialog(QDialog):
         self.apply_button.setEnabled(self.ready() and not busy)
         if not busy:
             self.status.setText(self._hint(len(chosen)))
+
+    def _show_pens(self, chosen: Sequence[PartGroup], busy: bool) -> None:
+        """Offer the main pen, the pens other parts have and the presets; show the one chosen."""
+        self._pens = [None]
+        for pen in (*(group.pen for group in self.groups), *map(resolve_pen, list_pens())):
+            if pen not in self._pens:
+                self._pens.append(pen)
+        self.pen_box.clear()
+        for pen in self._pens:
+            if pen is None:
+                main = self.main_pen
+                self.pen_box.addItem(
+                    tr("main pen")
+                    if main is None
+                    else tr("main pen ({name})", name=_pen_text(main))
+                )
+            else:
+                self.pen_box.addItem(_pen_icon(pen), _pen_text(pen))
+        same = bool(chosen) and all(group.pen == chosen[0].pen for group in chosen)
+        self.pen_box.setCurrentIndex(self._pens.index(chosen[0].pen) if same else -1)
+        self.pen_box.setEnabled(bool(chosen) and not busy)
+        own = chosen[0].pen if same else None
+        shown = [] if own is None else [own.model_dump(mode="json")]
+        if self.pen_list.pens != shown:  # not while typing in it
+            self.pen_list.set_pens(shown)
+        self.pen_list.setVisible(own is not None)
+        self.pen_list.setEnabled(not busy)
 
     def _hint(self, chosen: int) -> str:
         """Say what to do next."""

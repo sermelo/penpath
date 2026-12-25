@@ -341,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
         return ""
 
     def parts_window(step: Step) -> str:
+        from penpath.core.resolve import resolve_pen
         from penpath.gui.parts_dialog import PartsDialog
 
         found: list[int] = []
@@ -363,6 +364,7 @@ def main(argv: list[str] | None = None) -> int:  # ruff: ignore[complex-structur
             dialog.set_tool("rect")
             dialog.mark_region({"kind": "rect", "box": (width // 4, 0, width // 2, height // 4)})
             assert dialog.groups[0].own
+            dialog.set_pen(resolve_pen("red_fine"))
             shot(dialog, "parts_window", step)
             dialog.reject()
             return False

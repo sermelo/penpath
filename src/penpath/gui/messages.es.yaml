@@ -691,3 +691,7 @@
 "Looking for the object...": "Buscando el objeto..."
 "No object found there.": "Ahí no se encontró ningún objeto."
 "region {number}": "región {number}"
+"Parts with the same pen are drawn together, in one pen change": "Las partes con el mismo rotulador se dibujan juntas, con un solo cambio de rotulador"
+"Pen": "Rotulador"
+"main pen": "rotulador principal"
+"main pen ({name})": "rotulador principal ({name})"

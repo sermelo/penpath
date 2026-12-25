@@ -203,3 +203,14 @@ def test_a_new_suggestion_keeps_own_groups() -> None:
         ("part 4", [4]),
     ]
     assert groups[0].blank and groups[0].own
+
+
+def test_a_group_keeps_its_pen(session: Session, folder: Path) -> None:
+    green = Pen(name="green", width_mm=0.5, color="#2E7D32")
+    groups = [PartGroup("tree", frozenset({1, 2}), pen=green), PartGroup("rest", frozenset({3, 4}))]
+    assert not groups[0].plain and groups[1].plain
+    node = store_groups(session, folder, PARTS, groups)
+    assert node.label == "parts: tree green"
+    assert [layer.pen for layer in node.draft().layers] == [green]
+    found = load_groups(session, node, (80, 60))
+    assert found is not None and [group.pen for group in found[1]] == [green, None]

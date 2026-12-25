@@ -320,3 +320,28 @@ def test_undo_forgets_what_takes_too_much_memory(
         dialog.set_target("new")
         dialog.mark_region({"kind": "rect", "box": (left, 0, left + 10, 10)})
     assert len(dialog._undo) == 3
+
+
+def test_a_part_gets_its_own_pen(dialog: PartsDialog) -> None:
+    dialog.select([0])
+    assert dialog.pen_box.currentText() == "main pen" and dialog.pen_list.isHidden()
+    red = next(i for i in range(dialog.pen_box.count()) if "red" in dialog.pen_box.itemText(i))
+    dialog.pen_box.setCurrentIndex(red)
+    dialog.pen_box.activated.emit(red)
+    pen = dialog.groups[0].pen
+    assert pen is not None and pen.name == "red_fine"
+    assert dialog.list.topLevelItem(0).text(1) == "main style, red_fine"
+    assert dialog.apply_button.isEnabled() and not dialog.pen_list.isHidden()
+    dialog.pen_list._set(0, "width_mm", 0.7)  # as its width box does
+    changed = dialog.groups[0].pen
+    assert changed is not None and (changed.width_mm, changed.color) == (0.7, "red")
+    dialog.select([1])
+    dialog.set_pen(changed)  # another part's pen is offered, too
+    dialog.select([0, 1])
+    assert dialog.pen_box.currentText() == "red fine, 0.7 mm"
+    dialog.select([1, 2])
+    assert dialog.pen_box.currentIndex() == -1 and dialog.pen_list.isHidden()
+    dialog.set_style("contour")
+    assert dialog.groups[1].pen == changed and dialog.groups[2].pen is None
+    dialog.set_blank()
+    assert dialog.groups[1].pen is None and not dialog.pen_box.isEnabled()

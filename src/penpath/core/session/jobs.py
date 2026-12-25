@@ -341,7 +341,6 @@ def compute_now(
     if svg is not None and preview is not None:
         return JobOutput(svg, preview, cache.path(keys.drawing))
     drawing = cache.path(keys.drawing)
-    single = len(project.palette) == 1 and not project.background_pen and not project.colour_pens
     work = cache.folder / ".work" / f"now-{os.getpid()}-{node.id}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -354,7 +353,7 @@ def compute_now(
             keys,
             str(work),
             use_vpype,
-            str(drawing) if drawing is not None and single else None,
+            str(drawing) if drawing is not None and project.draws_with_one_pen else None,
         )
         started = time.monotonic()
         files = render_job(request, _Cancellable(reporter or _NullReporter()))
@@ -833,10 +832,9 @@ class JobQueue:
         work.mkdir(parents=True)
         drawing = self.cache.path(job.keys.drawing)
         project = job.project
-        single = (
-            len(project.palette) == 1 and not project.background_pen and not project.colour_pens
+        cached_drawing = (
+            str(drawing) if drawing is not None and project.draws_with_one_pen else None
         )
-        cached_drawing = str(drawing) if drawing is not None and single else None
         worker.cancel.clear()
         worker.job = job
         job.worker = worker

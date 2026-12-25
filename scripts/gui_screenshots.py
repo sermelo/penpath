@@ -42,6 +42,7 @@ def main() -> int:
     from PySide6.QtCore import QPointF, QSettings
     from PySide6.QtWidgets import QApplication, QDialog, QScrollArea, QWidget
 
+    from penpath.core.models import Pen
     from penpath.core.session import Vary, create_session, save_session, with_values
     from penpath.gui.app import application
     from penpath.gui.machine_dialog import MachineDialog
@@ -168,6 +169,7 @@ def main() -> int:
                 dialog.set_blank()
             else:
                 dialog.set_style(look)
+                dialog.set_pen(Pen(name="green", width_mm=0.4, color="#2E7D32"))
         shot(dialog, "parts")
         return False
 

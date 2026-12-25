@@ -672,6 +672,10 @@ class StyleLayer(BaseModel):
         if wanted: ``pfm: flow_hatch:single``. ``None`` uses the main style.
     density : float
         Share of the usual lines, in ``[0.2, 1]``; below 1 needs a hatch style.
+    pen : Pen | None
+        Pen of the part, drawn as its own pen layer; parts with the same pen
+        share one. A project file may also give a preset or ``WIDTH[,COLOR]``:
+        ``pen: 0.5,#2E7D32``. ``None`` uses the project's pen.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -681,6 +685,22 @@ class StyleLayer(BaseModel):
     blank: bool = False
     pfm: PFMSettingsUnion | None = None
     density: float = Field(default=1.0, ge=0.2, le=1.0, allow_inf_nan=False)
+    pen: Pen | None = None
+
+    @field_validator("pen", mode="before")
+    @classmethod
+    def validate_pen_name(cls, value: object) -> object:
+        """Accept a preset or ``WIDTH[,COLOR]`` in place of a pen's settings."""
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            value = str(value)  # `pen: 0.5` in YAML
+        if not isinstance(value, str):
+            return value
+        from penpath.core.resolve import ResolutionError, resolve_pen
+
+        try:
+            return resolve_pen(value)
+        except ResolutionError as e:
+            raise ValueError(str(e)) from e
 
     @field_validator("pfm", mode="before")
     @classmethod
@@ -697,9 +717,9 @@ class StyleLayer(BaseModel):
 
     @model_validator(mode="after")
     def validate_blank(self) -> StyleLayer:
-        """Refuse a style or a density on a blank layer: they would do nothing."""
-        if self.blank and (self.pfm is not None or self.density < 1.0):
-            raise ValueError(f"layer '{self.name}' is blank: remove its 'pfm' and 'density'")
+        """Refuse a style, a density or a pen on a blank layer: they would do nothing."""
+        if self.blank and (self.pfm is not None or self.density < 1.0 or self.pen is not None):
+            raise ValueError(f"layer '{self.name}' is blank: remove its 'pfm', 'density' and 'pen'")
         return self
 
 
@@ -726,7 +746,7 @@ class Project(BaseModel):
     layers : list[StyleLayer]
         Parts of the photo drawn in their own style or left blank, by mask.
         The first layer that covers a point draws it; the rest of the photo
-        uses ``pfm``. Needs a single ``pen``.
+        uses ``pfm``. Needs a single ``pen``; a layer can have its own.
     palette_name : str | None
         Name of the built-in palette ``pens`` came from, when there is one.
         Excluded from dumps; the project file writes it as ``palette:``.
@@ -808,6 +828,16 @@ class Project(BaseModel):
         if self.pen is None:
             raise ValueError("Project has no pens")
         return [self.pen]
+
+    @property
+    def draws_with_one_pen(self) -> bool:
+        """Whether the whole photo is drawn with the one pen of the project."""
+        return (
+            len(self.palette) == 1
+            and self.background_pen is None
+            and not self.colour_pens
+            and all(layer.pen is None for layer in self.layers)
+        )
 
     def model_dump_for_vpype(self) -> dict[str, Any]:
         """Dump project as a dict suitable for vpype pipeline construction."""

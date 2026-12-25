@@ -1068,7 +1068,7 @@ def _generate_lines(
             for img in filtered_by_pen
         ]
     if project.layers and filtered_by_pen:
-        lines_by_pen = [_draw_layers(filtered_by_pen[0], project, pixels_per_mm, report)]
+        lines_by_pen = _draw_layers(filtered_by_pen[0], project, pixels_per_mm, report)
     elif not _uses_regions(project) or not filtered_by_pen:
         lines_by_pen = [
             _draw_pen(img, index, pens, plan, project, flags.use_palette, pixels_per_mm)
@@ -1126,17 +1126,19 @@ def _check_density(density: float, plan: _PFMPlan, project: Project, option: str
 
 def _draw_layers(
     image: Image.Image, project: Project, pixels_per_mm: float, report: Reporter
-) -> list[LineString]:
+) -> list[list[LineString]]:
     """Draw each of ``project.layers`` in its own style, and the rest in the main one (#469).
 
     Every style draws the whole picture and keeps only its own area, so a
-    layer looks the same whatever its neighbours are.
+    layer looks the same whatever its neighbours are. Returns the lines of each
+    pen of :func:`_layer_pens`.
     """
     from penpath.core.drawing.regions import split_by_mask
     from penpath.core.layers import layer_areas
 
     areas, rest = layer_areas(project.layers, image.size)
     main = project.model_copy(update={"layers": []})
+    drawing_pens = _layer_pens(project)
     parts = [("the rest", main, 1.0, rest)]
     for layer, area in zip(project.layers, areas, strict=True):
         share = 100.0 * area.mean()
@@ -1150,8 +1152,10 @@ def _draw_layers(
             own = _resolve_auto_depth(own, report)
             own = _resolve_auto_skin(own, report)
             own = _resolve_auto_colour(own, report)
+        if layer.pen is not None:
+            own = own.model_copy(update={"pen": layer.pen})
         parts.append((layer.name, own, layer.density, area))
-    lines: list[LineString] = []
+    lines: list[list[LineString]] = [[] for _ in drawing_pens]
     for name, own, density, area in parts:
         plan = _pfm_plan(own, use_palette=False)
         _check_density(density, plan, own, f"layer '{name}': density")
@@ -1161,7 +1165,8 @@ def _draw_layers(
         pen = own.palette[0]
         pens = [pen.model_copy(update={"width_mm": pen.width_mm / density})]
         drawn = _draw_pen(image, 0, pens, plan, own, False, pixels_per_mm)
-        lines += split_by_mask(drawn, area, keep_subject=True)
+        index = next(i for i, other in enumerate(drawing_pens) if _same_pen(pen, other))
+        lines[index] += split_by_mask(drawn, area, keep_subject=True)
     return lines
 
 
@@ -1237,32 +1242,51 @@ def _subject_outline(subject: NDArray[np.bool_], pixels_per_mm: float) -> list[L
     return [LineString(path[:, ::-1]) for path in silhouette_paths(subject, pixels_per_mm)]
 
 
+def _same_pen(one: Pen, other: Pen) -> bool:
+    """Whether two pens are the same but for their name, so no pen change is needed."""
+    return one.model_copy(update={"name": other.name}) == other
+
+
+def _named_apart(pen: Pen, others: list[Pen], role: str) -> Pen:
+    """Return the pen, with a ``_role`` suffix if another one has its name."""
+    names = {other.name for other in others}
+    if pen.name not in names:
+        return pen
+    base = f"{pen.name}_{role}"
+    name, number = base, 2
+    while name in names:
+        name, number = f"{base}{number}", number + 1
+    return pen.model_copy(update={"name": name})
+
+
+def _layer_pens(project: Project) -> list[Pen]:
+    """Return the project's pen and the other pens of its ``layers``, each once."""
+    pens = project.palette
+    for layer in project.layers:
+        if layer.pen is not None and not any(_same_pen(layer.pen, pen) for pen in pens):
+            pens.append(_named_apart(layer.pen, pens, "layer"))
+    return pens
+
+
 def _region_pens(project: Project) -> list[Pen]:
     """Return the drawing's pens, plus the region pens as their own layers.
 
-    ``background_pen`` and each of ``colour_pens`` follow the main pen; a
-    name already used gets a ``_background`` / ``_colour`` suffix.
+    The pens of ``layers``, ``background_pen`` and each of ``colour_pens`` follow
+    the main pen; a name already used gets a ``_layer`` / ``_background`` /
+    ``_colour`` suffix.
     """
-    pens = project.palette
+    pens = _layer_pens(project)
     back = project.background_pen
     extra = ([] if back is None else [(back, "background")]) + [
         (colour.pen, "colour") for colour in project.colour_pens
     ]
     if not extra:
         return pens
-    if len(pens) != 1:
+    if len(project.palette) != 1:
         raise ValueError("background_pen and colour_pens work with one pen, not with a palette")
     result = list(pens)
     for pen, role in extra:
-        names = {existing.name for existing in result}
-        renamed = pen
-        if pen.name in names:
-            base = f"{pen.name}_{role}"
-            name, number = base, 2
-            while name in names:
-                name, number = f"{base}{number}", number + 1
-            renamed = pen.model_copy(update={"name": name})
-        result.append(renamed)
+        result.append(_named_apart(pen, result, role))
     return result
 
 

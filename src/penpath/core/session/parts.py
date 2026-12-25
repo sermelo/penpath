@@ -21,7 +21,7 @@ from numpy.typing import NDArray
 from penpath.core.image.cutout import load_mask
 from penpath.core.image.parts import part_mask
 from penpath.core.layers import layer_areas
-from penpath.core.models import PFMSettingsUnion, Project, StyleLayer
+from penpath.core.models import Pen, PFMSettingsUnion, Project, StyleLayer
 from penpath.core.resolve import resolve_pfm
 from penpath.core.session.image_steps import add_asset
 from penpath.core.session.tree import Node, Session, SessionError
@@ -47,6 +47,8 @@ class PartGroup:
         settings; ``None`` is the project's main style.
     density : float
         Share of the usual lines, in ``[0.2, 1]``.
+    pen : Pen | None
+        Its own pen; ``None`` is the project's.
     own : bool
         Made or corrected by hand (:func:`add_region`, :func:`erase_region`),
         so a new suggestion keeps it (:func:`keep_own`).
@@ -57,12 +59,13 @@ class PartGroup:
     blank: bool = False
     style: str | PFMSettingsUnion | None = None
     density: float = 1.0
+    pen: Pen | None = None
     own: bool = False
 
     @property
     def plain(self) -> bool:
         """Whether it is drawn like the rest of the photo, so it needs no layer."""
-        return not self.blank and self.style is None and self.density >= 1.0
+        return self == PartGroup(self.name, self.numbers, own=self.own)
 
 
 def groups_of_parts(parts: NDArray[np.int32], name: str = "part {number}") -> list[PartGroup]:
@@ -218,7 +221,12 @@ def check_can_layer(project: Project) -> None:
 def _layer(group: PartGroup, mask: Path) -> StyleLayer:
     style = resolve_pfm(group.style, {}) if isinstance(group.style, str) else group.style
     return StyleLayer(
-        name=group.name, masks=[str(mask)], blank=group.blank, pfm=style, density=group.density
+        name=group.name,
+        masks=[str(mask)],
+        blank=group.blank,
+        pfm=style,
+        density=group.density,
+        pen=group.pen,
     )
 
 
@@ -228,7 +236,11 @@ def _label(groups: Sequence[PartGroup]) -> str:
     for group in groups:
         style = group.style if group.style is None or isinstance(group.style, str) else None
         how = style or (group.style.pfm_type if group.style is not None else "")  # type: ignore[union-attr]
-        words.append(f"{group.name} {'blank' if group.blank else how or f'{group.density:.0%}'}")
+        if not how and group.density < 1.0:
+            how = f"{group.density:.0%}"
+        if group.pen is not None:
+            how = f"{how} {group.pen.name}".strip()
+        words.append(f"{group.name} {'blank' if group.blank else how}")
     more = f" +{len(words) - 3}" if len(words) > 3 else ""
     return f"parts: {', '.join(words[:3]) or 'none'}{more}"
 
@@ -325,6 +337,7 @@ def load_groups(
                     layer.blank,
                     layer.pfm,
                     layer.density,
+                    layer.pen,
                 )
             )
             parts[area] = len(groups)
