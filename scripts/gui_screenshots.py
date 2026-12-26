@@ -156,6 +156,8 @@ def main() -> int:
         dialog.suggest()
         wait(lambda: dialog.task is not None and not dialog.task.running)
         settle()
+        dialog.group_button.click()
+        dialog.styles_button.click()
         for points, name, look in (
             (((0.03, 0.05), (0.95, 0.1)), "sky", None),
             (((0.2, 0.4), (0.45, 0.4), (0.7, 0.4)), "tree", "flow_hatch"),

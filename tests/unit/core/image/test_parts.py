@@ -209,3 +209,21 @@ def test_cli_names_an_empty_own_region(tmp_path: Path) -> None:
     result = CliRunner().invoke(main, args)
     assert result.exit_code == 2
     assert "own region 1 is empty" in result.output
+
+
+def test_cli_advises_groups_and_styles(tmp_path: Path) -> None:
+    """The flat blue half is a backdrop; a region of one's own is not joined to anything."""
+    photo, folder = _photo(tmp_path), tmp_path / "out"
+    own = tmp_path / "own.png"
+    Image.fromarray(_area(0, 0, 60, 60)).save(own)
+    args = ["parts", str(photo), "--method", "colour", "--mask", str(own), "-o", str(folder)]
+    result = CliRunner().invoke(main, [*args, "--advise"])
+    assert result.exit_code == 0, result.output
+    assert "layers suggested" in result.output
+    section = (folder / "layers.yaml").read_text(encoding="utf-8")
+    project = tmp_path / "project.yaml"
+    save_yaml(build_project(photo, pfm="hatch"), project)
+    project.write_text(project.read_text(encoding="utf-8") + "\n" + section, encoding="utf-8")
+    layers = load_yaml(project).layers
+    assert sum(len(layer.masks) for layer in layers) == 3
+    assert layers[0].masks == [str(folder / "part_01.png")]

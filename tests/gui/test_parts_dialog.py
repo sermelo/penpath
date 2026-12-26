@@ -345,3 +345,23 @@ def test_a_part_gets_its_own_pen(dialog: PartsDialog) -> None:
     assert dialog.groups[1].pen == changed and dialog.groups[2].pen is None
     dialog.set_blank()
     assert dialog.groups[1].pen is None and not dialog.pen_box.isEnabled()
+
+
+def test_advice_is_undoable_and_says_when_there_is_none(dialog: PartsDialog) -> None:
+    """The photo here is one flat colour: its four parts look the same."""
+    dialog.group_button.click()
+    assert len(dialog.groups) == 1 and "4 parts are now 1" in dialog.status.text()
+    dialog.group_button.click()
+    assert "Nothing more" in dialog.status.text() and len(dialog._undo) == 2
+    dialog.undo()
+    dialog.select([0])
+    dialog.styles_button.click()  # a photo is not left all blank
+    assert all(group.plain for group in dialog.groups) and dialog.selected() == [0]
+
+
+def test_advice_needs_parts(qtbot: QtBot) -> None:
+    empty = PartsDialog(Image.new("RGB", (40, 20)), "hatch")
+    qtbot.addWidget(empty)
+    assert not empty.group_button.isEnabled() and not empty.styles_button.isEnabled()
+    empty.mark_region({"kind": "rect", "box": (0, 0, 10, 10)})
+    assert empty.group_button.isEnabled() and empty.styles_button.isEnabled()

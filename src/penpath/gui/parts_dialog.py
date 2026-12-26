@@ -67,6 +67,7 @@ from penpath.core.session.image_steps import (
     download_models,
     missing_models,
 )
+from penpath.core.session.part_advice import suggest_groups, suggest_styles
 from penpath.core.session.parts import (
     PartGroup,
     add_region,
@@ -219,6 +220,7 @@ class PartsDialog(QDialog):
         side = QVBoxLayout(panel)
         side.setContentsMargins(0, 0, 0, 0)
         side.addLayout(self._suggest_row())
+        side.addLayout(self._advice_row())
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setProperty("class", "muted")
@@ -281,6 +283,22 @@ class PartsDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(self.method_box, 1)
         row.addWidget(self.suggest_button)
+        return row
+
+    def _advice_row(self) -> QHBoxLayout:
+        self.group_button = QPushButton(tr("Group alike"))
+        self.group_button.setToolTip(
+            tr("Join parts of like colour and texture; not those you made or gave a style")
+        )
+        self.group_button.clicked.connect(self.group_alike)
+        self.styles_button = QPushButton(tr("Suggest styles"))
+        self.styles_button.setToolTip(
+            tr("Leave calm backgrounds as paper and choose a style for each texture")
+        )
+        self.styles_button.clicked.connect(self.suggest_styles)
+        row = QHBoxLayout()
+        row.addWidget(self.group_button)
+        row.addWidget(self.styles_button)
         return row
 
     def _tool_rows(self) -> QGridLayout:
@@ -569,6 +587,28 @@ class PartsDialog(QDialog):
                 break
             del self._undo[0]
 
+    def group_alike(self) -> None:
+        """Join the parts that look alike."""
+        if self.parts is not None:
+            before = len(self.groups)
+            self._advised(suggest_groups(self.image, self.parts, self.groups))
+            if len(self.groups) < before:
+                self.status.setText(
+                    tr("{before} parts are now {after}.", before=before, after=len(self.groups))
+                )
+
+    def suggest_styles(self) -> None:
+        """Choose how to draw the parts that have no style yet."""
+        if self.parts is not None:
+            self._advised(suggest_styles(self.image, self.parts, self.groups, self.main_style))
+
+    def _advised(self, groups: list[PartGroup]) -> None:
+        """Take over a suggestion, or say that there is none."""
+        same = tuple(groups) == self.groups
+        self._change(groups, self.selected() if same else [])
+        if same:
+            self.status.setText(tr("Nothing more to suggest."))
+
     def merge(self) -> None:
         """Join the selected groups."""
         chosen = self.selected()
@@ -753,6 +793,8 @@ class PartsDialog(QDialog):
         self.list.setEnabled(not busy)
         self.method_box.setEnabled(not busy)
         self.suggest_button.setEnabled(not busy)
+        for advice in (self.group_button, self.styles_button):
+            advice.setEnabled(self.parts is not None and not busy)
         for button in (*self.tool_buttons.buttons(), *self.target_buttons.buttons()):
             button.setEnabled(not busy)
         for button in self.target_buttons.buttons():
